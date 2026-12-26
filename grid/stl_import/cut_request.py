@@ -13,15 +13,15 @@ VERSION = 1
 
 def build_multi_plane_cut_request(
     planes: Sequence[Mapping],
-    region_assignments: Mapping[str, tuple[str, str]],
-    tolerance: float,
+    region_assignments: Mapping[str, tuple[str, str]] | None = None,
+    tolerance: float = 1.0e-8,
     *,
     generate_caps: bool = True,
 ) -> dict:
     """Build a validated request with boundary semantics nested in each plane.
 
-    region_assignments remains a call-compatibility parameter and is serialized
-    into each plane's boundary object, not a parallel JSON array.
+    Boundary assignments are optional. When supplied, they must cover every
+    plane exactly once and are serialized into each plane's boundary object.
     """
     if not math.isfinite(tolerance) or tolerance <= 0.0:
         raise ValueError("cut tolerance must be positive and finite")
@@ -60,12 +60,21 @@ def build_multi_plane_cut_request(
 
     if not normalized_planes:
         raise ValueError("multi-plane cut request requires at least one plane")
-    if set(region_assignments) != names:
+    if region_assignments is None:
+        region_assignments = {}
+    if not isinstance(region_assignments, Mapping):
+        raise ValueError("region_assignments must be a mapping when provided")
+    if region_assignments and set(region_assignments) != names:
         missing = sorted(names - set(region_assignments))
         unknown = sorted(set(region_assignments) - names)
         raise ValueError(
             f"region assignments must cover every plane exactly once; missing={missing}, unknown={unknown}"
         )
+    if not region_assignments:
+        return {
+            "schema": SCHEMA, "version": VERSION, "planes": normalized_planes,
+            "tolerance": float(tolerance), "generate_caps": generate_caps,
+        }
 
     subregions = set()
     for plane in normalized_planes:
@@ -98,8 +107,8 @@ def build_multi_plane_cut_request(
 def write_multi_plane_cut_request(
     path: Path,
     planes: Sequence[Mapping],
-    region_assignments: Mapping[str, tuple[str, str]],
-    tolerance: float,
+    region_assignments: Mapping[str, tuple[str, str]] | None = None,
+    tolerance: float = 1.0e-8,
     *,
     generate_caps: bool = True,
 ) -> dict:

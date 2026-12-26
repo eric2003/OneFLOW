@@ -819,8 +819,8 @@ StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
                 item.at("subregion_name").get<std::string>(), item.at("parent_region").get<std::string>()});
         SetStlCutRegionAssignments(request, assignments);
     }
-    if (GetStlCutRegionAssignments(request).size() != request.planes.size())
-        throw std::invalid_argument("STL cut request JSON requires one boundary assignment for every plane");
+    // Geometry-only requests omit all boundary records. Validate rejects
+    // partial mappings while allowing either zero or one assignment per plane.
     request.Validate();
     return request;
 }

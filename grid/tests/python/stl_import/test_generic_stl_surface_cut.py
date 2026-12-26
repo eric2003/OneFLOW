@@ -98,6 +98,53 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             )
             self.assertTrue((output / "region_manifest.json").is_file())
 
+    def test_geometry_only_multi_plane_json_exports_patches_without_region_manifest(self):
+        planes = [
+            {"name": "left_port", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]},
+            {"name": "right_port", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": False},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request_path = root / "geometry-only.json"
+            request_path.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request",
+                "version": 1, "planes": planes, "tolerance": 1.0e-8,
+                "generate_caps": True,
+            }), encoding="utf-8")
+            output = root / "output"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(self.stl), "--output-directory", str(output),
+                    "--planes-json", str(request_path),
+                ]), 0)
+            report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertFalse(report["boundary_mapping_present"])
+            self.assertIsNone(report["port_parent_regions"])
+            for name in ("wall.stl", "plane_left_port.stl", "plane_right_port.stl", "closed_surface.stl"):
+                self.assertTrue((output / name).is_file(), name)
+            self.assertFalse((output / "region_manifest.json").exists())
+
+    def test_partial_multi_plane_boundary_mapping_is_rejected(self):
+        planes = [
+            {"name": "left", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "boundary": {"subregion_name": "left_port", "parent_region": "inflow"}},
+            {"name": "right", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": False},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request_path = root / "partial.json"
+            request_path.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request", "version": 1, "planes": planes,
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cover every cut plane or none"):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    cut_surface_main([
+                        "--input", str(self.stl), "--output-directory", str(root / "output"),
+                        "--planes-json", str(request_path),
+                    ])
+
     def test_cpp_and_python_cut_identical_source_with_matching_geometry(self):
         """Compare both cutters on the exact same STL and plane definitions.
 

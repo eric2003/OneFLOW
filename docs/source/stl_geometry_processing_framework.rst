@@ -379,19 +379,18 @@ Wire-format compatibility
 
 The Python and C++ configuration readers use
 `oneflow.generic-multi-plane-cut-request` version 1. The canonical request
-stores boundary identity inside the plane it describes. A volume-mesh request
-must provide exactly one `boundary` object per plane, with
-`subregion_name` and `parent_region`. The canonical Python writer does not
-emit a parallel `region_assignments` array.
+stores optional boundary identity inside each plane. Geometry-only JSON
+requests omit boundary records on every plane; region-aware volume-mesh
+requests provide exactly one `boundary` object per plane, with
+`subregion_name` and `parent_region`. Partial mappings are rejected.
 
 The C++ reader retains compatibility with the former top-level
 `region_assignments` array and older per-plane `subregion` /
 `parent_region` fields. These are input adapters only; new case adapters,
 generated request files, tests, and documentation use the nested form.
-Geometry-only in-memory requests may omit all boundary records, but a partial
-set is invalid. This distinction lets the cutter remain independent of CFD
-roles while requiring complete boundary identity whenever the result is
-exported as a volume-mesh-ready region partition.
+Geometry-only requests are valid through the cutter and geometry exporter.
+The downstream volume-mesh workflow remains responsible for requiring the
+complete boundary partition expected by its selected case.
 
 The top-level `tolerance` and `generate_caps` values are configuration
 defaults. Explicit CLI options override them; otherwise the JSON values are

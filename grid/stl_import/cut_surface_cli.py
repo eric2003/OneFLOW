@@ -12,7 +12,10 @@ from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes, cut_closed_surface_by_planes,
 )
-from grid.stl_import.surface_regions import write_cut_artifacts, write_multi_cut_artifacts
+from grid.stl_import.surface_regions import (
+    write_cut_artifacts, write_geometry_only_multi_cut_artifacts,
+    write_multi_cut_artifacts,
+)
 
 
 def _vector(values: list[float], label: str) -> tuple[float, float, float]:
@@ -109,8 +112,10 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
                 if "subregion" not in plane or "parent_region" not in plane:
                     raise ValueError("legacy plane region fields must be provided together")
                 boundary = {"subregion_name": plane["subregion"], "parent_region": plane["parent_region"]}
+            if boundary is None:
+                continue
             if not isinstance(boundary, dict):
-                raise ValueError(f"plane {plane.get('name')} requires a boundary object")
+                raise ValueError(f"plane {plane.get('name')} boundary must be an object")
             subregion = boundary.get("subregion_name")
             parent = boundary.get("parent_region")
             if not isinstance(subregion, str) or not subregion:
@@ -120,18 +125,34 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
             assignment_by_plane[plane["name"]] = subregion
             cap_regions[subregion] = parent
     plane_names = {plane["name"] for plane in planes}
-    if set(assignment_by_plane) != plane_names:
+    if assignment_by_plane and set(assignment_by_plane) != plane_names:
         missing = sorted(plane_names - set(assignment_by_plane))
-        raise ValueError("every volume-mesh cut plane needs a region assignment: " + ", ".join(missing))
+        raise ValueError("region assignments must cover every cut plane or none; missing: " + ", ".join(missing))
     if len(cap_regions) != len(assignment_by_plane):
         raise ValueError("multi-plane subregion names must be unique")
-    cap_triangles = {
-        assignment_by_plane[plane["name"]]: result["cap_triangles"][plane["name"]]
-        for plane in planes
-    }
-    paths = write_multi_cut_artifacts(
-        output, result["side_triangles"], cap_triangles, cap_regions,
-    )
+    if assignment_by_plane:
+        cap_triangles = {p["name"]: result["cap_triangles"][p["name"]] for p in planes}
+        cap_triangles = {assignment_by_plane[name]: triangles for name, triangles in cap_triangles.items()}
+        paths = write_multi_cut_artifacts(output, result["side_triangles"], cap_triangles, cap_regions)
+        cap_report = {
+            subregion: {"reused_from_source": result["planes"][plane_name]["cap_reused"],
+                        "generated": result["planes"][plane_name]["cap_generated"],
+                        "omitted": result["planes"][plane_name]["cap_omitted"],
+                        "region": cap_regions[subregion]}
+            for plane_name, subregion in assignment_by_plane.items()
+        }
+        next_step = "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves configured aggregate regions and named subregions."
+    else:
+        cap_triangles = {p["name"]: result["cap_triangles"][p["name"]] for p in planes}
+        paths = write_geometry_only_multi_cut_artifacts(output, result["side_triangles"], cap_triangles, result["closed_triangles"])
+        cap_report = {
+            p["name"]: {"reused_from_source": result["planes"][p["name"]]["cap_reused"],
+                        "generated": result["planes"][p["name"]]["cap_generated"],
+                        "omitted": result["planes"][p["name"]]["cap_omitted"],
+                        "region": None}
+            for p in planes
+        }
+        next_step = "Geometry-only cut completed. Assign physical-region roles downstream before volume meshing."
     report = {
         "operation": "generic_multi_plane_stl_surface_cut",
         "input_stl": str(source_path),
@@ -143,7 +164,8 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         "closed_surface_is_closed": result["closed_surface_is_closed"],
         "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": result["planes"],
-        "port_parent_regions": cap_regions,
+        "port_parent_regions": cap_regions if assignment_by_plane else None,
+        "boundary_mapping_present": bool(assignment_by_plane),
         "tolerance": tolerance,
         "counts": {
             key: result[key] for key in (
@@ -151,17 +173,9 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
                 "removed_degenerate_triangle_count", "welded_vertex_count",
             )
         },
-        "caps": {
-            subregion: {
-                "reused_from_source": result["planes"][plane_name]["cap_reused"],
-                "generated": result["planes"][plane_name]["cap_generated"],
-                "omitted": result["planes"][plane_name]["cap_omitted"],
-                "region": cap_regions[subregion],
-            }
-            for plane_name, subregion in assignment_by_plane.items()
-        },
+        "caps": cap_report,
         "artifacts": paths,
-        "next_step": "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves configured aggregate regions and named subregions.",
+        "next_step": next_step,
     }
     return report
 

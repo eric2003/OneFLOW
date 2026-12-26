@@ -68,6 +68,38 @@ def write_cut_artifacts(output_directory: Path, artifacts: Mapping[str, Sequence
 
 
 
+def write_geometry_only_multi_cut_artifacts(
+    output_directory: Path,
+    wall_triangles: Sequence[Triangle],
+    cap_triangles: Mapping[str, Sequence[Triangle]],
+    closed_triangles: Sequence[Triangle],
+) -> dict[str, str]:
+    """Write geometric patches without assigning physical-region roles."""
+    import re
+    if not wall_triangles or not closed_triangles:
+        raise ValueError("geometry-only multi-plane export requires wall and closed surfaces")
+    if not cap_triangles or any(not triangles for triangles in cap_triangles.values()):
+        raise ValueError("every geometry-only cut plane must produce a non-empty cap")
+    if any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]+", name)
+           for name in cap_triangles):
+        raise ValueError("cut plane names must contain only letters, digits and underscores")
+    output = Path(output_directory)
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "region_manifest.json").unlink(missing_ok=True)
+    paths = {}
+    wall_path = output / "wall.stl"
+    write_ascii_stl(wall_path, wall_triangles, "wall")
+    paths["wall"] = str(wall_path)
+    for name, triangles in cap_triangles.items():
+        path = output / f"plane_{name}.stl"
+        write_ascii_stl(path, triangles, f"plane_{name}")
+        paths[f"plane_{name}"] = str(path)
+    closed_path = output / "closed_surface.stl"
+    write_ascii_stl(closed_path, closed_triangles, "closed_surface")
+    paths["closed_surface"] = str(closed_path)
+    return paths
+
+
 def write_multi_cut_artifacts(
     output_directory: Path,
     wall_triangles: Sequence[Triangle],

@@ -166,9 +166,6 @@ StlCutExportSummary ExportStlCutResult(
             {"triangle_count", mesh.triangles.size()}};
     }
 
-    if (aggregateRegions.empty())
-        throw std::invalid_argument(
-            "STL cut export requires at least one assigned parent region");
     for (const auto& [regionName, mesh] : aggregateRegions)
         if (mesh.triangles.empty())
             throw std::invalid_argument(
@@ -183,9 +180,14 @@ StlCutExportSummary ExportStlCutResult(
 
     StlCutExportSummary summary;
     summary.closedSurfaceFile = closedPath;
-    summary.regionManifestFile = options.outputDirectory / "region_manifest.json";
+    if (!aggregateRegions.empty()) {
+        summary.regionManifestFile = options.outputDirectory / "region_manifest.json";
+        WriteJson(summary.regionManifestFile, manifest, "STL surface-region manifest");
+    } else {
+        std::error_code ignored;
+        fs::remove(options.outputDirectory / "region_manifest.json", ignored);
+    }
     summary.cutReportFile = options.outputDirectory / "cut_report.json";
-    WriteJson(summary.regionManifestFile, manifest, "STL surface-region manifest");
 
     Json report = options.reportMetadata;
     Json artifacts = Json::object();
@@ -210,11 +212,14 @@ StlCutExportSummary ExportStlCutResult(
     report["closed_surface_triangle_count"] = result.closedSurface.triangles.size();
     report["generate_caps"] = request.generateCaps;
     report["tolerance"] = request.tolerance;
-    report["region_manifest"] = summary.regionManifestFile.filename().string();
+    report["region_manifest"] = summary.regionManifestFile.empty()
+        ? Json(nullptr) : Json(summary.regionManifestFile.filename().string());
+    report["boundary_mapping_present"] = !regionAssignments.empty();
     report["closed_surface"] = summary.closedSurfaceFile.filename().string();
     artifacts["wall"] = options.wallFileName;
     artifacts["closed_surface"] = options.closedSurfaceFileName;
-    artifacts["region_manifest"] = summary.regionManifestFile.filename().string();
+    if (!summary.regionManifestFile.empty())
+        artifacts["region_manifest"] = summary.regionManifestFile.filename().string();
     for (const auto& [name, file] : subregionFiles)
         artifacts[name] = file;
     for (const auto& [name, record] : manifest["regions"].items())

@@ -87,10 +87,12 @@ each plane record. A minimal three-port request has this shape:
      "generate_caps": true
    }
 
-Each plane owns zero or one boundary record. Geometry-only in-memory requests
-may omit boundary records on every plane; volume-mesh JSON requests require
+Each plane owns zero or one boundary record. Geometry-only JSON requests may
+omit boundary records on every plane; region-aware volume-mesh requests require
 one boundary record per plane. Partial mappings and mixed old/new
-representations are rejected. The former top-level `region_assignments` array
+representations are rejected. A geometry-only export writes the wall, named
+plane caps and closed surface, but deliberately omits the CFD
+``region_manifest.json``. The former top-level `region_assignments` array
 and legacy per-plane `subregion` / `parent_region` fields remain readable for
 compatibility, but new Python and C++ writers emit only the nested form.
 

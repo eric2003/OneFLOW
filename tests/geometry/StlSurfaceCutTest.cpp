@@ -755,6 +755,29 @@ TEST(StlSurfaceCutTest, ReadsNestedPerPlaneBoundarySemantics)
 }
 
 
+TEST(StlSurfaceCutTest, ReadsGeometryOnlyVersionedJsonRequest)
+{
+    const auto configPath =
+        std::filesystem::temp_directory_path() / "oneflow_stl_cut_geometry_only_test.json";
+    {
+        std::ofstream config(configPath);
+        ASSERT_TRUE(config.good());
+        config << R"({
+            "schema": "oneflow.generic-multi-plane-cut-request", "version": 1,
+            "planes": [
+                {"name": "left", "point": [0,0,0], "normal": [1,0,0]},
+                {"name": "right", "point": [1,0,0], "normal": [1,0,0], "keep_positive": false}
+            ]
+        })";
+    }
+    const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
+    std::filesystem::remove(configPath);
+    EXPECT_EQ(request.planes.size(), 2u);
+    EXPECT_TRUE(ONEFLOW::GetStlCutRegionAssignments(request).empty());
+    EXPECT_NO_THROW(request.Validate());
+}
+
+
 TEST(StlSurfaceCutTest, RejectsIncompleteRegionAssignmentsInVersionedJsonRequest)
 {
     const auto configPath =
