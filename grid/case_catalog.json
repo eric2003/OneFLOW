@@ -4699,26 +4699,10 @@
       },
       "dimension": 3,
       "required_physical_groups": [
-        {
-          "name": "wall",
-          "dimension": 2
-        },
-        {
-          "name": "leg_1",
-          "dimension": 2
-        },
-        {
-          "name": "leg_2",
-          "dimension": 2
-        },
-        {
-          "name": "leg_3",
-          "dimension": 2
-        },
-        {
-          "name": "fluid_domain",
-          "dimension": 3
-        }
+        { "name": "wall", "dimension": 2 },
+        { "name": "inflow", "dimension": 2 },
+        { "name": "outflow", "dimension": 2 },
+        { "name": "fluid_domain", "dimension": 3 }
       ],
       "benchmark_family": "pipe_y_junction",
       "geometry_variant": "crawford_2005_60_degree",

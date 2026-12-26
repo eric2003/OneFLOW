@@ -4545,6 +4545,39 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
 
 
 class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
+    def test_crawford_catalog_matches_semantic_occ_physical_groups(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+
+        root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native"
+        catalog = _catalog(root)
+        case = next(item for item in catalog["cases"] if item["id"] == case_id)
+        required = {
+            (item["dimension"], item["name"])
+            for item in case["required_physical_groups"]
+        }
+        expected = {
+            (2, "wall"), (2, "inflow"), (2, "outflow"),
+            (3, "fluid_domain"),
+        }
+        self.assertEqual(required, expected)
+        _validate_required_physical_groups(
+            {"physical_groups": [
+                {"dimension": dimension, "name": name}
+                for dimension, name in expected
+            ]},
+            case,
+        )
+        with self.assertRaisesRegex(ValueError, "inflow"):
+            _validate_required_physical_groups(
+                {"physical_groups": [
+                    {"dimension": 2, "name": "wall"},
+                    {"dimension": 2, "name": "outflow"},
+                    {"dimension": 3, "name": "fluid_domain"},
+                ]},
+                case,
+            )
+
     def test_crawford_2005_y_junction_is_visible_and_runnable_in_mesh_to_cfd_gui(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
