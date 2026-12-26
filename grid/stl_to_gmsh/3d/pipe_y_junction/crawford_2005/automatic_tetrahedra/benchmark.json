@@ -72,8 +72,9 @@
       ],
       "branch_direction_rule": "leg_1 and leg_2 extend into the -X half-plane at +included_angle_degrees/2 and -included_angle_degrees/2 from the -X direction",
       "angle_definition": "included angle between the leg_1 and leg_2 centerlines",
-      "symmetry_plane": "XY",
-      "junction_origin": "intersection of the three pipe centerlines"
+      "symmetry_plane": "XZ",
+      "junction_origin": "intersection of the three pipe centerlines",
+      "geometry_plane": "XY"
     }
   },
   "experimental_rig": {

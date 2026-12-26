@@ -2822,3 +2822,13 @@ geometry or meshing defect before implementing the remaining Python routes.
   the one-fluid-volume and one-cap-per-port guards. Pure tests check the core
   extent and generated Boolean sequence; the real Gmsh integration remains
   necessary to establish that OCC produces the expected topology.
+
+
+## 2026-12-26 continuation: make the Y-junction plane convention explicit
+
+- Clarified the benchmark orientation convention: all three centerlines lie in
+  the XY geometry plane; reflection symmetry is across the XZ plane, which
+  contains the leg_3 +X reference axis. The earlier `symmetry_plane: XY`
+  label conflated the geometry plane with the mirror plane and is superseded.
+- The OCC model now validates the benchmark port identities, branch direction
+  rule, geometry plane and reflection plane before generating geometry.

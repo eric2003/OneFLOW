@@ -70,13 +70,22 @@ def build_geometry_model(
     if min(upstream_diameters, downstream_diameters) <= 0.0:
         raise ValueError("Upstream and downstream CFD lengths must be positive")
 
+    if tuple(geometry.get("port_identities", ())) != LEG_IDS:
+        raise ValueError("The benchmark geometric port identities must be leg_1, leg_2, leg_3")
     orientation = geometry.get("centerline_orientation", {})
     if orientation.get("reference_leg") != "leg_3" or orientation.get("reference_direction") != "+X":
         raise ValueError("The Crawford Y-junction orientation must use leg_3 as the +X reference")
     if orientation.get("branch_legs") != ["leg_1", "leg_2"]:
         raise ValueError("The Crawford Y-junction branch identities must be leg_1 and leg_2")
+    if orientation.get("branch_direction_rule") != (
+        "leg_1 and leg_2 extend into the -X half-plane at +included_angle_degrees/2 "
+        "and -included_angle_degrees/2 from the -X direction"
+    ):
+        raise ValueError("The benchmark branch direction rule does not match this OCC model")
     if orientation.get("angle_definition") != "included angle between the leg_1 and leg_2 centerlines":
         raise ValueError("The benchmark must define the included angle between leg_1 and leg_2")
+    if orientation.get("geometry_plane") != "XY" or orientation.get("symmetry_plane") != "XZ":
+        raise ValueError("The Y-junction centerlines must lie in XY and mirror across XZ")
 
     half_angle = math.radians(angle * 0.5)
     directions = {
@@ -104,6 +113,8 @@ def build_geometry_model(
         "diameter_mm": diameter,
         "radius_mm": diameter * 0.5,
         "included_angle_degrees": angle,
+        "geometry_plane": orientation["geometry_plane"],
+        "symmetry_plane": orientation["symmetry_plane"],
         "junction_corner_radius_mm": 0.0,
         "junction_core_half_length_mm": diameter * OCC_JUNCTION_CORE_HALF_LENGTH_DIAMETERS,
         "junction_core_policy": "common intersection of the three full circular bores; construction-only core, with sharp cylindrical intersection edges",
