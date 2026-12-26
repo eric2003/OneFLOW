@@ -31,9 +31,18 @@ The experiments include both dividing and combining flow:
 * Combining: the two branches are inlets and the common leg is the outlet.
 
 OneFLOW's geometric port identities are ``leg_1``, ``leg_2`` and ``leg_3``.
-The benchmark flow-configuration mapping assigns inlet/outlet roles without
-changing or merging those geometric identities. A dedicated CFD boundary
-adapter remains future work.
+The OCC model retains these identities in its geometry model and report, then
+assigns the Gmsh Physical Groups from the selected flow configuration:
+
+* Dividing: ``leg_3`` contributes to ``inflow``; ``leg_1`` and
+  ``leg_2`` contribute to ``outflow``.
+* Combining: ``leg_1`` and ``leg_2`` contribute to ``inflow``;
+  ``leg_3`` contributes to ``outflow``.
+
+The converter recognizes these semantic group names and writes CGNS
+``BCInflow``, ``BCOutflow`` and ``BCWall`` boundary types. The
+geometric port identities are not emitted as CFD boundary types, because
+``leg_1`` etc. do not themselves specify inlet or outlet semantics.
 
 The thesis reports Reynolds numbers from approximately 19,800 to 126,200.
 It includes symmetrical configurations and branch-flow-ratio cases
@@ -88,8 +97,11 @@ Mesh and CFD validation
 
 Geometry acceptance must check a closed fluid boundary, three independently
 identified port patches, consistent surface orientation and correct volume
-topology. Every route must produce MSH 4.1 by default and preserve the three
-port identities in Physical Groups. MSH 2.2 is compatibility only.
+topology. Every route must produce MSH 4.1 by default. The Y-junction CFD
+Physical Groups are ``wall``, ``inflow`` and ``outflow``; geometric
+port-to-role provenance is retained in the geometry model/report. Dividing
+must yield one inlet port and two outlet ports; combining must yield two inlet
+ports and one outlet port. MSH 2.2 is compatibility only.
 
 Physical validation should compare pressure distributions and pressure-loss
 quantities against digitized experimental data at matching stations and flow
