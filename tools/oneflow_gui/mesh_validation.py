@@ -904,10 +904,10 @@ def mesh_validation_workspace(
         implementation_component = "python"
     if (
         operating_mode is not None
-        and geometry.get("benchmark_family") != "pipe_tee"
+        and geometry.get("benchmark_family") not in {"pipe_tee", "pipe_y_junction"}
         and operating_mode != geometry.get("operating_mode")
     ):
-        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
+        raise ValueError("Operating mode selection is only supported by a junction Case.")
     base = UserDataPaths.discover().mesh_validation
     if geometry:
         # A validation experiment may share the same physical geometry source
@@ -948,7 +948,7 @@ def mesh_validation_workspace(
         # Keep older geometry contracts isolated until they declare a mode.
 
     if operating_mode is not None:
-        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
+        raise ValueError("Operating mode selection is only supported by a junction Case.")
 
     # Preserve collision protection for older catalog entries that have not
     # adopted the explicit geometry identity contract yet.
