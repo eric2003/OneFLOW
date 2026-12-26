@@ -150,6 +150,8 @@ StlCutExportSummary ExportStlCutResult(
                 {"triangle_count", planeResult->second.cap.triangles.size()},
                 {"parent_region", item.parentRegion}, {"plane_name", plane.name}};
             subregionFiles[item.subregionName] = fileName;
+        } else {
+            subregionFiles["plane_" + plane.name] = fileName;
         }
     }
 
