@@ -4824,7 +4824,6 @@
         "generator": "geometry_neutral_multi_plane_stl_cutter",
         "notes": "Scaffold registration only. Must cut a blind source STL with the shared geometry-neutral multi-plane cutter and preserve three terminal port identities."
       },
-      "lifecycle_contract": "stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/case-lifecycle.json",
       "port_identities": [
         "leg_1",
         "leg_2",
@@ -4937,7 +4936,6 @@
         "generator": "independent_y_junction_source_stl",
         "notes": "Scaffold registration only. Must independently generate source STL; it must not alias OCC-to-STL output."
       },
-      "lifecycle_contract": "stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/case-lifecycle.json",
       "port_identities": [
         "leg_1",
         "leg_2",
@@ -5050,7 +5048,6 @@
         "generator": "independent_y_junction_occ_to_stl",
         "notes": "Scaffold registration only. Generate an OCC source shell, export it to STL, then reimport and generate the volume mesh while preserving all three port identities."
       },
-      "lifecycle_contract": "stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/case-lifecycle.json",
       "port_identities": [
         "leg_1",
         "leg_2",
