@@ -8,15 +8,11 @@
     },
     {
       "dimension": 2,
-      "name": "leg_1"
+      "name": "inflow"
     },
     {
       "dimension": 2,
-      "name": "leg_2"
-    },
-    {
-      "dimension": 2,
-      "name": "leg_3"
+      "name": "outflow"
     },
     {
       "dimension": 3,
