@@ -380,7 +380,9 @@ class MeshValidationDialog(QDialog):
                                 " (Python / C++)",
                             ):
                                 item_title = item_title.replace(redundant, "")
-                            if implementation_id is not None:
+                            if implementation_id is not None and not item_title.endswith(
+                                f" ({language})"
+                            ):
                                 item_title = f"{item_title} ({language})"
                             item = QTreeWidgetItem(language_item, [item_title])
                             unavailable = any(
