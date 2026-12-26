@@ -2805,3 +2805,20 @@ geometry or meshing defect before implementing the remaining Python routes.
   and rejects any port selector other than one cap surface.
 - Real Gmsh integration remains the decisive verification and is queued in
   the cross-platform Gmsh workflow for both dividing and combining setups.
+
+
+## 2026-12-26 continuation: use a common-bore OCC junction core
+
+- Superseded the simpler axial-overlap construction. Extending each port
+  cylinder behind the junction could still leave exposed portions of internal
+  planar end caps; it was not sufficient evidence for a clean fluid junction.
+- The current OCC construction first intersects three full equal-radius
+  cylinders to create their common central bore volume, then unions that core
+  with the three one-sided port cylinders. The port terminal planes remain
+  exactly at the benchmark 50D/70D extents. The core is construction-only and
+  creates no fillet: its boundary is formed by the intersecting cylindrical
+  surfaces.
+- Added an explicit one-core-volume guard before the final union and retained
+  the one-fluid-volume and one-cap-per-port guards. Pure tests check the core
+  extent and generated Boolean sequence; the real Gmsh integration remains
+  necessary to establish that OCC produces the expected topology.

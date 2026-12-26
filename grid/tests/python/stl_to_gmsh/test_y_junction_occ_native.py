@@ -51,10 +51,10 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         self.assertAlmostEqual(math.degrees(math.acos(dot)), 60.0, places=10)
         self.assertAlmostEqual(dividing["radius_mm"], 12.7)
         self.assertEqual(dividing["junction_corner_radius_mm"], 0.0)
-        self.assertAlmostEqual(dividing["junction_overlap_mm"], 25.4)
+        self.assertAlmostEqual(dividing["junction_core_half_length_mm"], 101.6)
         self.assertEqual(
-            dividing["junction_overlap_policy"],
-            "construction-only overlap behind the centerline intersection; removed by OCC BooleanUnion",
+            dividing["junction_core_policy"],
+            "common intersection of the three full circular bores; construction-only core, with sharp cylindrical intersection edges",
         )
 
     def test_crawford_50d_70d_lengths_follow_dividing_and_combining_roles(self):
@@ -73,12 +73,17 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         geo = build_geo_text(self.benchmark, "dividing", 5.08)
         self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
         self.assertIn("BooleanUnion", geo)
-        self.assertIn("construction-only overlap", geo)
+        self.assertEqual(geo.count("BooleanIntersection"), 2)
+        self.assertIn("If (#core[] != 1)", geo)
+        self.assertIn("If (#fluid[] != 1)", geo)
         self.assertIn(
-            "Cylinder(3) = {-25.4, 0, 0, 1295.4, 0, 0, 12.7};",
+            "Cylinder(3) = {0, 0, 0, 1270, 0, 0, 12.7};",
             geo,
         )
-        self.assertIn("If (#fluid[] != 1)", geo)
+        self.assertIn(
+            "Cylinder(6) = {-101.6, 0, 0, 203.2, 0, 0, 12.7};",
+            geo,
+        )
         for name in ("leg_1", "leg_2", "leg_3"):
             self.assertIn(f"If (#{name}[] != 1)", geo)
         self.assertIn('Physical Surface("wall", 1)', geo)

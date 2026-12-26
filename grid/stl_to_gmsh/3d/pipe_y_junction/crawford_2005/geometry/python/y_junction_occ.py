@@ -14,10 +14,10 @@ CASE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BENCHMARK = CASE_ROOT / "automatic_tetrahedra" / "benchmark.json"
 LEG_IDS = ("leg_1", "leg_2", "leg_3")
 FLOW_CONFIGURATIONS = ("dividing", "combining")
-# Construction-only extension behind the junction intersection. It creates a
-# finite common OCC overlap; BooleanUnion removes this internal construction
-# volume and leaves the benchmark terminal planes unchanged.
-OCC_BOOLEAN_OVERLAP_DIAMETERS = 1.0
+# The common junction core is the intersection of three full circular bores.
+# Four diameters in each axial direction safely contain that bounded
+# intersection; this is construction extent, not a physical pipe length.
+OCC_JUNCTION_CORE_HALF_LENGTH_DIAMETERS = 4.0
 
 
 def load_benchmark(path: Path | None = None) -> dict[str, Any]:
@@ -97,8 +97,8 @@ def build_geometry_model(
         "radius_mm": diameter * 0.5,
         "included_angle_degrees": angle,
         "junction_corner_radius_mm": 0.0,
-        "junction_overlap_mm": diameter * OCC_BOOLEAN_OVERLAP_DIAMETERS,
-        "junction_overlap_policy": "construction-only overlap behind the centerline intersection; removed by OCC BooleanUnion",
+        "junction_core_half_length_mm": diameter * OCC_JUNCTION_CORE_HALF_LENGTH_DIAMETERS,
+        "junction_core_policy": "common intersection of the three full circular bores; construction-only core, with sharp cylindrical intersection edges",
         "legs": legs,
     }
 
@@ -128,16 +128,22 @@ def build_geo_text(
         "// Crawford (2005) equal-diameter, sharp-corner 60-degree Y-junction.",
         "// All dimensions are millimetres; leg identities are independent of flow roles.",
     ]
-    lines.append(
-        "// Each leg starts one diameter behind the centerline intersection; "
-        "this is construction-only overlap, not an extension of the CFD domain."
-    )
+    lines.append("// Three port cylinders terminate at the benchmark-defined CFD end planes.")
     for tag, leg_id in enumerate(LEG_IDS, 1):
         leg = model["legs"][leg_id]
         direction = leg["direction"]
-        overlap = model["junction_overlap_mm"]
-        start = tuple(-component * overlap for component in direction)
-        axis = tuple(component * (leg["length_mm"] + overlap) for component in direction)
+        dx, dy, dz = (component * leg["length_mm"] for component in direction)
+        lines.append(
+            f"Cylinder({tag}) = {{0, 0, 0, {dx:.12g}, {dy:.12g}, {dz:.12g}, {radius:.12g}}};"
+        )
+    core_half = model["junction_core_half_length_mm"]
+    lines.append(
+        "// Build the sharp central junction from the common intersection of three full bores."
+    )
+    for tag, leg_id in enumerate(LEG_IDS, 4):
+        direction = model["legs"][leg_id]["direction"]
+        start = tuple(-component * core_half for component in direction)
+        axis = tuple(2.0 * component * core_half for component in direction)
         sx, sy, sz = start
         dx, dy, dz = axis
         lines.append(
@@ -145,7 +151,12 @@ def build_geo_text(
             f"{dx:.12g}, {dy:.12g}, {dz:.12g}, {radius:.12g}}};"
         )
     lines.extend([
-        "fluid[] = BooleanUnion{ Volume{1}; Delete; }{ Volume{2,3}; Delete; };",
+        "core_12[] = BooleanIntersection{ Volume{4}; Delete; }{ Volume{5}; Delete; };",
+        "core[] = BooleanIntersection{ Volume{core_12[]}; Delete; }{ Volume{6}; Delete; };",
+        "If (#core[] != 1)",
+        '  Error("Crawford Y-junction common-bore intersection must produce exactly one core volume.");',
+        "EndIf",
+        "fluid[] = BooleanUnion{ Volume{1,2,3}; Delete; }{ Volume{core[]}; Delete; };",
         "If (#fluid[] != 1)",
         '  Error("Crawford Y-junction OCC union must produce exactly one fluid volume.");',
         "EndIf",
