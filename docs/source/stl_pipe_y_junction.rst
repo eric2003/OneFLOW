@@ -74,10 +74,12 @@ implementation contains the same four route slots:
 * ``generic_planar_cut`` — apply the geometry-neutral plane-set cutter to a
   blind source STL and preserve all three port regions.
 
-The directory scaffold exists for all 12 route/implementation pairs. These
-slots are not yet runnable and are deliberately not registered as selectable
-Case Catalog entries until runners, tests, event logs and MSH4.1/CGNS handoff
-checks exist. A Python launcher that merely invokes a C++ core is not Hybrid.
+The directory scaffold exists for all 12 route/implementation pairs. The
+Python OCC Native route is registered as one runnable GUI Case; one GUI
+invocation generates both dividing and combining meshes. The other three
+Python routes and all Hybrid/C++ slots remain unregistered until their own
+CORE, tests, event logs and MSH 4.1 evidence exist. A Python launcher that
+merely invokes a C++ core is not Hybrid.
 The implementation ledger is
 :file:`../../grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/IMPLEMENTATION_STATUS.md`.
 

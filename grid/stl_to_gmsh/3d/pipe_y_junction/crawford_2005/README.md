@@ -14,6 +14,6 @@ Naomi Crawford (Queen's University Belfast, 2005).
 
 The implementation layout is route-first, with sibling `python/`,
 `hybrid/`, and `cpp/` directories under each route. The four Python route slots and their Hybrid/C++ counterparts are tracked separately.
-Python OCC Native is implemented, verified with real Gmsh on Linux, and registered
+Python OCC Native is implemented, verified with real Gmsh on Linux and Windows, and registered
 in `grid/case_catalog.json`; the other three Python routes and all Hybrid/C++ slots
 remain scaffold-only.
