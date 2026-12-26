@@ -125,7 +125,7 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             failure = subprocess.CalledProcessError(2, ["gmsh"], stderr="synthetic failure")
             with (
                 patch.object(RUNNER_MODULE.subprocess, "run", side_effect=failure),
-                self.assertRaises(subprocess.CalledProcessError),
+                self.assertRaises(RuntimeError),
             ):
                 RUNNER_MODULE.run_case(workspace, gmsh="gmsh")
             records = [
