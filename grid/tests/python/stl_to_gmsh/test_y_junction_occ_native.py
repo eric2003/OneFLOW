@@ -50,12 +50,12 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         import math
         self.assertAlmostEqual(math.degrees(math.acos(dot)), 60.0, places=10)
         self.assertAlmostEqual(dividing["radius_mm"], 12.7)
-        self.assertEqual(dividing["geometry_plane"], "XY")
-        self.assertEqual(dividing["symmetry_plane"], "XZ")
-        self.assertEqual(dividing["junction_corner_radius_mm"], 0.0)
-        self.assertAlmostEqual(dividing["junction_core_half_length_mm"], 101.6)
+        self.assertEqual(junction["geometry_plane"], "XY")
+        self.assertEqual(junction["symmetry_plane"], "XZ")
+        self.assertEqual(junction["junction_corner_radius_mm"], 0.0)
+        self.assertAlmostEqual(junction["junction_core_half_length_mm"], 101.6)
         self.assertEqual(
-            dividing["junction_core_policy"],
+            junction["junction_core_policy"],
             "common intersection of the three full circular bores; construction-only core, with sharp cylindrical intersection edges",
         )
 
