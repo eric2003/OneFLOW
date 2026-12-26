@@ -4626,7 +4626,7 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
 
         combining_steps = build_mesh_validation_cases(
             root, case_id, "laminar_flat_plate",
-            implementation_id="python",
+            implementation_id="python_reference",
             flow_configuration="combining",
         )
         self.assertEqual(
@@ -4635,7 +4635,7 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
         )
         producer_command = _mesh_case_command(
             root, case, Path("OneFLOW"), Path("gmsh"), Path("case"),
-            operating_mode="combining", implementation_id="python",
+            operating_mode="combining", implementation_id="python_reference",
         )
         self.assertIn("--flow-configuration", producer_command)
         self.assertEqual(
