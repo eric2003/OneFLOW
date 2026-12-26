@@ -4725,6 +4725,9 @@
       "geometry_source": "occ_native",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "dividing_and_combining",
+      "geometry_asset_ids": [
+        "geometry.pipe_y_junction.crawford_2005"
+      ],
       "geometry_provenance": {
         "kind": "occ",
         "generator": "y_junction_occ",

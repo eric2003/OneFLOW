@@ -159,7 +159,8 @@ class PythonCaseCommandTest(unittest.TestCase):
             python_executable="python",
             gmsh_executable="gmsh",
         )
-        self.assertTrue(command[1].endswith(
+        runner_path = command[1].replace("\\", "/")
+        self.assertTrue(runner_path.endswith(
             "automatic_tetrahedra/occ_native/python/run_case.py"
         ))
         self.assertIn("--case-directory", command)
