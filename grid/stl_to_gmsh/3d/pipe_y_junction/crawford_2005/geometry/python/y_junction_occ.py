@@ -14,6 +14,14 @@ CASE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BENCHMARK = CASE_ROOT / "automatic_tetrahedra" / "benchmark.json"
 LEG_IDS = ("leg_1", "leg_2", "leg_3")
 FLOW_CONFIGURATIONS = ("dividing", "combining")
+
+
+def _geo_number(value: float) -> str:
+    """Format OCC coordinates without negative zero or unstable long decimals."""
+    value = float(value)
+    return "0" if abs(value) < 1.0e-12 else f"{value:.12g}"
+
+
 # The common junction core is the intersection of three full circular bores.
 # Four diameters in each axial direction safely contain that bounded
 # intersection; this is construction extent, not a physical pipe length.
@@ -134,7 +142,7 @@ def build_geo_text(
         direction = leg["direction"]
         dx, dy, dz = (component * leg["length_mm"] for component in direction)
         lines.append(
-            f"Cylinder({tag}) = {{0, 0, 0, {dx:.12g}, {dy:.12g}, {dz:.12g}, {radius:.12g}}};"
+            f"Cylinder({tag}) = {{0, 0, 0, {_geo_number(dx)}, {_geo_number(dy)}, {_geo_number(dz)}, {_geo_number(radius)}}};"
         )
     core_half = model["junction_core_half_length_mm"]
     lines.append(
@@ -147,8 +155,8 @@ def build_geo_text(
         sx, sy, sz = start
         dx, dy, dz = axis
         lines.append(
-            f"Cylinder({tag}) = {{{sx:.12g}, {sy:.12g}, {sz:.12g}, "
-            f"{dx:.12g}, {dy:.12g}, {dz:.12g}, {radius:.12g}}};"
+            f"Cylinder({tag}) = {{{_geo_number(sx)}, {_geo_number(sy)}, {_geo_number(sz)}, "
+            f"{_geo_number(dx)}, {_geo_number(dy)}, {_geo_number(dz)}, {_geo_number(radius)}}};"
         )
     lines.extend([
         "core_12[] = BooleanIntersection{ Volume{4}; Delete; }{ Volume{5}; Delete; };",
