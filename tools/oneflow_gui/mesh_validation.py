@@ -2782,7 +2782,7 @@ def run_mesh_validation(
         "mesh_input_mode": "existing_mesh" if source_mesh is not None else "generated_mesh",
         "source_mesh_file": str(source_mesh) if source_mesh is not None else None,
         "cfd_template_id": cfd_template_id,
-        "operating_mode": operating_mode if geometry_contract.get("benchmark_family") == "pipe_tee" else None,
+        "operating_mode": operating_mode if geometry_contract.get("benchmark_family") in {"pipe_tee", "pipe_y_junction"} else None,
         "max_steps": max_steps,
         "lifecycle": lifecycle_metadata,
         "run_directory": str(run_root), "steps": _graph_step_records(result),
