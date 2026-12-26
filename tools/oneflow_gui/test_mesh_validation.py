@@ -1505,6 +1505,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
 
     def test_y_junction_occ_native_existing_mesh_uses_shared_conversion_graph(self):
+        generated_cases = build_mesh_validation_cases(
+            self.root,
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
+            "laminar_flat_plate",
+        )
+        self.assertEqual(
+            generated_cases[0]["outputs"][0]["path"],
+            "results/crawford_2005_y_junction_dividing.msh",
+        )
         source_mesh = Path("external") / "crawford_2005_y_junction_combining.msh"
         cases = build_mesh_validation_cases(
             self.root,
