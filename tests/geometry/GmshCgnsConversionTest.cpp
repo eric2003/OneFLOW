@@ -923,6 +923,68 @@ TEST(GmshCgnsConversionTest, ConvertsYJunctionDividingAndCombiningBoundaryGroups
         EXPECT_EQ(coveredBoundaryElementIds.size(), 6u)
             << "Every exterior TRI_3 face must belong to exactly one BC_t patch";
         EXPECT_EQ(cg_close(fileId), CG_OK);
+
+        // Exercise the next conversion boundary as well: CGNS BC_t records
+        // must become the corresponding OneFLOW boundary types and retain
+        // their named regions on the reconstructed 3D unstructured grid.
+        ONEFLOW::GridConfig readConfig = config;
+        readConfig.sourceType = ONEFLOW::GridFileType::CGNS;
+        readConfig.sourceFile = std::filesystem::relative(
+            output, caseDirectory).generic_string();
+        readConfig.targetType = ONEFLOW::GridFileType::OneFLOW;
+        readConfig.topology = ONEFLOW::GridTopology::Unstructured;
+
+        ONEFLOW::CgnsFactory cgnsFactory;
+        ASSERT_NO_THROW(cgnsFactory.ReadCgnsGrid(
+            readConfig, caseDirectory.string()));
+        ASSERT_NO_THROW(cgnsFactory.ProcessCgnsBases());
+        ASSERT_NE(cgnsFactory.gridElemGroup, nullptr);
+
+        ScopedDimensionRestore restoreDimension;
+        ONEFLOW::Dim::SetDimension(ONEFLOW::TWO_D);
+        ONEFLOW::Grids grids =
+            cgnsFactory.gridElemGroup->GenerateLocalOneFlowGrids(readConfig);
+        EXPECT_EQ(ONEFLOW::Dim::GetDimension(), ONEFLOW::THREE_D);
+        ASSERT_EQ(grids.size(), 1u);
+        const auto * grid =
+            dynamic_cast<const ONEFLOW::UnsGrid *>(grids.front().get());
+        ASSERT_NE(grid, nullptr);
+        EXPECT_EQ(grid->nNodes, 5);
+        EXPECT_EQ(grid->nCells, 2);
+        EXPECT_EQ(grid->nBFaces, 6);
+        EXPECT_EQ(grid->GetFaceTopo().GetBoundaryFaceCount(), 6);
+
+        const auto& bcRecord = grid->GetFaceTopo().GetBcRecord();
+        ASSERT_EQ(bcRecord.bcType.size(), 6u);
+        ASSERT_EQ(bcRecord.bcNameId.size(), 6u);
+        const std::vector<std::pair<std::string, std::pair<int, int>>>
+            expectedOneFlowBoundaries{
+                { "wall", { ONEFLOW::BC::SOLID_SURFACE, 3 } },
+                { "inflow", { ONEFLOW::BC::INFLOW,
+                              static_cast<int>(fixture.inflowFaces) } },
+                { "outflow", { ONEFLOW::BC::OUTFLOW,
+                               static_cast<int>(fixture.outflowFaces) } },
+            };
+        for (const auto& expectedBoundary : expectedOneFlowBoundaries)
+        {
+            const int expectedNameId =
+                ONEFLOW::RegionNameMap::FindRegionId(expectedBoundary.first);
+            ASSERT_GE(expectedNameId, 0)
+                << "Missing OneFLOW boundary patch name: "
+                << expectedBoundary.first;
+            int matchCount = 0;
+            for (std::size_t face = 0; face < bcRecord.bcType.size(); ++face)
+            {
+                if (bcRecord.bcNameId[face] == expectedNameId &&
+                    bcRecord.bcType[face] == expectedBoundary.second.first)
+                    ++matchCount;
+            }
+            EXPECT_EQ(matchCount, expectedBoundary.second.second)
+                << "Unexpected OneFLOW boundary type or face count for "
+                << expectedBoundary.first;
+        }
+
+        grids.clear();
         std::filesystem::remove_all(caseDirectory);
     }
 }
