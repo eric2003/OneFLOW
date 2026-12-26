@@ -200,7 +200,7 @@ jobs:
             mesh="$case_root/results/$stem.msh"
             test -s "$mesh"
             stage_root="$RUNNER_TEMP/oneflow-y-junction-validation-$mode"
-            python -m tools.oneflow_gui.mesh_validation --oneflow-executable "$oneflow" --gmsh "$gmsh" --mesh-case-id stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native --max-steps 3 --mesh-file "$mesh" --stage-root "$stage_root" --operating-mode "$mode"
+            python -m tools.oneflow_gui.mesh_validation --oneflow-executable "$oneflow" --gmsh "$gmsh" --mesh-case-id stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native --implementation-id python_reference --max-steps 3 --mesh-file "$mesh" --stage-root "$stage_root" --operating-mode "$mode"
 
             python - "$stage_root/mesh-validation-report.json" "$stage_root" "$stem" <<'PY'
           import json
