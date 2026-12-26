@@ -12,6 +12,16 @@ Case: `pipe_y_junction/crawford_2005`
 Scaffold means the directory and route contract exist. It does not mean a
 runner, geometry CORE, volume mesher or validation evidence exists.
 
+## Computational domain baseline
+
+Crawford (2005), Chapter 4, Section 4.6, specifies 50D for upstream junction
+legs and 70D for downstream junction legs. With D = 25.4 mm, these are
+1270 mm and 1778 mm respectively. The assignment is flow-configuration
+specific: dividing flow uses leg 3 as upstream and legs 1/2 as downstream;
+combining flow uses legs 1/2 as upstream and leg 3 as downstream. These are
+CFD domain lengths, not the experimental rig's 100D/120D straight-pipe lengths.
+The values and source provenance are recorded in `automatic_tetrahedra/benchmark.json`.
+
 ## Completion requirements
 
 - [ ] Independent Python CORE for all four routes.

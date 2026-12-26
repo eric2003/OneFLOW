@@ -6,6 +6,8 @@ Naomi Crawford (Queen's University Belfast, 2005).
 - Three equal circular legs, 25.4 mm internal diameter.
 - Branch included angle 60 degrees; symmetric half-angle 30 degrees.
 - Sharp junction intersections (zero fillet radius).
+- CFD domain lengths from Crawford (2005), Chapter 4, §4.6: 50D upstream
+  (1270 mm) and 70D downstream (1778 mm), assigned by each flow configuration.
 - Dividing flow: one inlet, two outlets; combining flow reverses the roles.
 - Benchmark data: `automatic_tetrahedra/benchmark.json`.
 - Documentation: `docs/source/stl_pipe_y_junction.rst`.
