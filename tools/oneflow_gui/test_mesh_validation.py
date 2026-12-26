@@ -4585,6 +4585,7 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[2]
         route_ids = {
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
             "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
             "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl",
         }
