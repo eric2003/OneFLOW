@@ -101,6 +101,8 @@ def run_case(
     mesh_file = results / f"crawford_2005_y_junction_{flow_configuration}.msh"
     report_file = results / f"crawford_2005_y_junction_{flow_configuration}.report.json"
     geometry_sidecar = results / f"crawford_2005_y_junction_{flow_configuration}.geometry.json"
+    geometry_file.unlink(missing_ok=True)
+    geometry_sidecar.unlink(missing_ok=True)
     mesh_file.unlink(missing_ok=True)
     report_file.unlink(missing_ok=True)
 

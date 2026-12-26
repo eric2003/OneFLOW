@@ -891,6 +891,38 @@ jobs:
           ONEFLOW_RUN_GMSH_TESTS: "1"
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_route_reparametrizes_wall_before_closed_shell_audit grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
+      - name: Run Crawford 2005 Y-junction dividing and combining OCC-native MSH 4.1 integrations
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 12
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_dividing" --gmsh gmsh --flow-configuration dividing --timeout-seconds 60
+          python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_combining" --gmsh gmsh --flow-configuration combining --timeout-seconds 60
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from tools.verification.implementation_detection import scan_implementation_logs
+
+          for flow in ("dividing", "combining"):
+              workspace = Path(os.environ["RUNNER_TEMP"]) / f"crawford_y_junction_{flow}"
+              report_path = workspace / "results" / f"crawford_2005_y_junction_{flow}.report.json"
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              assert report["validated"] is True, report
+              evidence = scan_implementation_logs(workspace)
+              assert len(evidence["implementations"]) == 1, evidence
+              implementation = evidence["implementations"][0]
+              assert implementation["classification"] == "Python", implementation
+              assert implementation["status"] == "Python", implementation
+              assert implementation["languages"] == ["python"], implementation
+              assert set(implementation["observed_stages"]) == {
+                  "source_geometry_generation", "volume_mesh_generation"
+              }, implementation
+              print(f"PASS: {flow} Y-junction mesh and Python CORE event evidence verified.")
+          PY
       - name: Report OECD/NEA runtime integration selection
         if: always()
         env:
@@ -938,6 +970,8 @@ jobs:
           path: |
             ${{ runner.temp }}/oneflow-gmsh-diagnostics/
             ${{ runner.temp }}/pipe_tee_generic_planar_cut/
+            ${{ runner.temp }}/crawford_y_junction_dividing/
+            ${{ runner.temp }}/crawford_y_junction_combining/
           if-no-files-found: ignore
           retention-days: 14
 

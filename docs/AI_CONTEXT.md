@@ -2763,3 +2763,18 @@ Starting `hexin` HEAD: `663bc2b8e75d853eb66f75f127fe59f6795083a1`.
 Next action: run the focused Python test and an isolated Gmsh integration case,
 inspect the generated geometry/mesh and stage evidence, then fix any actual
 geometry or meshing defect before implementing the remaining Python routes.
+
+
+## 2026-12-26 continuation: schedule real Y-junction Gmsh verification
+
+- Added the new Y-junction route test to the explicit Python Tooling test list
+  for both Windows and Ubuntu.
+- Added two isolated real-Gmsh integration invocations to the existing
+  cross-platform Gmsh job: one dividing mesh and one combining mesh. Each run
+  writes to a separate runner-temporary workspace and checks the MSH 4.1
+  groups/elements in the route itself; the job then verifies the report and
+  Python CORE stage-event classification for both configurations.
+- Gmsh diagnostics and generated route evidence are included in the job's
+  diagnostic artifact. This integration has been scheduled, not yet verified;
+  exact-commit Actions results and actual mesh output still determine whether
+  the OCC geometry is accepted.
