@@ -51,6 +51,11 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         self.assertAlmostEqual(math.degrees(math.acos(dot)), 60.0, places=10)
         self.assertAlmostEqual(dividing["radius_mm"], 12.7)
         self.assertEqual(dividing["junction_corner_radius_mm"], 0.0)
+        self.assertAlmostEqual(dividing["junction_overlap_mm"], 25.4)
+        self.assertEqual(
+            dividing["junction_overlap_policy"],
+            "construction-only overlap behind the centerline intersection; removed by OCC BooleanUnion",
+        )
 
     def test_crawford_50d_70d_lengths_follow_dividing_and_combining_roles(self):
         dividing = build_geometry_model(self.benchmark, "dividing")["legs"]
@@ -68,6 +73,11 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         geo = build_geo_text(self.benchmark, "dividing", 5.08)
         self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
         self.assertIn("BooleanUnion", geo)
+        self.assertIn("construction-only overlap", geo)
+        self.assertIn(
+            "Cylinder(3) = {-25.4, 0, 0, 1295.4, 0, 0, 12.7};",
+            geo,
+        )
         self.assertIn("If (#fluid[] != 1)", geo)
         for name in ("leg_1", "leg_2", "leg_3"):
             self.assertIn(f"If (#{name}[] != 1)", geo)

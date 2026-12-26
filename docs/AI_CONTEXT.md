@@ -2789,3 +2789,19 @@ geometry or meshing defect before implementing the remaining Python routes.
 - Extended the pure contract test to assert these guards are present. The
   real dividing/combining Gmsh integration queued in the preceding commit will
   exercise the guards against the actual OCC kernel and mesh.
+
+
+## 2026-12-26 continuation: ensure the three OCC legs overlap by volume
+
+- Corrected the OCC construction after tracing the cylinder solids: starting
+  all three cylinders exactly at the centerline intersection would leave
+  their one-sided interiors touching only at the origin, not sharing a
+  finite-volume overlap. That is not a sound BooleanUnion input.
+- Each cylinder now begins one diameter behind the junction intersection and
+  ends at its exact benchmark terminal plane. The added length is internal
+  construction overlap only; it does not change the 50D/70D CFD domain extents.
+- The focused tests assert the overlap amount and exact leg-3 endpoint vector.
+  The generated GEO also rejects a BooleanUnion result other than one volume
+  and rejects any port selector other than one cap surface.
+- Real Gmsh integration remains the decisive verification and is queued in
+  the cross-platform Gmsh workflow for both dividing and combining setups.

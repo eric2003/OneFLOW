@@ -14,6 +14,10 @@ CASE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BENCHMARK = CASE_ROOT / "automatic_tetrahedra" / "benchmark.json"
 LEG_IDS = ("leg_1", "leg_2", "leg_3")
 FLOW_CONFIGURATIONS = ("dividing", "combining")
+# Construction-only extension behind the junction intersection. It creates a
+# finite common OCC overlap; BooleanUnion removes this internal construction
+# volume and leaves the benchmark terminal planes unchanged.
+OCC_BOOLEAN_OVERLAP_DIAMETERS = 1.0
 
 
 def load_benchmark(path: Path | None = None) -> dict[str, Any]:
@@ -58,6 +62,14 @@ def build_geometry_model(
     if min(upstream_diameters, downstream_diameters) <= 0.0:
         raise ValueError("Upstream and downstream CFD lengths must be positive")
 
+    orientation = geometry.get("centerline_orientation", {})
+    if orientation.get("reference_leg") != "leg_3" or orientation.get("reference_direction") != "+X":
+        raise ValueError("The Crawford Y-junction orientation must use leg_3 as the +X reference")
+    if orientation.get("branch_legs") != ["leg_1", "leg_2"]:
+        raise ValueError("The Crawford Y-junction branch identities must be leg_1 and leg_2")
+    if orientation.get("angle_definition") != "included angle between the leg_1 and leg_2 centerlines":
+        raise ValueError("The benchmark must define the included angle between leg_1 and leg_2")
+
     half_angle = math.radians(angle * 0.5)
     directions = {
         "leg_1": (-math.cos(half_angle), math.sin(half_angle), 0.0),
@@ -85,6 +97,8 @@ def build_geometry_model(
         "radius_mm": diameter * 0.5,
         "included_angle_degrees": angle,
         "junction_corner_radius_mm": 0.0,
+        "junction_overlap_mm": diameter * OCC_BOOLEAN_OVERLAP_DIAMETERS,
+        "junction_overlap_policy": "construction-only overlap behind the centerline intersection; removed by OCC BooleanUnion",
         "legs": legs,
     }
 
@@ -114,11 +128,21 @@ def build_geo_text(
         "// Crawford (2005) equal-diameter, sharp-corner 60-degree Y-junction.",
         "// All dimensions are millimetres; leg identities are independent of flow roles.",
     ]
+    lines.append(
+        "// Each leg starts one diameter behind the centerline intersection; "
+        "this is construction-only overlap, not an extension of the CFD domain."
+    )
     for tag, leg_id in enumerate(LEG_IDS, 1):
         leg = model["legs"][leg_id]
-        dx, dy, dz = (component * leg["length_mm"] for component in leg["direction"])
+        direction = leg["direction"]
+        overlap = model["junction_overlap_mm"]
+        start = tuple(-component * overlap for component in direction)
+        axis = tuple(component * (leg["length_mm"] + overlap) for component in direction)
+        sx, sy, sz = start
+        dx, dy, dz = axis
         lines.append(
-            f"Cylinder({tag}) = {{0, 0, 0, {dx:.12g}, {dy:.12g}, {dz:.12g}, {radius:.12g}}};"
+            f"Cylinder({tag}) = {{{sx:.12g}, {sy:.12g}, {sz:.12g}, "
+            f"{dx:.12g}, {dy:.12g}, {dz:.12g}, {radius:.12g}}};"
         )
     lines.extend([
         "fluid[] = BooleanUnion{ Volume{1}; Delete; }{ Volume{2,3}; Delete; };",
