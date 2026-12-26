@@ -374,8 +374,10 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                     errors.append(f"{case_id}: only one implementation may be marked default")
                 if defaults and default_implementation and defaults[0] != default_implementation:
                     errors.append(f"{case_id}: conflicting default implementation declarations")
-                required_files = ["expected.json"]
-                if not execution.get("generates_input", False):
+                # Registration-only scaffold entries have no runnable workflow,
+                # so runtime fixtures are not part of their validation contract.
+                required_files = [] if metadata_only else ["expected.json"]
+                if not metadata_only and not execution.get("generates_input", False):
                     required_files.append("input/model.stl")
                 for relative in required_files:
                     path = resolve_case_path(case_dir, relative, f"{relative} for {case_id}")

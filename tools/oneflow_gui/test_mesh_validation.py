@@ -4049,9 +4049,14 @@ class HybridCppInventoryTest(unittest.TestCase):
             self.assertIn("Hybrid", hybrid.get("label", ""), entry["id"])
             for cpp in cpp_routes:
                 self.assertNotEqual(cpp.get("id"), "hybrid", entry["id"])
-                if cpp.get("status") == "Not Applicable":
-                    self.assertEqual(hybrid.get("status"), "Not Applicable", entry["id"])
+                if cpp.get("status") in {"Not Implemented", "Not Applicable"}:
+                    self.assertEqual(hybrid.get("status"), cpp.get("status"), entry["id"])
+                    self.assertIsNone(cpp.get("script"), entry["id"])
+                    self.assertIsNone(cpp.get("command"), entry["id"])
                     self.assertIsNone(hybrid.get("script"), entry["id"])
+                    self.assertIsNone(hybrid.get("command"), entry["id"])
+                    self.assertTrue(cpp.get("reason"), entry["id"])
+                    self.assertTrue(hybrid.get("reason"), entry["id"])
                     continue
                 self.assertTrue(hybrid.get("script"), entry["id"])
                 hybrid_script = root / hybrid["script"]
@@ -4635,8 +4640,10 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
         )
 
         self.assertNotEqual(dividing, combining)
-        self.assertEqual(dividing.name, "python_reference")
-        self.assertEqual(combining.name, "python_reference")
+        # Workspace paths use the implementation component (python), not
+        # the user-facing selector ID (python_reference).
+        self.assertEqual(dividing.name, "python")
+        self.assertEqual(combining.name, "python")
         self.assertEqual(dividing.parent.name, "dividing")
         self.assertEqual(combining.parent.name, "combining")
 
