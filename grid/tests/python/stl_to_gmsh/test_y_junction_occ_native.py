@@ -75,6 +75,14 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             {name: item["length_mm"] for name, item in combining.items()},
             {"leg_1": 1270.0, "leg_2": 1270.0, "leg_3": 1778.0},
         )
+        self.assertEqual(
+            {name: item["cfd_boundary_role"] for name, item in dividing.items()},
+            {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
+        )
+        self.assertEqual(
+            {name: item["cfd_boundary_role"] for name, item in combining.items()},
+            {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
+        )
 
     def test_geo_script_builds_one_occ_volume_with_named_ports_and_msh_41(self):
         geo = build_geo_text(self.benchmark, "dividing", 5.08)
@@ -94,10 +102,12 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         for name in ("leg_1", "leg_2", "leg_3"):
             self.assertIn(f"If (#{name}[] != 1)", geo)
         self.assertIn('Physical Surface("wall", 1)', geo)
-        for name, tag in (("leg_1", 2), ("leg_2", 3), ("leg_3", 4)):
-            self.assertIn(f'Physical Surface("{name}", {tag})', geo)
+        self.assertIn('Physical Surface("inflow", 2) = {inflow[]};', geo)
+        self.assertIn('Physical Surface("outflow", 3) = {outflow[]};', geo)
         self.assertIn('Physical Volume("fluid_domain", 1)', geo)
-        self.assertNotIn('Physical Surface("inlet"', geo)
+        self.assertNotIn('Physical Surface("leg_1"', geo)
+        self.assertNotIn('Physical Surface("leg_2"', geo)
+        self.assertNotIn('Physical Surface("leg_3"', geo)
         self.assertNotIn("Mesh.MshFileVersion = 2.2", geo)
 
     def test_runner_records_python_core_start_and_end_for_each_stage(self):
@@ -105,7 +115,7 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             workspace = Path(temporary) / "case"
             groups = [
                 {"dimension": 2, "name": name, "element_count": 20}
-                for name in ("wall", "leg_1", "leg_2", "leg_3")
+                for name in ("wall", "inflow", "outflow")
             ] + [{"dimension": 3, "name": "fluid_domain", "element_count": 100}]
             summary = {
                 "format": "4.1", "nodes": 50, "elements": 120,
@@ -129,7 +139,13 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
                 )
 
             self.assertTrue(mesh.is_file())
-            self.assertTrue((workspace / "results/crawford_2005_y_junction_dividing.report.json").is_file())
+            report = json.loads(
+                (workspace / "results/crawford_2005_y_junction_dividing.report.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertEqual(report["port_boundary_roles"], {
+                "leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow",
+            })
             event_dir = workspace / "events"
             for stage in ("source_geometry_generation", "volume_mesh_generation"):
                 records = [
