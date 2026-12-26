@@ -362,7 +362,7 @@ jobs:
               if (-not (Test-Path $yMesh)) { throw "Y-junction $flow MSH4 artifact is missing: $yMesh" }
               $yStageRoot = Join-Path $env:RUNNER_TEMP "oneflow-crawford-y-junction-$flow-validation"
               $env:ONEFLOW_HOME = Join-Path $env:RUNNER_TEMP "oneflow-crawford-y-junction-$flow-home"
-              python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native --mesh-file $yMesh --stage-root $yStageRoot --max-steps 2
+              python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native --mesh-file $yMesh --stage-root $yStageRoot --operating-mode $flow --max-steps 2
               if ($LASTEXITCODE -ne 0) { throw "Y-junction $flow MSH4-to-CGNS-to-OneFLOW ingestion failed." }
 
               $yReportPath = Join-Path $yStageRoot "mesh-validation-report.json"
