@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(GEOMETRY_DIR))
 
 from y_junction_occ import (  # noqa: E402
-    build_geo_text, build_geometry_model, load_benchmark,
+    build_flow_domain_model, build_geo_text, build_junction_geometry_model, load_benchmark,
 )
 
 SPEC = importlib.util.spec_from_file_location("crawford_y_junction_occ_native", RUNNER)
@@ -35,8 +35,8 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         self.benchmark = load_benchmark()
 
     def test_geometry_ports_and_branch_angle_are_independent_of_flow_roles(self):
-        dividing = build_geometry_model(self.benchmark, "dividing")
-        combining = build_geometry_model(self.benchmark, "combining")
+        dividing = build_flow_domain_model(self.benchmark, "dividing")
+        combining = build_flow_domain_model(self.benchmark, "combining")
         self.assertEqual(tuple(dividing["legs"]), ("leg_1", "leg_2", "leg_3"))
         self.assertEqual(dividing["legs"]["leg_1"]["direction"],
                          combining["legs"]["leg_1"]["direction"])
@@ -59,14 +59,38 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             "common intersection of the three full circular bores; construction-only core, with sharp cylindrical intersection edges",
         )
 
+    def test_junction_geometry_is_separate_from_configuration_specific_domains(self):
+        junction = build_junction_geometry_model(self.benchmark)
+        dividing = build_flow_domain_model(self.benchmark, "dividing", junction)
+        combining = build_flow_domain_model(self.benchmark, "combining", junction)
+        self.assertEqual(
+            {name: leg["direction"] for name, leg in dividing["legs"].items()},
+            {name: leg["direction"] for name, leg in combining["legs"].items()},
+        )
+        self.assertEqual(junction["diameter_mm"], 25.4)
+        self.assertEqual(junction["included_angle_degrees"], 60.0)
+        self.assertEqual(junction["junction_corner_radius_mm"], 0.0)
+        self.assertEqual(
+            {name: leg["length_diameters"] for name, leg in dividing["legs"].items()},
+            {"leg_1": 70.0, "leg_2": 70.0, "leg_3": 50.0},
+        )
+        self.assertEqual(
+            {name: leg["length_diameters"] for name, leg in combining["legs"].items()},
+            {"leg_1": 50.0, "leg_2": 50.0, "leg_3": 70.0},
+        )
+        self.assertNotEqual(
+            {name: leg["endpoint_mm"] for name, leg in dividing["legs"].items()},
+            {name: leg["endpoint_mm"] for name, leg in combining["legs"].items()},
+        )
+
     def test_crawford_50d_70d_lengths_follow_dividing_and_combining_roles(self):
         length_data = self.benchmark["geometry"]["computational_leg_lengths"]
         self.assertEqual(length_data["upstream_legs"], 50)
         self.assertEqual(length_data["downstream_legs"], 70)
         self.assertNotIn("upstream", length_data)
         self.assertNotIn("downstream", length_data)
-        dividing = build_geometry_model(self.benchmark, "dividing")["legs"]
-        combining = build_geometry_model(self.benchmark, "combining")["legs"]
+        dividing = build_flow_domain_model(self.benchmark, "dividing")["legs"]
+        combining = build_flow_domain_model(self.benchmark, "combining")["legs"]
         self.assertEqual(
             {name: item["length_mm"] for name, item in dividing.items()},
             {"leg_1": 1778.0, "leg_2": 1778.0, "leg_3": 1270.0},

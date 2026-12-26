@@ -37,12 +37,8 @@ def load_benchmark(path: Path | None = None) -> dict[str, Any]:
     return data
 
 
-def build_geometry_model(
-    benchmark: dict[str, Any], flow_configuration: str
-) -> dict[str, Any]:
-    """Resolve the benchmark into leg axes and configuration-specific extents."""
-    if flow_configuration not in FLOW_CONFIGURATIONS:
-        raise ValueError(f"Unsupported Y-junction flow configuration: {flow_configuration}")
+def build_junction_geometry_model(benchmark: dict[str, Any]) -> dict[str, Any]:
+    """Resolve only the flow-independent physical Y-junction geometry."""
     geometry = benchmark.get("geometry", {})
     diameter = float(geometry.get("diameter_mm", 0.0))
     angle = float(geometry.get("included_angle_degrees", 0.0))
@@ -56,22 +52,9 @@ def build_geometry_model(
         raise ValueError("This OCC model requires symmetric branch legs")
     if float(geometry.get("junction_corner_radius_mm", -1.0)) != 0.0:
         raise ValueError("Crawford Y-junction must retain sharp, zero-radius junction edges")
-
-    length_data = geometry.get("computational_leg_lengths", {})
-    if length_data.get("status") != "source_documented_cfd_domain_lengths":
-        raise ValueError("CFD leg lengths are not documented in the benchmark")
-    mapping = length_data.get("configuration_mapping", {}).get(flow_configuration)
-    if not isinstance(mapping, dict) or set(mapping) != set(LEG_IDS):
-        raise ValueError(f"Invalid {flow_configuration} leg-length mapping")
-    if set(mapping.values()) != {"upstream", "downstream"}:
-        raise ValueError(f"{flow_configuration} must map every leg to upstream/downstream")
-    upstream_diameters = float(length_data.get("upstream_legs", 0.0))
-    downstream_diameters = float(length_data.get("downstream_legs", 0.0))
-    if min(upstream_diameters, downstream_diameters) <= 0.0:
-        raise ValueError("Upstream and downstream CFD lengths must be positive")
-
     if tuple(geometry.get("port_identities", ())) != LEG_IDS:
         raise ValueError("The benchmark geometric port identities must be leg_1, leg_2, leg_3")
+
     orientation = geometry.get("centerline_orientation", {})
     if orientation.get("reference_leg") != "leg_3" or orientation.get("reference_direction") != "+X":
         raise ValueError("The Crawford Y-junction orientation must use leg_3 as the +X reference")
@@ -93,23 +76,8 @@ def build_geometry_model(
         "leg_2": (-math.cos(half_angle), -math.sin(half_angle), 0.0),
         "leg_3": (1.0, 0.0, 0.0),
     }
-    legs = {}
-    for leg_id in LEG_IDS:
-        role = mapping[leg_id]
-        length_diameters = upstream_diameters if role == "upstream" else downstream_diameters
-        length_mm = diameter * length_diameters
-        legs[leg_id] = {
-            "direction": directions[leg_id],
-            "flow_domain_role": role,
-            "cfd_boundary_role": "inflow" if role == "upstream" else "outflow",
-            "length_diameters": length_diameters,
-            "length_mm": length_mm,
-            "endpoint_mm": tuple(component * length_mm for component in directions[leg_id]),
-        }
-
     return {
         "benchmark_id": benchmark.get("benchmark_id"),
-        "flow_configuration": flow_configuration,
         "units": "mm",
         "diameter_mm": diameter,
         "radius_mm": diameter * 0.5,
@@ -119,6 +87,56 @@ def build_geometry_model(
         "junction_corner_radius_mm": 0.0,
         "junction_core_half_length_mm": diameter * OCC_JUNCTION_CORE_HALF_LENGTH_DIAMETERS,
         "junction_core_policy": "common intersection of the three full circular bores; construction-only core, with sharp cylindrical intersection edges",
+        "legs": {leg_id: {"direction": directions[leg_id]} for leg_id in LEG_IDS},
+    }
+
+
+def build_flow_domain_model(
+    benchmark: dict[str, Any],
+    flow_configuration: str,
+    junction_geometry: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Resolve benchmark CFD extents and boundary roles for one flow case."""
+    if flow_configuration not in FLOW_CONFIGURATIONS:
+        raise ValueError(f"Unsupported Y-junction flow configuration: {flow_configuration}")
+    junction = junction_geometry or build_junction_geometry_model(benchmark)
+    length_data = benchmark.get("geometry", {}).get("computational_leg_lengths", {})
+    if length_data.get("status") != "source_documented_cfd_domain_lengths":
+        raise ValueError("CFD leg lengths are not documented in the benchmark")
+    mapping = length_data.get("configuration_mapping", {}).get(flow_configuration)
+    if not isinstance(mapping, dict) or set(mapping) != set(LEG_IDS):
+        raise ValueError(f"Invalid {flow_configuration} leg-length mapping")
+    if set(mapping.values()) != {"upstream", "downstream"}:
+        raise ValueError(f"{flow_configuration} must map every leg to upstream/downstream")
+    upstream_diameters = float(length_data.get("upstream_legs", 0.0))
+    downstream_diameters = float(length_data.get("downstream_legs", 0.0))
+    if (not math.isfinite(upstream_diameters) or not math.isfinite(downstream_diameters)
+            or min(upstream_diameters, downstream_diameters) <= 0.0):
+        raise ValueError("Upstream and downstream CFD lengths must be positive and finite")
+
+    legs = {}
+    for leg_id in LEG_IDS:
+        role = mapping[leg_id]
+        length_diameters = upstream_diameters if role == "upstream" else downstream_diameters
+        length_mm = float(junction["diameter_mm"]) * length_diameters
+        direction = junction["legs"][leg_id]["direction"]
+        legs[leg_id] = {
+            "direction": direction,
+            "flow_domain_role": role,
+            "cfd_boundary_role": "inflow" if role == "upstream" else "outflow",
+            "length_diameters": length_diameters,
+            "length_mm": length_mm,
+            "endpoint_mm": tuple(component * length_mm for component in direction),
+        }
+
+    return {
+        "benchmark_id": benchmark.get("benchmark_id"),
+        "flow_configuration": flow_configuration,
+        "units": junction["units"],
+        "domain_length_policy": benchmark.get("geometry", {}).get("domain_length_policy", {}),
+        "length_source": length_data.get("source"),
+        "upstream_length_diameters": upstream_diameters,
+        "downstream_length_diameters": downstream_diameters,
         "legs": legs,
     }
 
@@ -131,9 +149,10 @@ def build_geo_text(
     """Return a Gmsh GEO script that builds and meshes one connected fluid volume."""
     if not math.isfinite(mesh_size_mm) or mesh_size_mm <= 0.0:
         raise ValueError("mesh_size_mm must be positive and finite")
-    model = build_geometry_model(benchmark, flow_configuration)
-    radius = model["radius_mm"]
-    epsilon = max(model["diameter_mm"] * 1.0e-7, 1.0e-7)
+    junction = build_junction_geometry_model(benchmark)
+    domain = build_flow_domain_model(benchmark, flow_configuration, junction)
+    radius = junction["radius_mm"]
+    epsilon = max(junction["diameter_mm"] * 1.0e-7, 1.0e-7)
     lines = [
         'SetFactory("OpenCASCADE");',
         "Geometry.OCCBooleanPreserveNumbering = 0;",
@@ -150,18 +169,18 @@ def build_geo_text(
     ]
     lines.append("// Three port cylinders terminate at the benchmark-defined CFD end planes.")
     for tag, leg_id in enumerate(LEG_IDS, 1):
-        leg = model["legs"][leg_id]
+        leg = domain["legs"][leg_id]
         direction = leg["direction"]
         dx, dy, dz = (component * leg["length_mm"] for component in direction)
         lines.append(
             f"Cylinder({tag}) = {{0, 0, 0, {_geo_number(dx)}, {_geo_number(dy)}, {_geo_number(dz)}, {_geo_number(radius)}}};"
         )
-    core_half = model["junction_core_half_length_mm"]
+    core_half = junction["junction_core_half_length_mm"]
     lines.append(
         "// Build the sharp central junction from the common intersection of three full bores."
     )
     for tag, leg_id in enumerate(LEG_IDS, 4):
-        direction = model["legs"][leg_id]["direction"]
+        direction = junction["legs"][leg_id]["direction"]
         start = tuple(-component * core_half for component in direction)
         axis = tuple(2.0 * component * core_half for component in direction)
         sx, sy, sz = start
@@ -184,7 +203,7 @@ def build_geo_text(
         f"eps = {epsilon:.12g};",
     ])
     for leg_id in LEG_IDS:
-        x, y, z = model["legs"][leg_id]["endpoint_mm"]
+        x, y, z = domain["legs"][leg_id]["endpoint_mm"]
         lines.append(
             f"{leg_id}[] = Surface In BoundingBox"
             f"{{{x-radius-epsilon:.12g}, {y-radius-epsilon:.12g}, {z-radius-epsilon:.12g}, "
@@ -198,7 +217,7 @@ def build_geo_text(
     lines.extend(["wall[] = surfaces[];", "inflow[] = {};", "outflow[] = {};"])
     for leg_id in LEG_IDS:
         lines.append(f"wall[] -= {leg_id}[];")
-        role = model["legs"][leg_id]["cfd_boundary_role"]
+        role = domain["legs"][leg_id]["cfd_boundary_role"]
         lines.append(f"{role}[] += {leg_id}[];")
     lines.extend([
         'Physical Surface("wall", 1) = {wall[]};',

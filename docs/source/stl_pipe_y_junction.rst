@@ -44,7 +44,7 @@ The converter recognizes these semantic group names and writes CGNS
 geometric port identities are not emitted as CFD boundary types, because
 ``leg_1`` etc. do not themselves specify inlet or outlet semantics.
 
-The thesis reports Reynolds numbers from approximately 19,800 to 126,200.
+The thesis also specifies the CFD domain extension lengths in Section 4.6:\neach upstream leg is 50D (1270 mm) and each downstream leg is 70D\n(1778 mm). These lengths are assigned by operating configuration, not by\nfixed geometric port identity. Thus Dividing has ``leg_3`` at 50D and\n``leg_1``/``leg_2`` at 70D; Combining has ``leg_1``/``leg_2`` at 50D and\n``leg_3`` at 70D. The OCC implementation separates the invariant junction\ngeometry model from this benchmark-specific flow-domain resolution. It\ngenerates separate meshes for the two configurations: sharing the junction\ngeometry core does not mean reusing one finite-domain mesh or changing the\ndocumented 50D/70D extents.\n\nThe thesis reports Reynolds numbers from approximately 19,800 to 126,200.
 It includes symmetrical configurations and branch-flow-ratio cases
 ``Q1/Q3 = 0.1, 0.3, 0.5, 0.7, 0.9``, with the latter investigated at
 mass flow rates of 0.0123 and 0.0360 kg/s. Pressure-loss results are reported

@@ -25,7 +25,7 @@ GEOMETRY_PYTHON = CASE_ROOT / "geometry" / "python"
 if str(GEOMETRY_PYTHON) not in sys.path:
     sys.path.insert(0, str(GEOMETRY_PYTHON))
 
-from y_junction_occ import build_geo_text, build_geometry_model, load_benchmark
+from y_junction_occ import (\n    build_flow_domain_model, build_geo_text,\n    build_junction_geometry_model, load_benchmark,\n)
 from grid.stl_to_gmsh.converter import inspect_msh4
 from tools.verification.implementation_events import (
     ImplementationStageEvent,
@@ -91,7 +91,7 @@ def run_case(
         raise ValueError("Generated Y-junction assets must stay outside the source tree.")
 
     benchmark = load_benchmark()
-    model = build_geometry_model(benchmark, flow_configuration)
+    junction_geometry = build_junction_geometry_model(benchmark)\n    model = build_flow_domain_model(benchmark, flow_configuration, junction_geometry)
     inputs = workspace / "input"
     results = workspace / "results"
     events = workspace / "events"
@@ -126,7 +126,7 @@ def run_case(
                 "version": 1,
                 "geometry": "crawford_2005_y_junction",
                 "geometry_source": "occ_native",
-                "parameters": model,
+                "parameters": {\n                    "junction_geometry": junction_geometry,\n                    "flow_domain": model,\n                },
                 "mesh_size_mm": mesh_size_mm,
                 "geometry_file": geometry_file.name,
             }, indent=2, sort_keys=True) + "\n",
@@ -169,7 +169,7 @@ def run_case(
         "implementation": "python",
         "implementation_id": IMPLEMENTATION_ID,
         "flow_configuration": flow_configuration,
-        "port_boundary_roles": {
+        "domain_lengths_diameters": {\n            leg_id: leg["length_diameters"]\n            for leg_id, leg in model["legs"].items()\n        },\n        "domain_length_source": model["length_source"],\n        "port_boundary_roles": {
             leg_id: leg["cfd_boundary_role"]
             for leg_id, leg in model["legs"].items()
         },
