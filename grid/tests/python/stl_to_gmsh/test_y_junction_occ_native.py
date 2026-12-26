@@ -166,7 +166,7 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             workspace = Path(temporary) / "case"
             groups = [
                 {"dimension": 2, "name": name, "element_count": 20}
-                for name in ("wall", "leg_1", "leg_2", "leg_3")
+                for name in ("wall", "inflow", "outflow")
             ] + [{"dimension": 3, "name": "fluid_domain", "element_count": 100}]
             summary = {
                 "format": "4.1", "nodes": 50, "elements": 120,
@@ -209,6 +209,15 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             self.assertTrue(
                 (workspace / "results/crawford_2005_y_junction_combining.msh").is_file()
             )
+            for flow, expected_roles in (
+                ("dividing", {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"}),
+                ("combining", {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"}),
+            ):
+                report = json.loads(
+                    (workspace / f"results/crawford_2005_y_junction_{flow}.report.json")
+                    .read_text(encoding="utf-8")
+                )
+                self.assertEqual(report["port_boundary_roles"], expected_roles)
 
     def test_gui_default_generates_both_flow_configurations(self):
         parsed = RUNNER_MODULE.build_parser().parse_args([
