@@ -49,7 +49,8 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         dot = sum(a[index] * b[index] for index in range(3))
         import math
         self.assertAlmostEqual(math.degrees(math.acos(dot)), 60.0, places=10)
-        self.assertAlmostEqual(dividing["radius_mm"], 12.7)
+        junction = build_junction_geometry_model(self.benchmark)
+        self.assertAlmostEqual(junction["radius_mm"], 12.7)
         self.assertEqual(junction["geometry_plane"], "XY")
         self.assertEqual(junction["symmetry_plane"], "XZ")
         self.assertEqual(junction["junction_corner_radius_mm"], 0.0)

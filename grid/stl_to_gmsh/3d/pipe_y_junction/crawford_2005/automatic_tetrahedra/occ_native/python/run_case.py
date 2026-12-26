@@ -136,8 +136,7 @@ def run_case(
                 },
                 "mesh_size_mm": mesh_size_mm,
                 "geometry_file": geometry_file.name,
-            }, indent=2, sort_keys=True) + "
-",
+            }, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
 
@@ -198,8 +197,7 @@ def run_case(
         "validated": True,
     }
     report_file.write_text(
-        json.dumps(report, indent=2, sort_keys=True) + "
-", encoding="utf-8"
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(
         f"PASS: Crawford Y-junction {flow_configuration} MSH 4.1 validated: {mesh_file}",
