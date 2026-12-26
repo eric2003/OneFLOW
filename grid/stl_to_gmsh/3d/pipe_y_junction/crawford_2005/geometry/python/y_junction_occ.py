@@ -101,6 +101,7 @@ def build_geometry_model(
         legs[leg_id] = {
             "direction": directions[leg_id],
             "flow_domain_role": role,
+            "cfd_boundary_role": "inflow" if role == "upstream" else "outflow",
             "length_diameters": length_diameters,
             "length_mm": length_mm,
             "endpoint_mm": tuple(component * length_mm for component in directions[leg_id]),
@@ -194,11 +195,15 @@ def build_geo_text(
             f'  Error("Y-junction port {leg_id} must resolve to exactly one end-cap surface.");',
             "EndIf",
         ])
-    lines.append("wall[] = surfaces[];")
+    lines.extend(["wall[] = surfaces[];", "inflow[] = {};", "outflow[] = {};"])
     for leg_id in LEG_IDS:
         lines.append(f"wall[] -= {leg_id}[];")
-    lines.append('Physical Surface("wall", 1) = {wall[]};')
-    for tag, leg_id in enumerate(LEG_IDS, 2):
-        lines.append(f'Physical Surface("{leg_id}", {tag}) = {{{leg_id}[]}};')
-    lines.append('Physical Volume("fluid_domain", 1) = {fluid[]};')
+        role = model["legs"][leg_id]["cfd_boundary_role"]
+        lines.append(f"{role}[] += {leg_id}[];")
+    lines.extend([
+        'Physical Surface("wall", 1) = {wall[]};',
+        'Physical Surface("inflow", 2) = {inflow[]};',
+        'Physical Surface("outflow", 3) = {outflow[]};',
+        'Physical Volume("fluid_domain", 1) = {fluid[]};',
+    ])
     return "\n".join(lines) + "\n"
