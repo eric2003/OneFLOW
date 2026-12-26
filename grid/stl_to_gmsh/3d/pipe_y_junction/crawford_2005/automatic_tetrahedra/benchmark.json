@@ -25,15 +25,44 @@
     "symmetric_about_bisector": true,
     "junction_corner_radius_mm": 0,
     "computational_leg_lengths": {
-      "status": "pending_digitization_from_source_figure",
-      "unit": "diameters"
+      "status": "source_documented_cfd_domain_lengths",
+      "unit": "diameters",
+      "measurement_origin": "junction_centerline_intersection",
+      "upstream_legs": 50,
+      "downstream_legs": 70,
+      "source": "Crawford (2005), Chapter 4, Section 4.6, pp. 59-60 (printed pagination), states that junction meshes use 50d for upstream legs and 70d for downstream legs.",
+      "source_url": "https://pureadmin.qub.ac.uk/ws/portalfiles/portal/706313660/Pressure_losses_at_bends_and_junctions.pdf",
+      "source_page_pdf": 79,
+      "derived_lengths_mm": {
+        "diameter": 25.4,
+        "upstream": 1270,
+        "downstream": 1778
+      },
+      "configuration_mapping": {
+        "dividing": {
+          "leg_3": "upstream",
+          "leg_1": "downstream",
+          "leg_2": "downstream"
+        },
+        "combining": {
+          "leg_1": "upstream",
+          "leg_2": "upstream",
+          "leg_3": "downstream"
+        }
+      },
+      "note": "Use the role-dependent lengths for each CFD operating configuration. Do not use the experimental rig's 100d/120d straight-pipe lengths as CFD domain extents."
     },
     "port_identities": [
       "inlet",
       "outlet_1",
       "outlet_2"
     ],
-    "note": "Experimental straight-pipe lengths and pressure-tap stations are rig details; they are not automatically the CFD domain end planes."
+    "note": "Experimental straight-pipe lengths and pressure-tap stations are rig details; they are not automatically the CFD domain end planes.",
+    "domain_length_policy": {
+      "type": "flow_configuration_dependent",
+      "rationale": "The same physical Y-junction supports both dividing and combining flow. The computational domain assigns 50D to each inlet leg and 70D to each outlet leg, matching the thesis CFD mesh methodology.",
+      "engineering_mesh_default": "Use the selected flow configuration's upstream/downstream mapping. Keep the lengths in benchmark configuration rather than duplicating constants in route runners."
+    }
   },
   "experimental_rig": {
     "working_fluid": "air",
@@ -131,7 +160,8 @@
     "published_experimental_results": true,
     "published_cfd_comparison": true,
     "machine_readable_digitization": "pending",
-    "raw_measurement_files_in_repository": false
+    "raw_measurement_files_in_repository": false,
+    "computational_domain_lengths": "documented_in_source_thesis"
   },
   "implementation_matrix": {
     "route_order": [
@@ -146,6 +176,6 @@
       "cpp"
     ],
     "status": "scaffold_only_not_runnable",
-    "note": "All 12 slots are scaffolded. Do not register as runnable Case Catalog entries or report as implemented until independent route/language CORE and stage evidence are complete."
+    "note": "All 12 slots remain scaffold-only and not runnable. Computational leg lengths are now grounded in Crawford (2005), Chapter 4, Section 4.6: 50D upstream and 70D downstream. Do not register as runnable until independent route/language CORE and stage evidence are complete."
   }
 }
