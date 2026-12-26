@@ -144,6 +144,27 @@ class PythonCaseCommandTest(unittest.TestCase):
         ))
         self.assertEqual(float(command[-1]), 3.0)
 
+    def test_crawford_y_junction_occ_native_is_registered_for_gui(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        case = next(
+            item for item in load_cases(repository_root)
+            if item.case_id == "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native"
+        )
+        self.assertEqual(case.execution_kind, "python")
+        self.assertTrue(case.requires_gmsh)
+        self.assertEqual(case.default_implementation, "python_reference")
+        command = build_case_command(
+            case,
+            Path("/workspace/crawford-y-junction"),
+            python_executable="python",
+            gmsh_executable="gmsh",
+        )
+        self.assertTrue(command[1].endswith(
+            "automatic_tetrahedra/occ_native/python/run_case.py"
+        ))
+        self.assertIn("--case-directory", command)
+        self.assertIn("--gmsh", command)
+
     def test_pipe_bend_catalog_declares_gmsh_requirement(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
         cases = load_cases(repository_root)

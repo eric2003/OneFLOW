@@ -30,10 +30,10 @@ The experiments include both dividing and combining flow:
 * Dividing: the common leg is the inlet and the two branches are outlets.
 * Combining: the two branches are inlets and the common leg is the outlet.
 
-OneFLOW's geometric port identities remain ``inlet``, ``outlet_1`` and
-``outlet_2`` for the dividing-flow reference orientation. For combining
-flow, the CFD boundary adapter changes boundary roles without changing or
-merging geometric port identities.
+OneFLOW's geometric port identities are ``leg_1``, ``leg_2`` and ``leg_3``.
+The benchmark flow-configuration mapping assigns inlet/outlet roles without
+changing or merging those geometric identities. A dedicated CFD boundary
+adapter remains future work.
 
 The thesis reports Reynolds numbers from approximately 19,800 to 126,200.
 It includes symmetrical configurations and branch-flow-ratio cases

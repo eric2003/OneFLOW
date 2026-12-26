@@ -192,7 +192,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gmsh", default="gmsh")
     parser.add_argument("--mesh-size-mm", type=float, default=5.08)
     parser.add_argument(
-        "--flow-configuration", choices=("dividing", "combining"), default="dividing"
+        "--flow-configuration", choices=("dividing", "combining", "both"), default="both",
+        help="Generate one flow configuration or both benchmark configurations (GUI default).",
     )
     parser.add_argument("--timeout-seconds", type=float, default=DEFAULT_TIMEOUT_SECONDS)
     return parser
@@ -202,10 +203,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        run_case(
-            args.case_directory, args.gmsh, args.mesh_size_mm,
-            args.flow_configuration, args.timeout_seconds,
+        configurations = (
+            ("dividing", "combining")
+            if args.flow_configuration == "both"
+            else (args.flow_configuration,)
         )
+        for configuration in configurations:
+            run_case(
+                args.case_directory, args.gmsh, args.mesh_size_mm,
+                configuration, args.timeout_seconds,
+            )
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(2, f"Y-junction occ_native failed: {error}\n")
     return 0

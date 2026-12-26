@@ -13,7 +13,7 @@ Naomi Crawford (Queen's University Belfast, 2005).
 - Documentation: `docs/source/stl_pipe_y_junction.rst`.
 
 The implementation layout is route-first, with sibling `python/`,
-`hybrid/`, and `cpp/` directories under each route. All 12 directories
-currently contain contracts only. They are not runnable and are not registered
-in `grid/case_catalog.json`. Do not mark them implemented until real CORE
-execution, tests and stage evidence exist.
+`hybrid/`, and `cpp/` directories under each route. The four Python route slots and their Hybrid/C++ counterparts are tracked separately.
+Python OCC Native is implemented, verified with real Gmsh on Linux, and registered
+in `grid/case_catalog.json`; the other three Python routes and all Hybrid/C++ slots
+remain scaffold-only.

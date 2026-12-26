@@ -2846,3 +2846,25 @@ geometry or meshing defect before implementing the remaining Python routes.
 - Registered the new Y-junction unittest module in the GUI's explicit Python
   test execution registry. The change-aware verification gate had correctly
   rejected the unregistered test file.
+
+
+## 2026-12-26 continuation: register verified Crawford Y-junction Python route
+
+- The Python OCC Native Y-junction route passed real Gmsh 4.15.2 integration
+  on Linux and Windows for both dividing and combining configurations.
+  Both configurations produced validated MSH 4.1 meshes, the expected named
+  Physical Groups, and non-empty TRI_3/TETRA_4 elements. This is mesh-generation
+  evidence, not tetrahedron-quality, CGNS, or CFD physical validation.
+- Registered the verified OCC Native Python implementation in
+  `grid/case_catalog.json` for the OneFLOW GUI. The GUI's single invocation
+  defaults to generating both flow configurations; direct CLI selection of
+  either configuration remains supported.
+- Added catalog-driven GUI command coverage and a regression test for the
+  both-configurations default. Updated the case status and source documentation
+  so the other three Python routes and all Hybrid/C++ slots remain explicitly
+  scaffold-only and unregistered.
+- Windows workflow completion is not a gate for this continuation; Linux
+  integration evidence was sufficient for the current GUI registration.
+- Still open: implement the remaining Python routes, then Hybrid and Native C++;
+  add the CFD boundary adapter, mesh-quality acceptance, CGNS handoff and
+  experimental CFD validation before claiming those capabilities.

@@ -4,16 +4,17 @@ Case: `pipe_y_junction/crawford_2005`
 
 | Route | Python | Hybrid | CPP |
 |---|---|---|---|
-| `occ_native` | Implemented, unverified | Scaffold | Scaffold |
+| `occ_native` | Implemented, Linux Gmsh verified, GUI registered | Scaffold | Scaffold |
 | `occ_to_stl` | Scaffold | Scaffold | Scaffold |
 | `manual_stl` | Scaffold | Scaffold | Scaffold |
 | `generic_planar_cut` | Scaffold | Scaffold | Scaffold |
 
-The Python `occ_native` slice now has an independent benchmark-driven OCC
+The Python `occ_native` slice has an independent benchmark-driven OCC
 geometry model, an external-workspace runner, MSH 4.1 Physical Group and
-element validation, and stage-level Python CORE events. It is not yet
-registered as runnable in the Case Catalog. No real Gmsh execution or CI pass
-is claimed until the focused tests and exact-commit workflows complete.
+element validation, and stage-level Python CORE events. A single GUI run
+generates both dividing and combining configurations. Linux and Windows
+Gmsh 4.15.2 integration logs verified both flow configurations; the GUI
+catalog entry is `stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native`.
 
 Scaffold means the directory and route contract exist. It does not mean a
 runner, geometry CORE, volume mesher or validation evidence exists.
@@ -39,14 +40,15 @@ semantics without changing the geometry model.
 ## Completion requirements
 
 - [x] Independent Python OCC-native geometry and MSH 4.1 route implementation.
-- [ ] Real Gmsh run verifies one connected volume, three end caps, Physical Groups,
-      and non-empty TETRA_4/TRI_3 elements.
-- [ ] Independent Python CORE for the other three routes.
+- [x] Real Linux and Windows Gmsh runs verify dividing/combining meshes, expected
+      Physical Groups, and non-empty TETRA_4/TRI_3 elements.
+- [x] Catalog registration for the verified Python OCC Native route.
+- [ ] Independent Python CORE for `occ_to_stl`, `manual_stl`, and
+      `generic_planar_cut`.
 - [ ] Hybrid implementations where Python and C++ both perform substantive
       CORE work; a Python launcher alone does not qualify.
 - [ ] Independent Native C++ CORE for all four routes.
 - [ ] Shared CFD boundary adapter for dividing/combining port-role mappings.
 - [ ] Stage-level event evidence and failure/interruption tests for every route.
-- [ ] Catalog-driven tests and Case Catalog registration after runnable acceptance.
+- [ ] Mesh-quality acceptance, CGNS handoff, and CFD physical validation.
 - [ ] Digitized experimental pressure data with figure/table provenance.
-- [ ] CGNS handoff validation for the three-port boundary contract.

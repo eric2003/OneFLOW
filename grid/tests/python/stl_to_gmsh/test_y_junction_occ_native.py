@@ -144,6 +144,12 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
                                  {"pipe_y_junction.crawford_2005.occ_native"})
             self.assertTrue((event_dir / "implementation_execution.log").is_file())
 
+    def test_gui_default_generates_both_flow_configurations(self):
+        parsed = RUNNER_MODULE.build_parser().parse_args([
+            "--case-directory", "workspace",
+        ])
+        self.assertEqual(parsed.flow_configuration, "both")
+
     def test_gmsh_failure_is_recorded_as_failed_stage(self):
         with TemporaryDirectory() as temporary:
             workspace = Path(temporary) / "case"

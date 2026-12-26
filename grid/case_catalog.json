@@ -4672,6 +4672,64 @@
       "geometry_asset_ids": [
         "geometry.straight_duct.hexagonal_duct"
       ]
+    },
+    {
+      "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
+      "title": "Crawford (2005) 60° Circular Y-Junction — Python OCC Native (Dividing + Combining)",
+      "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
+          }
+        ]
+      },
+      "dimension": 3,
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "leg_1",
+          "dimension": 2
+        },
+        {
+          "name": "leg_2",
+          "dimension": 2
+        },
+        {
+          "name": "leg_3",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "pipe_y_junction",
+      "geometry_variant": "crawford_2005_60_degree",
+      "geometry_source": "occ_native",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "dividing_and_combining",
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "y_junction_occ",
+        "notes": "Independent Python OpenCASCADE core; one GUI invocation generates both benchmark flow configurations and preserves geometric port identities leg_1/leg_2/leg_3."
+      }
     }
   ],
   "mesh_validation_inputs": [
