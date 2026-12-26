@@ -333,11 +333,11 @@ jobs:
                   throw "Mesh-to-CFD stage '$stageName' did not pass."
               }
           }
-          $cgns = Join-Path $runRoot "gmsh_to_cgns/results/generic_surface_mesh.cgns"
-          $native = Join-Path $runRoot "cgns_to_oneflow/results/generic_surface_mesh.oneflow.grid"
+          $cgns = Join-Path $runRoot "gmsh_to_cgns/results/generic-curved-shell-ci.cgns"
+          $native = Join-Path $runRoot "cgns_to_oneflow/results/generic-curved-shell-ci.oneflow.grid"
           if (-not (Test-Path $cgns)) { throw "CGNS interchange artifact is missing: $cgns" }
           if (-not (Test-Path $native)) { throw "OneFLOW native grid is missing: $native" }
-          $regionMap = Join-Path $runRoot "cgns_to_oneflow/results/generic_surface_mesh_bcRegionMap.txt"
+          $regionMap = Join-Path $runRoot "cgns_to_oneflow/results/generic-curved-shell-ci_bcRegionMap.txt"
           if (-not (Test-Path $regionMap)) { throw "OneFLOW boundary-region map is missing: $regionMap" }
           $regionText = Get-Content -Raw $regionMap
           foreach ($regionName in @("wall", "inflow", "outflow")) {
