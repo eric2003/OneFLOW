@@ -4791,9 +4791,9 @@
       ]
     },
     {
-      "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
-      "title": "Y-Junction — Crawford (2005), 60° Circular: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut",
+      "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
+      "title": "Y-Junction — Crawford (2005), 60° Circular: OCC-to-STL with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -4806,7 +4806,7 @@
             "kind": "python",
             "workspace_component": "python",
             "status": "Not Implemented",
-            "reason": "The Python reference implementation has not yet integrated the shared geometry-neutral multi-plane STL cutter, port-identity preservation, and automatic tetrahedral volume-mesh workflow."
+            "reason": "The Python reference implementation has not yet implemented the OCC source-shell export, STL reimport, three-port identity preservation, and volume-mesh workflow."
           },
           {
             "id": "hybrid",
@@ -4814,7 +4814,7 @@
             "kind": "hybrid",
             "workspace_component": "hybrid",
             "status": "Not Implemented",
-            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
+            "reason": "The hybrid implementation has not yet delivered OCC-to-STL and volume-mesh CORE work in both Python and C++."
           },
           {
             "id": "native_cpp_geometry",
@@ -4822,14 +4822,14 @@
             "kind": "cpp",
             "workspace_component": "cpp",
             "status": "Not Implemented",
-            "reason": "The native C++ implementation has not yet implemented multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
+            "reason": "The native C++ implementation has not yet implemented OCC source-shell export, STL reimport, three-port identity preservation, and volume meshing."
           }
         ]
       },
       "dimension": 3,
       "benchmark_family": "pipe_y_junction",
       "geometry_variant": "crawford_2005_60_degree",
-      "geometry_source": "generic_planar_cut",
+      "geometry_source": "occ_to_stl",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "dividing_and_combining",
       "geometry_asset_ids": [
@@ -4837,8 +4837,8 @@
       ],
       "geometry_provenance": {
         "kind": "generated",
-        "generator": "geometry_neutral_multi_plane_stl_cutter",
-        "notes": "Scaffold registration only. Must cut a blind source STL with the shared geometry-neutral multi-plane cutter and preserve three terminal port identities."
+        "generator": "independent_y_junction_occ_to_stl",
+        "notes": "Scaffold registration only. Generate an OCC source shell, export it to STL, then reimport and generate the volume mesh while preserving all three port identities."
       },
       "port_identities": [
         "leg_1",
@@ -5015,9 +5015,9 @@
       ]
     },
     {
-      "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
-      "title": "Y-Junction — Crawford (2005), 60° Circular: OCC-to-STL with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl",
+      "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
+      "title": "Y-Junction — Crawford (2005), 60° Circular: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -5030,7 +5030,7 @@
             "kind": "python",
             "workspace_component": "python",
             "status": "Not Implemented",
-            "reason": "The Python reference implementation has not yet implemented the OCC source-shell export, STL reimport, three-port identity preservation, and volume-mesh workflow."
+            "reason": "The Python reference implementation has not yet integrated the shared geometry-neutral multi-plane STL cutter, port-identity preservation, and automatic tetrahedral volume-mesh workflow."
           },
           {
             "id": "hybrid",
@@ -5038,7 +5038,7 @@
             "kind": "hybrid",
             "workspace_component": "hybrid",
             "status": "Not Implemented",
-            "reason": "The hybrid implementation has not yet delivered OCC-to-STL and volume-mesh CORE work in both Python and C++."
+            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
           },
           {
             "id": "native_cpp_geometry",
@@ -5046,14 +5046,14 @@
             "kind": "cpp",
             "workspace_component": "cpp",
             "status": "Not Implemented",
-            "reason": "The native C++ implementation has not yet implemented OCC source-shell export, STL reimport, three-port identity preservation, and volume meshing."
+            "reason": "The native C++ implementation has not yet implemented multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
           }
         ]
       },
       "dimension": 3,
       "benchmark_family": "pipe_y_junction",
       "geometry_variant": "crawford_2005_60_degree",
-      "geometry_source": "occ_to_stl",
+      "geometry_source": "generic_planar_cut",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "dividing_and_combining",
       "geometry_asset_ids": [
@@ -5061,8 +5061,8 @@
       ],
       "geometry_provenance": {
         "kind": "generated",
-        "generator": "independent_y_junction_occ_to_stl",
-        "notes": "Scaffold registration only. Generate an OCC source shell, export it to STL, then reimport and generate the volume mesh while preserving all three port identities."
+        "generator": "geometry_neutral_multi_plane_stl_cutter",
+        "notes": "Scaffold registration only. Must cut a blind source STL with the shared geometry-neutral multi-plane cutter and preserve three terminal port identities."
       },
       "port_identities": [
         "leg_1",
