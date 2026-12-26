@@ -114,6 +114,25 @@ int GmshPhysicalNameToCgnsBcType( const std::string & physicalName )
             key.push_back( static_cast< char >( std::tolower( ch ) ) );
     }
 
+    const auto hasPortRoleSuffix = [&key]( const std::string & role )
+    {
+        if ( key.size() <= role.size() )
+            return false;
+        const std::size_t suffixPosition = key.size() - role.size();
+        if ( key.compare( suffixPosition, role.size(), role ) != 0 )
+            return false;
+        const std::string port = key.substr( 0, suffixPosition );
+        return ( port.rfind( "leg", 0 ) == 0 && port.size() > 3 ) ||
+               ( port.rfind( "port", 0 ) == 0 && port.size() > 4 );
+    };
+
+    // Port-specific Physical Groups retain independent OneFLOW regions while
+    // the role suffix supplies the common CGNS boundary-condition semantics.
+    if ( hasPortRoleSuffix( "inflow" ) )
+        return static_cast< int >( CGNS_ENUMV( BCInflow ) );
+    if ( hasPortRoleSuffix( "outflow" ) )
+        return static_cast< int >( CGNS_ENUMV( BCOutflow ) );
+
     if ( key == "inlet" || key == "inflow" || key == "velocityinlet" ||
          key == "massflowinlet" || key == "pressureinlet" ||
          key == "xmininflow" || key == "maininflow" ||

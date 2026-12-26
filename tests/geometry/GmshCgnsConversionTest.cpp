@@ -850,11 +850,17 @@ TEST(GmshCgnsConversionTest, IndependentlyReadsTetrahedralVolumeAndNamedFaceRegi
 
 TEST(GmshCgnsConversionTest, ConvertsYJunctionDividingAndCombiningBoundaryGroups)
 {
-    struct FlowFixture { const char * fileName; cgsize_t inflowFaces; cgsize_t outflowFaces; };
+    struct FlowFixture { const char * fileName; bool dividing; };
     const std::array<FlowFixture, 2> fixtures{{
-        { "y_junction_dividing_regions.msh", 1, 2 },
-        { "y_junction_combining_regions.msh", 2, 1 }
+        { "y_junction_dividing_regions.msh", true },
+        { "y_junction_combining_regions.msh", false }
     }};
+    struct ExpectedBoundary
+    {
+        BCType_t cgnsType;
+        int oneFlowType;
+        cgsize_t faces;
+    };
     for (const FlowFixture & fixture : fixtures)
     {
         const std::filesystem::path source =
@@ -878,14 +884,23 @@ TEST(GmshCgnsConversionTest, ConvertsYJunctionDividingAndCombiningBoundaryGroups
         ASSERT_EQ(cg_open(output.string().c_str(), CG_MODE_READ, &fileId), CG_OK);
         int bocoCount = 0;
         ASSERT_EQ(cg_nbocos(fileId, 1, 1, &bocoCount), CG_OK);
-        ASSERT_EQ(bocoCount, 3);
-        struct ExpectedBoundary { BCType_t type; cgsize_t faces; };
-        const std::map<std::string, ExpectedBoundary> expected{
-            { "wall", { BCWall, 3 } },
-            { "inflow", { BCInflow, fixture.inflowFaces } },
-            { "outflow", { BCOutflow, fixture.outflowFaces } }
-        };
-        std::map<std::string, cgsize_t> observed;
+        ASSERT_EQ(bocoCount, 4);
+
+        std::map<std::string, ExpectedBoundary> expected;
+        expected.emplace("wall", ExpectedBoundary{BCWall, ONEFLOW::BC::SOLID_SURFACE, 3});
+        if (fixture.dividing)
+        {
+            expected.emplace("leg_3_inflow", ExpectedBoundary{BCInflow, ONEFLOW::BC::INFLOW, 1});
+            expected.emplace("leg_1_outflow", ExpectedBoundary{BCOutflow, ONEFLOW::BC::OUTFLOW, 1});
+            expected.emplace("leg_2_outflow", ExpectedBoundary{BCOutflow, ONEFLOW::BC::OUTFLOW, 1});
+        }
+        else
+        {
+            expected.emplace("leg_1_inflow", ExpectedBoundary{BCInflow, ONEFLOW::BC::INFLOW, 1});
+            expected.emplace("leg_2_inflow", ExpectedBoundary{BCInflow, ONEFLOW::BC::INFLOW, 1});
+            expected.emplace("leg_3_outflow", ExpectedBoundary{BCOutflow, ONEFLOW::BC::OUTFLOW, 1});
+        }
+
         std::set<cgsize_t> coveredBoundaryElementIds;
         for (int index = 1; index <= bocoCount; ++index)
         {
@@ -906,7 +921,7 @@ TEST(GmshCgnsConversionTest, ConvertsYJunctionDividingAndCombiningBoundaryGroups
             EXPECT_EQ(pointSetType, PointList);
             const auto expectedBoundary = expected.find(name);
             ASSERT_NE(expectedBoundary, expected.end()) << "Unexpected patch " << name;
-            EXPECT_EQ(type, expectedBoundary->second.type);
+            EXPECT_EQ(type, expectedBoundary->second.cgnsType);
             EXPECT_EQ(pointCount, expectedBoundary->second.faces);
             std::vector<cgsize_t> elementIds(static_cast<std::size_t>(pointCount));
             ASSERT_EQ(cg_boco_read(fileId, 1, 1, index, elementIds.data(), nullptr), CG_OK);
@@ -917,16 +932,13 @@ TEST(GmshCgnsConversionTest, ConvertsYJunctionDividingAndCombiningBoundaryGroups
                 EXPECT_TRUE(coveredBoundaryElementIds.insert(elementId).second)
                     << "Boundary element belongs to multiple BC_t patches";
             }
-            observed.emplace(name, pointCount);
         }
-        EXPECT_EQ(observed.size(), expected.size());
         EXPECT_EQ(coveredBoundaryElementIds.size(), 6u)
             << "Every exterior TRI_3 face must belong to exactly one BC_t patch";
         EXPECT_EQ(cg_close(fileId), CG_OK);
 
-        // Exercise the next conversion boundary as well: CGNS BC_t records
-        // must become the corresponding OneFLOW boundary types and retain
-        // their named regions on the reconstructed 3D unstructured grid.
+        // Each geometric port remains an independent CGNS and OneFLOW region,
+        // even when multiple ports map to the same BC type.
         ONEFLOW::GridConfig readConfig = config;
         readConfig.sourceType = ONEFLOW::GridFileType::CGNS;
         readConfig.sourceFile = std::filesystem::relative(
@@ -957,29 +969,20 @@ TEST(GmshCgnsConversionTest, ConvertsYJunctionDividingAndCombiningBoundaryGroups
         const auto& bcRecord = grid->GetFaceTopo().GetBcRecord();
         ASSERT_EQ(bcRecord.bcType.size(), 6u);
         ASSERT_EQ(bcRecord.bcNameId.size(), 6u);
-        const std::vector<std::pair<std::string, std::pair<int, int>>>
-            expectedOneFlowBoundaries{
-                { "wall", { ONEFLOW::BC::SOLID_SURFACE, 3 } },
-                { "inflow", { ONEFLOW::BC::INFLOW,
-                              static_cast<int>(fixture.inflowFaces) } },
-                { "outflow", { ONEFLOW::BC::OUTFLOW,
-                               static_cast<int>(fixture.outflowFaces) } },
-            };
-        for (const auto& expectedBoundary : expectedOneFlowBoundaries)
+        for (const auto& expectedBoundary : expected)
         {
             const int expectedNameId =
                 ONEFLOW::RegionNameMap::FindRegionId(expectedBoundary.first);
             ASSERT_GE(expectedNameId, 0)
-                << "Missing OneFLOW boundary patch name: "
-                << expectedBoundary.first;
+                << "Missing OneFLOW boundary patch name: " << expectedBoundary.first;
             int matchCount = 0;
             for (std::size_t face = 0; face < bcRecord.bcType.size(); ++face)
             {
                 if (bcRecord.bcNameId[face] == expectedNameId &&
-                    bcRecord.bcType[face] == expectedBoundary.second.first)
+                    bcRecord.bcType[face] == expectedBoundary.second.oneFlowType)
                     ++matchCount;
             }
-            EXPECT_EQ(matchCount, expectedBoundary.second.second)
+            EXPECT_EQ(matchCount, expectedBoundary.second.faces)
                 << "Unexpected OneFLOW boundary type or face count for "
                 << expectedBoundary.first;
         }

@@ -34,13 +34,13 @@ The values and source provenance are recorded in `automatic_tetrahedra/benchmark
 The geometric core uses stable port identities `leg_1`, `leg_2`, and
 `leg_3`. The included 60-degree angle is between legs 1 and 2, which are
 symmetric about the leg-3 axis. Dividing/combining flow roles are separate
-benchmark mappings. The generated MSH uses semantic Physical Groups:
-``wall``, ``inflow``, and ``outflow``. Dividing assigns leg 3 to
-``inflow`` and legs 1/2 to ``outflow``; combining reverses those roles.
-The stable leg-to-role mapping is retained in the generated geometry report.
-The Gmsh-to-CGNS converter therefore writes standard ``BCWall``,
-``BCInflow``, and ``BCOutflow`` types instead of treating the named legs
-as unknown ``UserDefined`` boundaries.
+benchmark mappings. The generated MSH keeps ``wall`` separate and emits one Physical Surface per
+geometric port. Port names carry their role, such as ``leg_3_inflow`` and
+``leg_1_outflow``. Dividing therefore produces one ``BCInflow`` region
+and two independently named ``BCOutflow`` regions; Combining produces two
+independently named ``BCInflow`` regions and one ``BCOutflow`` region.
+The Gmsh-to-CGNS adapter maps the role suffix while retaining each port name
+for later independent boundary-state assignment.
 
 ## Completion requirements
 

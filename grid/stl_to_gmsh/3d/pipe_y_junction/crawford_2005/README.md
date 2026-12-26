@@ -9,6 +9,7 @@ Naomi Crawford (Queen's University Belfast, 2005).
 - CFD domain lengths from Crawford (2005), Chapter 4, §4.6: 50D upstream
   (1270 mm) and 70D downstream (1778 mm), assigned by each flow configuration.
 - Dividing flow: one inlet, two outlets; combining flow reverses the roles.
+- MSH keeps each port as its own ``leg_<n>_inflow`` or ``leg_<n>_outflow`` Physical Group, plus ``wall``.
 - Benchmark data: `automatic_tetrahedra/benchmark.json`.
 - Documentation: `docs/source/stl_pipe_y_junction.rst`.
 

@@ -254,15 +254,17 @@ def build_geo_text(
             f'  Error("Y-junction port {leg_id} must resolve to exactly one end-cap surface.");',
             "EndIf",
         ])
-    lines.extend(["wall[] = surfaces[];", "inflow[] = {};", "outflow[] = {};"])
-    for leg_id in LEG_IDS:
+    lines.append("wall[] = surfaces[];")
+    for index, leg_id in enumerate(LEG_IDS):
         lines.append(f"wall[] -= {leg_id}[];")
-        role = "inflow" if boundary_mapping["port_boundary_roles"][leg_id] == "inflow" else "outflow"
-        lines.append(f"{role}[] += {leg_id}[];")
+        role = boundary_mapping["port_boundary_roles"][leg_id]
+        physical_name = f"{leg_id}_{role}"
+        physical_tag = index + 2
+        lines.append(
+            f'Physical Surface("{physical_name}", {physical_tag}) = {{{leg_id}[]}};'
+        )
     lines.extend([
         'Physical Surface("wall", 1) = {wall[]};',
-        'Physical Surface("inflow", 2) = {inflow[]};',
-        'Physical Surface("outflow", 3) = {outflow[]};',
         'Physical Volume("fluid_domain", 1) = {fluid[]};',
     ])
     return "\n".join(lines) + "\n"

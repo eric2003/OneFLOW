@@ -4580,38 +4580,68 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
 
 
 class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
-    def test_crawford_catalog_matches_semantic_occ_physical_groups(self):
-        from tools.oneflow_gui.mesh_validation import _catalog
+    def test_crawford_catalog_matches_per_port_occ_physical_groups(self):
+        from tools.oneflow_gui.mesh_validation import (
+            _catalog, _y_junction_required_physical_groups,
+        )
 
         root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native"
         catalog = _catalog(root)
         case = next(item for item in catalog["cases"] if item["id"] == case_id)
-        required = {
-            (item["dimension"], item["name"])
-            for item in case["required_physical_groups"]
-        }
         expected = {
-            (2, "wall"), (2, "inflow"), (2, "outflow"),
-            (3, "fluid_domain"),
+            "dividing": {
+                (2, "wall"), (2, "leg_1_outflow"),
+                (2, "leg_2_outflow"), (2, "leg_3_inflow"),
+                (3, "fluid_domain"),
+            },
+            "combining": {
+                (2, "wall"), (2, "leg_1_inflow"),
+                (2, "leg_2_inflow"), (2, "leg_3_outflow"),
+                (3, "fluid_domain"),
+            },
         }
-        self.assertEqual(required, expected)
-        _validate_required_physical_groups(
-            {"physical_groups": [
-                {"dimension": dimension, "name": name}
-                for dimension, name in expected
-            ]},
-            case,
-        )
-        with self.assertRaisesRegex(ValueError, "inflow"):
+        for configuration, expected_groups in expected.items():
+            required = _y_junction_required_physical_groups(case, configuration)
+            actual = {
+                (item["dimension"], item["name"])
+                for item in required
+            }
+            self.assertEqual(actual, expected_groups)
             _validate_required_physical_groups(
                 {"physical_groups": [
-                    {"dimension": 2, "name": "wall"},
-                    {"dimension": 2, "name": "outflow"},
-                    {"dimension": 3, "name": "fluid_domain"},
+                    {"dimension": dimension, "name": name}
+                    for dimension, name in expected_groups
                 ]},
-                case,
+                {"required_physical_groups": required},
             )
+            with self.assertRaises(ValueError):
+                _validate_required_physical_groups(
+                    {"physical_groups": [
+                        {"dimension": 2, "name": "wall"},
+                        {"dimension": 3, "name": "fluid_domain"},
+                    ]},
+                    {"required_physical_groups": required},
+                )
+
+        combining_steps = build_mesh_validation_cases(
+            root, case_id, "laminar_flat_plate",
+            implementation_id="python",
+            flow_configuration="combining",
+        )
+        self.assertEqual(
+            combining_steps[0]["outputs"][0]["path"],
+            "results/crawford_2005_y_junction_combining.msh",
+        )
+        producer_command = _mesh_case_command(
+            root, case, Path("OneFLOW"), Path("gmsh"), Path("case"),
+            operating_mode="combining", implementation_id="python",
+        )
+        self.assertIn("--flow-configuration", producer_command)
+        self.assertEqual(
+            producer_command[producer_command.index("--flow-configuration") + 1],
+            "combining",
+        )
 
     def test_crawford_2005_y_junction_is_visible_and_runnable_in_mesh_to_cfd_gui(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog

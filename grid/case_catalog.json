@@ -4698,24 +4698,6 @@
         ]
       },
       "dimension": 3,
-      "required_physical_groups": [
-        {
-          "name": "wall",
-          "dimension": 2
-        },
-        {
-          "name": "inflow",
-          "dimension": 2
-        },
-        {
-          "name": "outflow",
-          "dimension": 2
-        },
-        {
-          "name": "fluid_domain",
-          "dimension": 3
-        }
-      ],
       "benchmark_family": "pipe_y_junction",
       "geometry_variant": "crawford_2005_60_degree",
       "geometry_source": "occ_native",
@@ -4729,7 +4711,68 @@
         "generator": "y_junction_occ",
         "notes": "Independent Python OpenCASCADE core; one GUI invocation generates both benchmark flow configurations and preserves geometric port identities leg_1/leg_2/leg_3."
       },
-      "lifecycle_contract": "stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/case-lifecycle.json"
+      "lifecycle_contract": "stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/case-lifecycle.json",
+      "port_identities": [
+        "leg_1",
+        "leg_2",
+        "leg_3"
+      ],
+      "required_physical_groups_by_flow_configuration": {
+        "dividing": [
+          {
+            "name": "wall",
+            "dimension": 2
+          },
+          {
+            "name": "leg_1_outflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_2_outflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_3_inflow",
+            "dimension": 2
+          },
+          {
+            "name": "fluid_domain",
+            "dimension": 3
+          }
+        ],
+        "combining": [
+          {
+            "name": "wall",
+            "dimension": 2
+          },
+          {
+            "name": "leg_1_inflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_2_inflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_3_outflow",
+            "dimension": 2
+          },
+          {
+            "name": "fluid_domain",
+            "dimension": 3
+          }
+        ]
+      },
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ]
     }
   ],
   "mesh_validation_inputs": [

@@ -12,7 +12,9 @@ the immediately lower dimension through Gmsh Entities and Physical Names
 into CGNS boundary element sections and BC_t point lists. The conversion recognizes
 explicit Physical Group names such as `inflow`, `main_inflow`, `branch_inflow`, `outflow`, `wall`, `symmetry`, and `farfield`,
 as well as directional cube patch names such as `xmin_inflow`, `ymin_wall`,
-and `zmax_symmetry`, mapping them to the corresponding CGNS `BCType_t` values.
+and `zmax_symmetry`, and port-specific names such as `leg_1_inflow` and
+`port_b_outflow`, mapping them to the corresponding CGNS `BCType_t` values
+while preserving the individual Physical Group names.
 Unrecognized names remain
 `BCTypeUserDefined`; names are never guessed from geometry or position. The writer reuses
 OneFLOW's shared UnstructuredMeshData and UnstructuredCgnsZoneWriter, followed by the CgnsFactory / CgnsZbase file writer.
@@ -108,7 +110,7 @@ coordinate, cell-section, boundary-section and BC_t data.
 - Preserves source node ordering and maps sparse node tags before CGNS one-based numbering.
 - Writes coordinates, top-dimensional cell sections, supported codimension-one boundary sections, BC_t point lists, and a read-report sidecar.
 - Uses CGNS `EdgeCenter` for 2D boundary elements and `FaceCenter` for 3D boundary elements; boundary point lists reference the corresponding boundary-element section.
-- Maps the explicit names inflow, outflow, wall, symmetry, and farfield to CGNS BCInflow, BCOutflow, BCWall, BCSymmetryPlane, and BCFarfield. Other names remain BCTypeUserDefined.
+- Maps explicit common names and role-suffixed port names (for example `leg_1_inflow`, `port_b_outflow`) to CGNS BCInflow/BCOutflow while preserving each Physical Group name. Unknown names remain BCTypeUserDefined.
 - MSH 2.x is parsed but not yet materialized for CGNS output. High-order cells, periodicity, and partition metadata are not yet mapped.
 
 

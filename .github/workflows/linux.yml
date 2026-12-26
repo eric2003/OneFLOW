@@ -179,6 +179,80 @@ jobs:
         # `master` free to break silently.
         run: python3 -m unittest tools.verification.test_contract_catalog
         shell: bash
+      - name: Verify Crawford Y-junction dividing and combining CGNS-to-OneFLOW boundary handoff
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 20
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-y-junction-home
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="${{ github.workspace }}/Run/bin:${{ github.workspace }}/Run/lib:$PATH"
+          export LD_LIBRARY_PATH="${{ github.workspace }}/Run/lib:${LD_LIBRARY_PATH:-}"
+          oneflow="${{ github.workspace }}/Run/bin/OneFLOW"
+          gmsh="$(command -v gmsh)"
+          case_root="$RUNNER_TEMP/oneflow-y-junction-generated"
+          runner="grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py"
+          python "$runner" --case-directory "$case_root" --gmsh "$gmsh" --mesh-size-mm 5.08 --flow-configuration both
+
+          for mode in dividing combining; do
+            stem="crawford_2005_y_junction_$mode"
+            mesh="$case_root/results/$stem.msh"
+            test -s "$mesh"
+            stage_root="$RUNNER_TEMP/oneflow-y-junction-validation-$mode"
+            python -m tools.oneflow_gui.mesh_validation --oneflow-executable "$oneflow" --gmsh "$gmsh" --mesh-case-id stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native --max-steps 3 --mesh-file "$mesh" --stage-root "$stage_root" --operating-mode "$mode"
+
+            python - "$stage_root/mesh-validation-report.json" "$stage_root" "$stem" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path, root, stem = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+          if not report_path.is_file():
+              raise SystemExit(f"Missing Y-junction validation report: {report_path}")
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          for stage_name in ("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow"):
+              stage = report.get("stages", {}).get(stage_name)
+              if not isinstance(stage, dict) or stage.get("status") != "PASS":
+                  raise SystemExit(f"Y-junction stage {stage_name!r} did not pass: {stage!r}")
+          artifacts = (
+              root / "gmsh_to_cgns" / "results" / f"{stem}.cgns",
+              root / "gmsh_to_cgns" / "results" / f"{stem}.gmsh-report.md",
+              root / "cgns_to_oneflow" / "results" / f"{stem}.oneflow.grid",
+              root / "cgns_to_oneflow" / "results" / f"{stem}_bcRegionMap.txt",
+          )
+          for artifact in artifacts:
+              if not artifact.is_file() or artifact.stat().st_size <= 0:
+                  raise SystemExit(f"Missing or empty Y-junction handoff artifact: {artifact}")
+          conversion_report = artifacts[1].read_text(encoding="utf-8")
+          region_map = artifacts[3].read_text(encoding="utf-8")
+          expected = (
+              (("leg_3_inflow", "BCInflow"), ("leg_1_outflow", "BCOutflow"), ("leg_2_outflow", "BCOutflow"))
+              if stem.endswith("dividing")
+              else (("leg_1_inflow", "BCInflow"), ("leg_2_inflow", "BCInflow"), ("leg_3_outflow", "BCOutflow"))
+          )
+          if "| wall | BCWall |" not in conversion_report or "wall" not in region_map:
+              raise SystemExit("Y-junction wall region was not preserved through CGNS/OneFLOW")
+          for name, boundary_type in expected:
+              if f"| {name} | {boundary_type} |" not in conversion_report:
+                  raise SystemExit(f"CGNS report does not map {name} to {boundary_type}")
+              if name not in region_map:
+                  raise SystemExit(f"OneFLOW boundary region map lacks port region {name}")
+          print(f"PASS: {stem} preserved three independent port regions and their BC types through CGNS and OneFLOW grid ingestion")
+          PY
+          done
+
+      - name: Upload Crawford Y-junction boundary handoff evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: crawford-y-junction-boundary-handoff-linux
+          path: |
+            ${{ runner.temp }}/oneflow-y-junction-generated
+            ${{ runner.temp }}/oneflow-y-junction-validation-dividing
+            ${{ runner.temp }}/oneflow-y-junction-validation-combining
+          if-no-files-found: ignore
+
       - name: Run OneFLOW Regression Tests
         env:
           prefix: ${{ github.workspace }}/Run

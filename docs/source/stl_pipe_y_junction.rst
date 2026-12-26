@@ -32,17 +32,18 @@ The experiments include both dividing and combining flow:
 
 OneFLOW's geometric port identities are ``leg_1``, ``leg_2`` and ``leg_3``.
 The OCC model retains these identities in its geometry model and report, then
-assigns the Gmsh Physical Groups from the selected flow configuration:
+assigns one Gmsh Physical Surface to each port using its selected flow role:
 
-* Dividing: ``leg_3`` contributes to ``inflow``; ``leg_1`` and
-  ``leg_2`` contribute to ``outflow``.
-* Combining: ``leg_1`` and ``leg_2`` contribute to ``inflow``;
-  ``leg_3`` contributes to ``outflow``.
+* Dividing: ``leg_3_inflow``, ``leg_1_outflow`` and
+  ``leg_2_outflow``.
+* Combining: ``leg_1_inflow``, ``leg_2_inflow`` and
+  ``leg_3_outflow``.
 
-The converter recognizes these semantic group names and writes CGNS
-``BCInflow``, ``BCOutflow`` and ``BCWall`` boundary types. The
-geometric port identities are not emitted as CFD boundary types, because
-``leg_1`` etc. do not themselves specify inlet or outlet semantics.
+The converter maps the role suffix to CGNS ``BCInflow`` or
+``BCOutflow`` while preserving the port-specific BC_t names. The
+``wall`` Physical Surface remains separate and maps to ``BCWall``.
+This keeps both the BC type and the individual port region available to
+OneFLOW, so different ports can later receive different boundary states.
 
 The thesis also specifies the CFD domain extension lengths in Section 4.6:
 each upstream leg is 50D (1270 mm) and each downstream leg is 70D
@@ -109,10 +110,11 @@ Mesh and CFD validation
 Geometry acceptance must check a closed fluid boundary, three independently
 identified port patches, consistent surface orientation and correct volume
 topology. Every route must produce MSH 4.1 by default. The Y-junction CFD
-Physical Groups are ``wall``, ``inflow`` and ``outflow``; geometric
-port-to-role provenance is retained in the geometry model/report. Dividing
-must yield one inlet port and two outlet ports; combining must yield two inlet
-ports and one outlet port. MSH 2.2 is compatibility only.
+Physical Groups are ``wall`` plus one role-suffixed Physical Group per port.
+Dividing must yield one ``BCInflow`` port region and two distinct
+``BCOutflow`` port regions; Combining must yield two distinct
+``BCInflow`` regions and one ``BCOutflow`` region. MSH 2.2 is
+compatibility only.
 
 Physical validation should compare pressure distributions and pressure-loss
 quantities against digitized experimental data at matching stations and flow

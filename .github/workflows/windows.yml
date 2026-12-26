@@ -227,6 +227,7 @@ jobs:
         env:
           HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
           CGNS_ROOT: ${{ github.workspace }}/_deps/cgns/${{ env.CGNS_VERSION }}
+          METIS_ROOT: ${{ github.workspace }}/_deps/metis/METIS-VS2022-STATIC/${{ env.METIS_VERSION }}
           MSMPI_ROOT: C:/Program Files/Microsoft MPI
         run: |
           $ErrorActionPreference = "Stop"
@@ -767,6 +768,75 @@ jobs:
 
           }
 
+      - name: Verify Crawford Y-junction dividing and combining CGNS-to-OneFLOW boundary handoff
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 20
+        env:
+          ONEFLOW_ROOT: ${{ github.workspace }}/install
+          HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
+          CGNS_ROOT: ${{ github.workspace }}/_deps/cgns/${{ env.CGNS_VERSION }}
+          METIS_ROOT: ${{ github.workspace }}/_deps/metis/METIS-VS2022-STATIC/${{ env.METIS_VERSION }}
+          MSMPI_ROOT: C:/Program Files/Microsoft MPI
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-y-junction-home
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($path in @("$env:ONEFLOW_ROOT/bin", "$env:HDF5_ROOT/bin", "$env:CGNS_ROOT/bin", "$env:METIS_ROOT/lib", "$env:MSMPI_ROOT/Bin")) {
+              if (Test-Path $path) { $env:Path = "$path;$env:Path" }
+          }
+          $gmsh = Get-Command gmsh.exe -ErrorAction Stop
+          $caseRoot = Join-Path $env:RUNNER_TEMP "oneflow-y-junction-generated"
+          $runner = "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py"
+          python $runner --case-directory $caseRoot --gmsh $gmsh.Source --mesh-size-mm 5.08 --flow-configuration both
+          if ($LASTEXITCODE -ne 0) { throw "Crawford Y-junction dividing/combining MSH generation failed." }
+
+          $oneflow = Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe"
+          foreach ($mode in @("dividing", "combining")) {
+              $mesh = Join-Path $caseRoot "results/crawford_2005_y_junction_$mode.msh"
+              if (-not (Test-Path $mesh) -or (Get-Item $mesh).Length -le 0) { throw "Y-junction $mode MSH is missing or empty: $mesh" }
+              $stageRoot = Join-Path $env:RUNNER_TEMP "oneflow-y-junction-validation-$mode"
+              python -m tools.oneflow_gui.mesh_validation --oneflow-executable $oneflow --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native --max-steps 3 --mesh-file $mesh --stage-root $stageRoot --operating-mode $mode
+              if ($LASTEXITCODE -ne 0) { throw "Y-junction $mode CGNS/OneFLOW handoff failed." }
+
+              $reportPath = Join-Path $stageRoot "mesh-validation-report.json"
+              if (-not (Test-Path $reportPath)) { throw "Y-junction $mode validation report is missing." }
+              $report = Get-Content -Raw $reportPath | ConvertFrom-Json
+              foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow")) {
+                  $stage = $report.stages.PSObject.Properties[$stageName].Value
+                  if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Y-junction $mode stage '$stageName' did not pass." }
+              }
+
+              $stem = "crawford_2005_y_junction_$mode"
+              foreach ($relative in @("gmsh_to_cgns/results/$stem.cgns", "gmsh_to_cgns/results/$stem.gmsh-report.md", "cgns_to_oneflow/results/$stem.oneflow.grid", "cgns_to_oneflow/results/$($stem)_bcRegionMap.txt")) {
+                  $artifact = Join-Path $stageRoot $relative
+                  if (-not (Test-Path $artifact) -or (Get-Item $artifact).Length -le 0) { throw "Y-junction $mode handoff artifact is missing or empty: $artifact" }
+              }
+              $regionMap = Get-Content -Raw (Join-Path $stageRoot "cgns_to_oneflow/results/$($stem)_bcRegionMap.txt")
+              $conversionReport = Get-Content -Raw (Join-Path $stageRoot "gmsh_to_cgns/results/$stem.gmsh-report.md")
+              if (-not $conversionReport.Contains("| wall | BCWall |") -or -not $regionMap.Contains("wall")) {
+                  throw "Y-junction $mode did not preserve the wall BC region."
+              }
+              if ($mode -eq "dividing") {
+                  $expectedPortMappings = @(
+                      @{ name = "leg_3_inflow"; type = "BCInflow" },
+                      @{ name = "leg_1_outflow"; type = "BCOutflow" },
+                      @{ name = "leg_2_outflow"; type = "BCOutflow" }
+                  )
+              } else {
+                  $expectedPortMappings = @(
+                      @{ name = "leg_1_inflow"; type = "BCInflow" },
+                      @{ name = "leg_2_inflow"; type = "BCInflow" },
+                      @{ name = "leg_3_outflow"; type = "BCOutflow" }
+                  )
+              }
+              foreach ($mapping in $expectedPortMappings) {
+                  $mappingLine = "| $($mapping.name) | $($mapping.type) |"
+                  if (-not $conversionReport.Contains($mappingLine)) { throw "Y-junction $mode CGNS report lacks '$mappingLine'." }
+                  if (-not $regionMap.Contains($mapping.name)) { throw "Y-junction $mode OneFLOW region map lacks '$($mapping.name)'." }
+              }
+              Write-Host "PASS: Crawford Y-junction $mode preserved three independent port regions and their BC types through CGNS and OneFLOW grid ingestion."
+          }
+
       - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
         if: steps.gmsh_setup.outputs.available == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation
         timeout-minutes: 20
@@ -826,6 +896,9 @@ jobs:
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-validation
             ${{ runner.temp }}/oneflow-circular-tee-native-cpp-routes
             ${{ runner.temp }}/oneflow-s-bend-route-home
+            ${{ runner.temp }}/oneflow-y-junction-generated
+            ${{ runner.temp }}/oneflow-y-junction-validation-dividing
+            ${{ runner.temp }}/oneflow-y-junction-validation-combining
           if-no-files-found: ignore
 
       - name: Run OneFLOW Regression Tests

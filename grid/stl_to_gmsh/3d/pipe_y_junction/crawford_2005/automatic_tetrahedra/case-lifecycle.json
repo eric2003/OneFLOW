@@ -117,7 +117,7 @@
         {
           "id": "y_junction.cgns",
           "kind": "integration",
-          "description": "CGNS retains the named wall, inflow and outflow BC_t regions and their boundary-face coverage."
+          "description": "CGNS retains wall and all three separately named port BC_t regions, maps each port's role suffix to the correct BCType_t, and covers every exterior boundary face."
         }
       ]
     },
@@ -157,7 +157,7 @@
         {
           "id": "y_junction.oneflow_boundaries",
           "kind": "integration",
-          "description": "OneFLOW ingestion preserves BCInflow, BCOutflow and BCWall semantics and the corresponding named boundary regions."
+          "description": "OneFLOW ingestion preserves all three distinct port region names and maps their CGNS BCInflow/BCOutflow types to the corresponding OneFLOW boundary types, with wall remaining BCWall."
         }
       ]
     }

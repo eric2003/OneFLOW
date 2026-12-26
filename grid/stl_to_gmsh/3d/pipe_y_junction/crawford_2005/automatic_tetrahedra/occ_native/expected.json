@@ -6,22 +6,68 @@
     "format": "gmsh_msh4",
     "dimension": 3
   },
+  "required_physical_groups_by_flow_configuration": {
+    "dividing": [
+      {
+        "name": "wall",
+        "dimension": 2
+      },
+      {
+        "name": "leg_1_outflow",
+        "dimension": 2
+      },
+      {
+        "name": "leg_2_outflow",
+        "dimension": 2
+      },
+      {
+        "name": "leg_3_inflow",
+        "dimension": 2
+      },
+      {
+        "name": "fluid_domain",
+        "dimension": 3
+      }
+    ],
+    "combining": [
+      {
+        "name": "wall",
+        "dimension": 2
+      },
+      {
+        "name": "leg_1_inflow",
+        "dimension": 2
+      },
+      {
+        "name": "leg_2_inflow",
+        "dimension": 2
+      },
+      {
+        "name": "leg_3_outflow",
+        "dimension": 2
+      },
+      {
+        "name": "fluid_domain",
+        "dimension": 3
+      }
+    ]
+  },
   "required_physical_groups": [
     {
       "name": "wall",
       "dimension": 2
     },
     {
-      "name": "inflow",
-      "dimension": 2
-    },
-    {
-      "name": "outflow",
-      "dimension": 2
-    },
-    {
       "name": "fluid_domain",
       "dimension": 3
     }
-  ]
+  ],
+  "artifacts_by_flow_configuration": {
+    "dividing": {
+      "mesh_file": "crawford_2005_y_junction_dividing.msh"
+    },
+    "combining": {
+      "mesh_file": "crawford_2005_y_junction_combining.msh"
+    }
+  }
 }

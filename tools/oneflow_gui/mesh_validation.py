@@ -610,6 +610,7 @@ def build_mesh_validation_cases(
     repository_root: Path, mesh_case_id: str, cfd_template_id: str,
     implementation_id: str | None = None,
     source_mesh: Path | None = None,
+    flow_configuration: str | None = None,
 ) -> list[dict]:
     """Build the current STL -> Gmsh -> CGNS -> OneFLOW -> CFD route."""
     root = Path(repository_root).resolve()
@@ -723,7 +724,16 @@ def build_mesh_validation_cases(
                 f"in its Case directory or Python script directory: {expected_path}"
             )
         expected = json.loads(expected_path.read_text(encoding="utf-8"))
-        mesh_name = expected.get("artifact", {}).get("mesh_file")
+        selected_artifact = expected.get("artifact", {})
+        if flow_configuration is not None:
+            artifacts_by_flow = expected.get("artifacts_by_flow_configuration")
+            if not isinstance(artifacts_by_flow, dict) or flow_configuration not in artifacts_by_flow:
+                raise ValueError(
+                    f"Mesh Case {mesh_case_id!r} has no artifact for flow configuration "
+                    f"{flow_configuration!r}."
+                )
+            selected_artifact = artifacts_by_flow[flow_configuration]
+        mesh_name = selected_artifact.get("mesh_file") if isinstance(selected_artifact, dict) else None
         if (
             not isinstance(mesh_name, str)
             or not mesh_name.endswith(".msh")
@@ -1882,6 +1892,32 @@ def _pipe_tee_required_physical_groups(operating_mode: str) -> list[dict]:
     ]
 
 
+def _y_junction_required_physical_groups(
+    mesh_entry: dict, flow_configuration: str,
+) -> list[dict]:
+    """Resolve one independent semantic Physical Group for every Y-junction port."""
+    if flow_configuration not in {"dividing", "combining"}:
+        raise ValueError(
+            f"Unsupported Y-junction flow configuration: {flow_configuration!r}"
+        )
+    configured = mesh_entry.get("required_physical_groups_by_flow_configuration")
+    if not isinstance(configured, dict):
+        raise ValueError("Y-junction Case must declare per-configuration Physical Groups.")
+    groups = configured.get(flow_configuration)
+    if not isinstance(groups, list) or not groups:
+        raise ValueError(
+            f"Y-junction Case has no Physical Group contract for {flow_configuration!r}."
+        )
+    for group in groups:
+        if (
+            not isinstance(group, dict)
+            or not isinstance(group.get("name"), str)
+            or group.get("dimension") not in (2, 3)
+        ):
+            raise ValueError("Y-junction Physical Group contract contains an invalid entry.")
+    return [dict(group) for group in groups]
+
+
 def _mesh_case_command(
     repository_root: Path,
     mesh_entry: dict,
@@ -1916,8 +1952,13 @@ def _mesh_case_command(
             if selected_mode not in PIPE_TEE_OPERATING_MODES:
                 raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
             command.extend(["--operating-mode", selected_mode])
+        elif geometry.get("benchmark_family") == "pipe_y_junction":
+            selected_mode = operating_mode or "dividing"
+            if selected_mode not in {"dividing", "combining"}:
+                raise ValueError(f"Unsupported Y-junction flow configuration: {selected_mode!r}")
+            command.extend(["--flow-configuration", selected_mode])
         elif operating_mode is not None:
-            raise ValueError("Operating mode selection is only supported by a T-junction Case.")
+            raise ValueError("Operating mode selection is only supported by a junction Case.")
         mesh_size = execution.get("mesh_size", execution.get("native_mesh_size", 3.0))
         if (
             isinstance(mesh_size, bool) or not isinstance(mesh_size, (int, float))
@@ -1973,8 +2014,13 @@ def _mesh_case_command(
         if selected_mode not in PIPE_TEE_OPERATING_MODES:
             raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
         command.extend(["--operating-mode", selected_mode])
+    elif geometry.get("benchmark_family") == "pipe_y_junction":
+        selected_mode = operating_mode or "dividing"
+        if selected_mode not in {"dividing", "combining"}:
+            raise ValueError(f"Unsupported Y-junction flow configuration: {selected_mode!r}")
+        command.extend(["--flow-configuration", selected_mode])
     elif operating_mode is not None:
-        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
+        raise ValueError("Operating mode selection is only supported by a junction Case.")
     output_argument = execution.get("output_directory_argument")
     if output_argument:
         if not isinstance(output_argument, str) or not output_argument.startswith("--"):
@@ -2301,8 +2347,12 @@ def run_mesh_validation(
                 {"name": "fluid_domain", "dimension": 3},
             ]
         mesh_entry = {**mesh_entry, "required_physical_groups": required_groups}
+    elif geometry_contract.get("benchmark_family") == "pipe_y_junction":
+        operating_mode = operating_mode or "dividing"
+        required_groups = _y_junction_required_physical_groups(mesh_entry, operating_mode)
+        mesh_entry = {**mesh_entry, "required_physical_groups": required_groups}
     elif operating_mode is not None:
-        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
+        raise ValueError("Operating mode selection is only supported by a junction Case.")
     if source_mesh is None and mesh_execution.get("kind") == "existing_mesh":
         raise ValueError(
             f"Existing-mesh Case {mesh_case_id!r} requires an explicit MSH input. "
@@ -2373,6 +2423,11 @@ def run_mesh_validation(
     cases = build_mesh_validation_cases(
         REPOSITORY_ROOT, mesh_case_id, cfd_template_id, implementation_id,
         source_mesh=source_mesh,
+        flow_configuration=(
+            operating_mode
+            if geometry_contract.get("benchmark_family") == "pipe_y_junction"
+            else None
+        ),
     )
     plan = build_case_graph_plan(cases, REPOSITORY_ROOT)
     lifecycle_metadata = mesh_case_lifecycle_summary(
@@ -2419,7 +2474,7 @@ def run_mesh_validation(
         "source_mesh_file": str(source_mesh) if source_mesh is not None else None,
         "source_stl_file": str(source_stl) if source_stl is not None else None,
         "cfd_template_id": cfd_template_id,
-        "operating_mode": operating_mode if geometry_contract.get("benchmark_family") == "pipe_tee" else None,
+        "operating_mode": operating_mode if geometry_contract.get("benchmark_family") in {"pipe_tee", "pipe_y_junction"} else None,
         "max_steps": max_steps,
         "lifecycle": lifecycle_metadata,
         "started_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -2756,9 +2811,9 @@ def main() -> int:
     parser.add_argument("--max-steps", type=int, default=2)
     parser.add_argument(
         "--operating-mode",
-        choices=PIPE_TEE_OPERATING_MODES,
+        choices=(*PIPE_TEE_OPERATING_MODES, "dividing", "combining"),
         default=None,
-        help="T-junction inlet-port assignment.",
+        help="Junction flow configuration or T-junction inlet-port assignment.",
     )
     parser.add_argument(
         "--stage-root", type=Path,

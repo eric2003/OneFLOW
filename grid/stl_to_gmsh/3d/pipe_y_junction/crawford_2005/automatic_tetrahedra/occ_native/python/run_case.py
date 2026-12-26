@@ -36,34 +36,34 @@ from tools.verification.implementation_events import (
 )
 
 IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.occ_native"
-EXPECTED_GROUPS = {
-    (2, "wall"), (2, "inflow"), (2, "outflow"),
-    (3, "fluid_domain"),
-}
 DEFAULT_TIMEOUT_SECONDS = 60.0
 
 
-def _validate_mesh(mesh: Path) -> dict:
+def _validate_mesh(mesh: Path, boundary_mapping: dict) -> dict:
     if not mesh.is_file() or mesh.stat().st_size <= 0:
         raise RuntimeError(f"Gmsh did not produce a non-empty MSH file: {mesh}")
     summary = inspect_msh4(mesh)
     if not str(summary.get("format", "")).startswith("4.1"):
         raise RuntimeError(f"Expected MSH 4.1 output, got {summary.get('format')!r}")
+    expected_groups = {
+        (2, "wall"), (3, "fluid_domain"),
+        *((2, f"{port}_{role}") for port, role in boundary_mapping["port_boundary_roles"].items()),
+    }
     actual = {
         (int(item["dimension"]), str(item["name"]))
         for item in summary.get("physical_groups", [])
     }
-    if actual != EXPECTED_GROUPS:
+    if actual != expected_groups:
         raise RuntimeError(
             f"Y-junction Physical Groups {sorted(actual)} do not match "
-            f"{sorted(EXPECTED_GROUPS)}"
+            f"{sorted(expected_groups)}"
         )
     counts = {
         (int(item["dimension"]), str(item["name"])): int(item.get("element_count", 0))
         for item in summary.get("physical_groups", [])
     }
     empty = sorted(
-        f"{dimension}:{name}" for dimension, name in EXPECTED_GROUPS
+        f"{dimension}:{name}" for dimension, name in expected_groups
         if counts.get((dimension, name), 0) <= 0
     )
     if empty:
@@ -73,7 +73,6 @@ def _validate_mesh(mesh: Path) -> dict:
     if int(summary.get("tetrahedron_elements", 0)) <= 0:
         raise RuntimeError("Y-junction MSH has no TETRA_4 volume elements")
     return summary
-
 
 def run_case(
     case_directory: Path,
@@ -169,7 +168,7 @@ def run_case(
             raise RuntimeError(
                 f"Gmsh volume meshing timed out after {timeout_seconds:g} seconds: {detail[-8000:]}"
             ) from error
-        summary = _validate_mesh(mesh_file)
+        summary = _validate_mesh(mesh_file, boundary_mapping)
 
     report = {
         "schema": "oneflow.y-junction.route-validation",

@@ -138,13 +138,19 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         )
         for name in ("leg_1", "leg_2", "leg_3"):
             self.assertIn(f"If (#{name}[] != 1)", geo)
-        self.assertIn('Physical Surface("wall", 1)', geo)
-        self.assertIn('Physical Surface("inflow", 2) = {inflow[]};', geo)
-        self.assertIn('Physical Surface("outflow", 3) = {outflow[]};', geo)
+        self.assertIn('Physical Surface("wall", 1) = {wall[]};', geo)
+        self.assertIn('Physical Surface("leg_1_outflow", 2) = {leg_1[]};', geo)
+        self.assertIn('Physical Surface("leg_2_outflow", 3) = {leg_2[]};', geo)
+        self.assertIn('Physical Surface("leg_3_inflow", 4) = {leg_3[]};', geo)
         self.assertIn('Physical Volume("fluid_domain", 1)', geo)
-        self.assertNotIn('Physical Surface("leg_1"', geo)
-        self.assertNotIn('Physical Surface("leg_2"', geo)
-        self.assertNotIn('Physical Surface("leg_3"', geo)
+        self.assertNotIn('Physical Surface("inflow"', geo)
+        self.assertNotIn('Physical Surface("outflow"', geo)
+        combining_geo = build_geo_text(self.benchmark, "combining", 5.08)
+        self.assertIn('Physical Surface("leg_1_inflow", 2) = {leg_1[]};', combining_geo)
+        self.assertIn('Physical Surface("leg_2_inflow", 3) = {leg_2[]};', combining_geo)
+        self.assertIn('Physical Surface("leg_3_outflow", 4) = {leg_3[]};', combining_geo)
+        self.assertNotIn('Physical Surface("inflow"', combining_geo)
+        self.assertNotIn('Physical Surface("outflow"', combining_geo)
         self.assertNotIn("Mesh.MshFileVersion = 2.2", geo)
 
     def test_runner_records_python_core_start_and_end_for_each_stage(self):
@@ -152,7 +158,7 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             workspace = Path(temporary) / "case"
             groups = [
                 {"dimension": 2, "name": name, "element_count": 20}
-                for name in ("wall", "inflow", "outflow")
+                for name in ("wall", "leg_1_outflow", "leg_2_outflow", "leg_3_inflow")
             ] + [{"dimension": 3, "name": "fluid_domain", "element_count": 100}]
             summary = {
                 "format": "4.1", "nodes": 50, "elements": 120,
@@ -203,15 +209,22 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
     def test_both_flow_runs_keep_separate_event_evidence(self):
         with TemporaryDirectory() as temporary:
             workspace = Path(temporary) / "case"
-            groups = [
-                {"dimension": 2, "name": name, "element_count": 20}
-                for name in ("wall", "inflow", "outflow")
-            ] + [{"dimension": 3, "name": "fluid_domain", "element_count": 100}]
-            summary = {
-                "format": "4.1", "nodes": 50, "elements": 120,
-                "triangle_elements": 80, "tetrahedron_elements": 40,
-                "physical_groups": groups,
-            }
+            def fake_inspect(mesh):
+                mode = Path(mesh).stem.rsplit("_", 1)[-1]
+                port_groups = (
+                    ("leg_1_outflow", "leg_2_outflow", "leg_3_inflow")
+                    if mode == "dividing"
+                    else ("leg_1_inflow", "leg_2_inflow", "leg_3_outflow")
+                )
+                groups = [
+                    {"dimension": 2, "name": name, "element_count": 20}
+                    for name in ("wall", *port_groups)
+                ] + [{"dimension": 3, "name": "fluid_domain", "element_count": 100}]
+                return {
+                    "format": "4.1", "nodes": 50, "elements": 120,
+                    "triangle_elements": 80, "tetrahedron_elements": 40,
+                    "physical_groups": groups,
+                }
 
             def fake_gmsh(command, **_kwargs):
                 output = Path(command[command.index("-o") + 1])
@@ -221,7 +234,7 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
 
             with (
                 patch.object(RUNNER_MODULE.subprocess, "run", side_effect=fake_gmsh),
-                patch.object(RUNNER_MODULE, "inspect_msh4", return_value=summary),
+                patch.object(RUNNER_MODULE, "inspect_msh4", side_effect=fake_inspect),
             ):
                 RUNNER_MODULE.run_case(workspace, flow_configuration="dividing")
                 RUNNER_MODULE.run_case(
