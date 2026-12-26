@@ -1524,7 +1524,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [step["id"] for step in cases],
-            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow"],
         )
         self.assertEqual(
             cases[0]["outputs"][0]["path"],
@@ -3054,7 +3054,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [step["id"] for step in legacy_steps],
-            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow"],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
         )
         self.assertTrue(
             mesh_case_requires_oneflow_executable(
