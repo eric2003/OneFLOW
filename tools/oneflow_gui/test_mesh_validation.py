@@ -4580,6 +4580,47 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
 
 
 class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
+    def test_crawford_manual_and_generic_routes_are_registered_for_all_languages(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        root = Path(__file__).resolve().parents[2]
+        route_ids = {
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl",
+        }
+        expected_implementations = {
+            "python_reference", "hybrid", "native_cpp_geometry",
+        }
+
+        grouped = {
+            case_id
+            for dimension, cases in mesh_case_groups(root)
+            if dimension == "3D"
+            for case_id, _title in cases
+        }
+        self.assertTrue(route_ids.issubset(grouped))
+
+        dialog = MeshValidationDialog(root)
+        try:
+            for case_id in sorted(route_ids):
+                with self.subTest(case_id=case_id):
+                    items = dialog._case_items[case_id]
+                    self.assertEqual(
+                        {
+                            item.data(0, Qt.ItemDataRole.UserRole + 1)
+                            for item in items
+                        },
+                        expected_implementations,
+                    )
+                    self.assertTrue(all(item.isDisabled() for item in items))
+                    self.assertTrue(all(
+                        "(Not Implemented)" in item.text(0)
+                        for item in items
+                    ))
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
     def test_operating_modes_get_distinct_validation_workspaces(self):
         root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native"
