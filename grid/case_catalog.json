@@ -4675,7 +4675,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
-      "title": "Y-Junction — Crawford (2005), 60° Circular (Dividing + Combining)",
+      "title": "Y-Junction — Crawford (2005), 60° Circular: OCC Native with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native",
       "group": "STL to Gmsh",
       "execution": {
@@ -4694,6 +4694,22 @@
             "work_languages": [
               "python"
             ]
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid (Not Implemented)",
+            "kind": "hybrid",
+            "workspace_component": "hybrid",
+            "status": "Not Implemented",
+            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for OCC-native Y-junction geometry construction, port identity preservation, and automatic tetrahedral volume meshing."
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "workspace_component": "cpp",
+            "status": "Not Implemented",
+            "reason": "The native C++ implementation has not yet implemented OCC-native Y-junction geometry construction, port identity preservation, and automatic tetrahedral volume meshing."
           }
         ]
       },

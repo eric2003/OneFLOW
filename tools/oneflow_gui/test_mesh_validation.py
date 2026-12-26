@@ -4586,44 +4586,52 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
 
 
 class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
-    def test_crawford_manual_and_generic_routes_are_registered_for_all_languages(self):
+    def test_crawford_routes_are_registered_for_all_languages_in_route_order(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
         root = Path(__file__).resolve().parents[2]
-        route_ids = {
+        route_ids = (
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
             "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
-            "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
             "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl",
-        }
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
+        )
         expected_implementations = {
             "python_reference", "hybrid", "native_cpp_geometry",
         }
 
-        grouped = {
-            case_id
+        grouped = dict(
+            (case_id, title)
             for dimension, cases in mesh_case_groups(root)
             if dimension == "3D"
-            for case_id, _title in cases
-        }
-        self.assertTrue(route_ids.issubset(grouped))
+            for case_id, title in cases
+        )
+        self.assertTrue(set(route_ids).issubset(grouped))
+        displayed_routes = tuple(case_id for case_id in grouped if case_id in route_ids)
+        self.assertEqual(displayed_routes, route_ids)
+        self.assertIn("OCC Native", grouped[route_ids[0]])
+        self.assertNotIn("Dividing + Combining", grouped[route_ids[0]])
 
         dialog = MeshValidationDialog(root)
         try:
-            for case_id in sorted(route_ids):
+            for case_id in route_ids:
                 with self.subTest(case_id=case_id):
                     items = dialog._case_items[case_id]
-                    self.assertEqual(
-                        {
-                            item.data(0, Qt.ItemDataRole.UserRole + 1)
-                            for item in items
-                        },
-                        expected_implementations,
-                    )
-                    self.assertTrue(all(item.isDisabled() for item in items))
-                    self.assertTrue(all(
-                        "does not permit execution" in item.toolTip(0)
+                    by_implementation = {
+                        item.data(0, Qt.ItemDataRole.UserRole + 1): item
                         for item in items
-                    ))
+                    }
+                    self.assertEqual(set(by_implementation), expected_implementations)
+                    if case_id == route_ids[0]:
+                        self.assertFalse(by_implementation["python_reference"].isDisabled())
+                        self.assertTrue(by_implementation["hybrid"].isDisabled())
+                        self.assertTrue(by_implementation["native_cpp_geometry"].isDisabled())
+                    else:
+                        self.assertTrue(all(item.isDisabled() for item in items))
+                        self.assertTrue(all(
+                            "does not permit execution" in item.toolTip(0)
+                            for item in items
+                        ))
         finally:
             dialog.close()
             dialog.deleteLater()
@@ -4716,8 +4724,8 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native"
         expected_title = (
-            "Y-Junction — Crawford (2005), 60° Circular "
-            "(Dividing + Combining)"
+            "Y-Junction — Crawford (2005), 60° Circular: OCC Native "
+            "with Automatic TETRA_4 Volume Mesh"
         )
 
         choices = dict(mesh_case_choices(root))
