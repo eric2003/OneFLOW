@@ -134,17 +134,26 @@ def run_case(
         implementation_id=IMPLEMENTATION_ID,
         module="run_case",
     ):
-        process = subprocess.run(
-            [
-                executable, str(geometry_file), "-3", "-format", "msh4",
-                "-o", str(mesh_file),
-            ],
-            cwd=workspace,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=timeout_seconds,
-        )
+        try:
+            process = subprocess.run(
+                [
+                    executable, str(geometry_file), "-3", "-format", "msh4",
+                    "-o", str(mesh_file),
+                ],
+                cwd=workspace,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+            )
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr or error.stdout or str(error)
+            raise RuntimeError(f"Gmsh volume meshing failed: {detail[-8000:]}") from error
+        except subprocess.TimeoutExpired as error:
+            detail = error.stderr or error.stdout or "no process output was captured"
+            raise RuntimeError(
+                f"Gmsh volume meshing timed out after {timeout_seconds:g} seconds: {detail[-8000:]}"
+            ) from error
         summary = _validate_mesh(mesh_file)
 
     report = {
