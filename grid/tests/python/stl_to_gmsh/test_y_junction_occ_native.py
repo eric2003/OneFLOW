@@ -1,0 +1,142 @@
+"""Focused geometry, length-mapping and event tests for Crawford Y-junction OCC Native."""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[4]
+CASE_ROOT = ROOT / "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005"
+GEOMETRY_DIR = CASE_ROOT / "geometry/python"
+RUNNER = (
+    CASE_ROOT / "automatic_tetrahedra/occ_native/python/run_case.py"
+)
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(GEOMETRY_DIR))
+
+from y_junction_occ import (  # noqa: E402
+    build_geo_text, build_geometry_model, load_benchmark,
+)
+
+SPEC = importlib.util.spec_from_file_location("crawford_y_junction_occ_native", RUNNER)
+assert SPEC and SPEC.loader
+RUNNER_MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RUNNER_MODULE)
+
+
+class CrawfordYJunctionOccNativeTest(unittest.TestCase):
+    def setUp(self):
+        self.benchmark = load_benchmark()
+
+    def test_geometry_ports_and_branch_angle_are_independent_of_flow_roles(self):
+        dividing = build_geometry_model(self.benchmark, "dividing")
+        combining = build_geometry_model(self.benchmark, "combining")
+        self.assertEqual(tuple(dividing["legs"]), ("leg_1", "leg_2", "leg_3"))
+        self.assertEqual(dividing["legs"]["leg_1"]["direction"],
+                         combining["legs"]["leg_1"]["direction"])
+        self.assertEqual(dividing["legs"]["leg_2"]["direction"],
+                         combining["legs"]["leg_2"]["direction"])
+        self.assertEqual(dividing["legs"]["leg_3"]["direction"],
+                         combining["legs"]["leg_3"]["direction"])
+        a = dividing["legs"]["leg_1"]["direction"]
+        b = dividing["legs"]["leg_2"]["direction"]
+        dot = sum(a[index] * b[index] for index in range(3))
+        import math
+        self.assertAlmostEqual(math.degrees(math.acos(dot)), 60.0, places=10)
+        self.assertAlmostEqual(dividing["radius_mm"], 12.7)
+        self.assertEqual(dividing["junction_corner_radius_mm"], 0.0)
+
+    def test_crawford_50d_70d_lengths_follow_dividing_and_combining_roles(self):
+        dividing = build_geometry_model(self.benchmark, "dividing")["legs"]
+        combining = build_geometry_model(self.benchmark, "combining")["legs"]
+        self.assertEqual(
+            {name: item["length_mm"] for name, item in dividing.items()},
+            {"leg_1": 1778.0, "leg_2": 1778.0, "leg_3": 1270.0},
+        )
+        self.assertEqual(
+            {name: item["length_mm"] for name, item in combining.items()},
+            {"leg_1": 1270.0, "leg_2": 1270.0, "leg_3": 1778.0},
+        )
+
+    def test_geo_script_builds_one_occ_volume_with_named_ports_and_msh_41(self):
+        geo = build_geo_text(self.benchmark, "dividing", 5.08)
+        self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
+        self.assertIn("BooleanUnion", geo)
+        self.assertIn('Physical Surface("wall", 1)', geo)
+        for name, tag in (("leg_1", 2), ("leg_2", 3), ("leg_3", 4)):
+            self.assertIn(f'Physical Surface("{name}", {tag})', geo)
+        self.assertIn('Physical Volume("fluid_domain", 1)', geo)
+        self.assertNotIn('Physical Surface("inlet"', geo)
+        self.assertNotIn("Mesh.MshFileVersion = 2.2", geo)
+
+    def test_runner_records_python_core_start_and_end_for_each_stage(self):
+        with TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "case"
+            groups = [
+                {"dimension": 2, "name": name, "element_count": 20}
+                for name in ("wall", "leg_1", "leg_2", "leg_3")
+            ] + [{"dimension": 3, "name": "fluid_domain", "element_count": 100}]
+            summary = {
+                "format": "4.1", "nodes": 50, "elements": 120,
+                "triangle_elements": 80, "tetrahedron_elements": 40,
+                "physical_groups": groups,
+            }
+
+            def fake_gmsh(command, **_kwargs):
+                output = Path(command[command.index("-o") + 1])
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text("mock MSH 4.1", encoding="ascii")
+                return SimpleNamespace(stdout="gmsh stdout", stderr="", returncode=0)
+
+            with (
+                patch.object(RUNNER_MODULE.subprocess, "run", side_effect=fake_gmsh),
+                patch.object(RUNNER_MODULE, "inspect_msh4", return_value=summary),
+            ):
+                mesh = RUNNER_MODULE.run_case(
+                    workspace, gmsh="gmsh", mesh_size_mm=5.08,
+                    flow_configuration="dividing", timeout_seconds=60.0,
+                )
+
+            self.assertTrue(mesh.is_file())
+            self.assertTrue((workspace / "results/crawford_2005_y_junction_dividing.report.json").is_file())
+            event_dir = workspace / "events"
+            for stage in ("source_geometry_generation", "volume_mesh_generation"):
+                records = [
+                    json.loads(line)
+                    for line in (event_dir / f"{stage}.events.jsonl").read_text(encoding="utf-8").splitlines()
+                ]
+                self.assertEqual([item["event"] for item in records], ["stage_start", "stage_end"])
+                self.assertEqual([item["status"] for item in records], ["RUNNING", "PASS"])
+                self.assertEqual({item["language"] for item in records}, {"python"})
+                self.assertEqual({item["role"] for item in records}, {"core"})
+                self.assertEqual({item["implementation_id"] for item in records},
+                                 {"pipe_y_junction.crawford_2005.occ_native"})
+            self.assertTrue((event_dir / "implementation_execution.log").is_file())
+
+    def test_gmsh_failure_is_recorded_as_failed_stage(self):
+        with TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "case"
+            failure = subprocess.CalledProcessError(2, ["gmsh"], stderr="synthetic failure")
+            with (
+                patch.object(RUNNER_MODULE.subprocess, "run", side_effect=failure),
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
+                RUNNER_MODULE.run_case(workspace, gmsh="gmsh")
+            records = [
+                json.loads(line)
+                for line in (workspace / "events/volume_mesh_generation.events.jsonl")
+                .read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual([item["event"] for item in records], ["stage_start", "stage_end"])
+            self.assertEqual(records[-1]["status"], "FAIL")
+            self.assertIn("synthetic failure", records[-1]["message"])
+
+
+if __name__ == "__main__":
+    unittest.main()

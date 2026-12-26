@@ -1,0 +1,142 @@
+"""OpenCASCADE model for Crawford's equal-diameter 60-degree Y-junction.
+
+Geometric port identity is stable (leg_1/leg_2/leg_3). Flow direction and
+50D/70D extents are selected separately from the benchmark configuration.
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+CASE_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_BENCHMARK = CASE_ROOT / "automatic_tetrahedra" / "benchmark.json"
+LEG_IDS = ("leg_1", "leg_2", "leg_3")
+FLOW_CONFIGURATIONS = ("dividing", "combining")
+
+
+def load_benchmark(path: Path | None = None) -> dict[str, Any]:
+    """Load the case-owned benchmark document (the single source of geometry data)."""
+    source = Path(path) if path is not None else DEFAULT_BENCHMARK
+    data = json.loads(source.read_text(encoding="utf-8"))
+    if data.get("schema") != "oneflow.pipe-y-junction-benchmark":
+        raise ValueError(f"Unsupported Y-junction benchmark schema in {source}")
+    return data
+
+
+def build_geometry_model(
+    benchmark: dict[str, Any], flow_configuration: str
+) -> dict[str, Any]:
+    """Resolve the benchmark into leg axes and configuration-specific extents."""
+    if flow_configuration not in FLOW_CONFIGURATIONS:
+        raise ValueError(f"Unsupported Y-junction flow configuration: {flow_configuration}")
+    geometry = benchmark.get("geometry", {})
+    diameter = float(geometry.get("diameter_mm", 0.0))
+    angle = float(geometry.get("included_angle_degrees", 0.0))
+    if not math.isfinite(diameter) or diameter <= 0.0:
+        raise ValueError("Y-junction diameter_mm must be positive and finite")
+    if not math.isfinite(angle) or not 0.0 < angle < 180.0:
+        raise ValueError("Y-junction included_angle_degrees must be between 0 and 180")
+    if geometry.get("leg_diameters_equal") is not True:
+        raise ValueError("This OCC model requires equal leg diameters")
+    if geometry.get("symmetric_about_bisector") is not True:
+        raise ValueError("This OCC model requires symmetric branch legs")
+    if float(geometry.get("junction_corner_radius_mm", -1.0)) != 0.0:
+        raise ValueError("Crawford Y-junction must retain sharp, zero-radius junction edges")
+
+    length_data = geometry.get("computational_leg_lengths", {})
+    if length_data.get("status") != "source_documented_cfd_domain_lengths":
+        raise ValueError("CFD leg lengths are not documented in the benchmark")
+    mapping = length_data.get("configuration_mapping", {}).get(flow_configuration)
+    if not isinstance(mapping, dict) or set(mapping) != set(LEG_IDS):
+        raise ValueError(f"Invalid {flow_configuration} leg-length mapping")
+    if set(mapping.values()) != {"upstream", "downstream"}:
+        raise ValueError(f"{flow_configuration} must map every leg to upstream/downstream")
+    upstream_diameters = float(length_data.get("upstream", 0.0))
+    downstream_diameters = float(length_data.get("downstream", 0.0))
+    if min(upstream_diameters, downstream_diameters) <= 0.0:
+        raise ValueError("Upstream and downstream CFD lengths must be positive")
+
+    half_angle = math.radians(angle * 0.5)
+    directions = {
+        "leg_1": (-math.cos(half_angle), math.sin(half_angle), 0.0),
+        "leg_2": (-math.cos(half_angle), -math.sin(half_angle), 0.0),
+        "leg_3": (1.0, 0.0, 0.0),
+    }
+    legs = {}
+    for leg_id in LEG_IDS:
+        role = mapping[leg_id]
+        length_diameters = upstream_diameters if role == "upstream" else downstream_diameters
+        length_mm = diameter * length_diameters
+        legs[leg_id] = {
+            "direction": directions[leg_id],
+            "flow_domain_role": role,
+            "length_diameters": length_diameters,
+            "length_mm": length_mm,
+            "endpoint_mm": tuple(component * length_mm for component in directions[leg_id]),
+        }
+
+    return {
+        "benchmark_id": benchmark.get("benchmark_id"),
+        "flow_configuration": flow_configuration,
+        "units": "mm",
+        "diameter_mm": diameter,
+        "radius_mm": diameter * 0.5,
+        "included_angle_degrees": angle,
+        "junction_corner_radius_mm": 0.0,
+        "legs": legs,
+    }
+
+
+def build_geo_text(
+    benchmark: dict[str, Any],
+    flow_configuration: str,
+    mesh_size_mm: float,
+) -> str:
+    """Return a Gmsh GEO script that builds and meshes one connected fluid volume."""
+    if not math.isfinite(mesh_size_mm) or mesh_size_mm <= 0.0:
+        raise ValueError("mesh_size_mm must be positive and finite")
+    model = build_geometry_model(benchmark, flow_configuration)
+    radius = model["radius_mm"]
+    epsilon = max(model["diameter_mm"] * 1.0e-7, 1.0e-7)
+    lines = [
+        'SetFactory("OpenCASCADE");',
+        "Geometry.OCCBooleanPreserveNumbering = 0;",
+        "Mesh.MshFileVersion = 4.1;",
+        f"Mesh.MeshSizeMin = {mesh_size_mm * 0.5:.12g};",
+        f"Mesh.MeshSizeMax = {mesh_size_mm:.12g};",
+        "Mesh.MeshSizeFromCurvature = 0;",
+        "Mesh.MeshSizeExtendFromBoundary = 1;",
+        "Mesh.Algorithm = 6;",
+        "Mesh.Algorithm3D = 10;",
+        "Mesh.Optimize = 1;",
+        "// Crawford (2005) equal-diameter, sharp-corner 60-degree Y-junction.",
+        "// All dimensions are millimetres; leg identities are independent of flow roles.",
+    ]
+    for tag, leg_id in enumerate(LEG_IDS, 1):
+        leg = model["legs"][leg_id]
+        dx, dy, dz = (component * leg["length_mm"] for component in leg["direction"])
+        lines.append(
+            f"Cylinder({tag}) = {{0, 0, 0, {dx:.12g}, {dy:.12g}, {dz:.12g}, {radius:.12g}}};"
+        )
+    lines.extend([
+        "fluid[] = BooleanUnion{ Volume{1}; Delete; }{ Volume{2,3}; Delete; };",
+        "surfaces[] = Boundary{ Volume{fluid[]}; };",
+        f"eps = {epsilon:.12g};",
+    ])
+    for leg_id in LEG_IDS:
+        x, y, z = model["legs"][leg_id]["endpoint_mm"]
+        lines.append(
+            f"{leg_id}[] = Surface In BoundingBox"
+            f"{{{x-radius-epsilon:.12g}, {y-radius-epsilon:.12g}, {z-radius-epsilon:.12g}, "
+            f"{x+radius+epsilon:.12g}, {y+radius+epsilon:.12g}, {z+radius+epsilon:.12g}}};"
+        )
+    lines.append("wall[] = surfaces[];")
+    for leg_id in LEG_IDS:
+        lines.append(f"wall[] -= {leg_id}[];")
+    lines.append('Physical Surface("wall", 1) = {wall[]};')
+    for tag, leg_id in enumerate(LEG_IDS, 2):
+        lines.append(f'Physical Surface("{leg_id}", {tag}) = {{{leg_id}[]}};')
+    lines.append('Physical Volume("fluid_domain", 1) = {fluid[]};')
+    return "\n".join(lines) + "\n"

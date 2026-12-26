@@ -1,0 +1,39 @@
+{
+  "schema": "oneflow.stl-to-gmsh-expected",
+  "version": 1,
+  "physical_groups": [
+    {
+      "dimension": 2,
+      "name": "wall"
+    },
+    {
+      "dimension": 2,
+      "name": "leg_1"
+    },
+    {
+      "dimension": 2,
+      "name": "leg_2"
+    },
+    {
+      "dimension": 2,
+      "name": "leg_3"
+    },
+    {
+      "dimension": 3,
+      "name": "fluid_domain"
+    }
+  ],
+  "artifact": {
+    "mesh_file": "crawford_2005_y_junction_dividing.msh"
+  },
+  "mesh_minimum": {
+    "nodes": 5,
+    "triangle_elements": 4,
+    "tetrahedron_elements": 1
+  },
+  "mesh": {
+    "line_elements": 0,
+    "quadrilateral_elements": 0,
+    "hexahedron_elements": 0
+  }
+}

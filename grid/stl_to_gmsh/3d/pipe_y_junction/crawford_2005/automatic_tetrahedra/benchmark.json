@@ -53,15 +53,27 @@
       "note": "Use the role-dependent lengths for each CFD operating configuration. Do not use the experimental rig's 100d/120d straight-pipe lengths as CFD domain extents."
     },
     "port_identities": [
-      "inlet",
-      "outlet_1",
-      "outlet_2"
+      "leg_1",
+      "leg_2",
+      "leg_3"
     ],
     "note": "Experimental straight-pipe lengths and pressure-tap stations are rig details; they are not automatically the CFD domain end planes.",
     "domain_length_policy": {
       "type": "flow_configuration_dependent",
       "rationale": "The same physical Y-junction supports both dividing and combining flow. The computational domain assigns 50D to each inlet leg and 70D to each outlet leg, matching the thesis CFD mesh methodology.",
       "engineering_mesh_default": "Use the selected flow configuration's upstream/downstream mapping. Keep the lengths in benchmark configuration rather than duplicating constants in route runners."
+    },
+    "centerline_orientation": {
+      "reference_leg": "leg_3",
+      "reference_direction": "+X",
+      "branch_legs": [
+        "leg_1",
+        "leg_2"
+      ],
+      "branch_direction_rule": "leg_1 and leg_2 extend into the -X half-plane at +included_angle_degrees/2 and -included_angle_degrees/2 from the -X direction",
+      "angle_definition": "included angle between the leg_1 and leg_2 centerlines",
+      "symmetry_plane": "XY",
+      "junction_origin": "intersection of the three pipe centerlines"
     }
   },
   "experimental_rig": {
@@ -175,7 +187,7 @@
       "hybrid",
       "cpp"
     ],
-    "status": "scaffold_only_not_runnable",
-    "note": "All 12 slots remain scaffold-only and not runnable. Computational leg lengths are now grounded in Crawford (2005), Chapter 4, Section 4.6: 50D upstream and 70D downstream. Do not register as runnable until independent route/language CORE and stage evidence are complete."
+    "status": "partial_python_occ_native_not_catalog_registered",
+    "note": "Python occ_native now has an independent OCC geometry model, MSH 4.1 volume-mesh runner and focused contract tests. It is not yet registered as runnable in the Case Catalog; the other 11 route/language slots remain scaffold-only. Computational leg lengths are grounded in Crawford (2005), Chapter 4, Section 4.6: 50D upstream and 70D downstream."
   }
 }

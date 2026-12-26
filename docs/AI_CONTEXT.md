@@ -2730,3 +2730,36 @@ Starting `hexin` HEAD: `c8448eef8`.
   CLI no longer search `UserDataPaths.mesh_generation` for an implicit MSH.
 - This removes the accidental dependency on stale files under
   `~/.oneflow/mesh-generation` when selecting Python-only geometry producers.
+
+
+## 2026-12-26 continuation: first independent Crawford Y-junction Python OCC route
+
+Starting `hexin` HEAD: `663bc2b8e75d853eb66f75f127fe59f6795083a1`.
+
+- Replaced the Y-junction's old geometric port labels `inlet/outlet_1/outlet_2`
+  with stable geometry identities `leg_1/leg_2/leg_3`. Dividing/combining
+  flow roles remain in the benchmark's separate configuration mappings.
+- Added a benchmark-driven Python OCC model. It constructs three equal-radius
+  cylinders in the XY plane, with legs 1 and 2 symmetric about leg 3 and a
+  60-degree included angle between legs 1 and 2. The sharp junction is a
+  BooleanUnion; no fillet is introduced.
+- The same geometry model resolves the source-documented 50D/70D extents per
+  selected flow configuration: dividing = leg 3 upstream, legs 1/2 downstream;
+  combining = legs 1/2 upstream, leg 3 downstream.
+- Added an independent `occ_native/python/run_case.py` that writes all
+  generated artifacts outside the source tree, invokes Gmsh with MSH 4.1,
+  validates the named geometric Physical Groups plus TRI_3/TETRA_4 elements,
+  and records Python CORE stage START/END events including failures.
+- Added focused tests for the angle, configuration-dependent lengths, GEO
+  contract, and successful/failed event lifecycle. These tests mock Gmsh and
+  mesh inspection; they do not replace a real Gmsh geometry/mesh run.
+- The route is intentionally not in `grid/case_catalog.json` yet. A real Gmsh
+  run must still prove that the BooleanUnion produces one connected volume,
+  all three cap selectors are correct, and the MSH groups are non-empty.
+- Validation status: implementation and tests committed; local test execution
+  and exact-commit CI are pending. The other 11 route/language slots remain
+  scaffold-only.
+
+Next action: run the focused Python test and an isolated Gmsh integration case,
+inspect the generated geometry/mesh and stage evidence, then fix any actual
+geometry or meshing defect before implementing the remaining Python routes.
