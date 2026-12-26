@@ -4736,23 +4736,25 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
             if dimension == "3D"
             for selected_id, title in cases
         }
-        self.assertEqual(grouped[case_id], expected_title + " (Python)")
+        self.assertEqual(grouped[case_id], expected_title)
 
         dialog = MeshValidationDialog(root)
         try:
             items = dialog._case_items[case_id]
-            self.assertEqual(len(items), 1)
-            item = items[0]
-            self.assertEqual(item.parent().text(0), "Python")
-            self.assertEqual(
-                item.text(0),
-                expected_title + " (Python)",
+            self.assertEqual(len(items), 3)
+            python_item = next(
+                item for item in items
+                if item.data(0, Qt.ItemDataRole.UserRole + 1) == "python_reference"
             )
-            self.assertFalse(item.isDisabled())
-            self.assertEqual(
-                item.data(0, Qt.ItemDataRole.UserRole + 1),
-                "python_reference",
-            )
+            self.assertEqual(python_item.parent().text(0), "Python")
+            self.assertEqual(python_item.text(0), expected_title + " (Python)")
+            self.assertFalse(python_item.isDisabled())
+            for implementation_id in ("hybrid", "native_cpp_geometry"):
+                item = next(
+                    candidate for candidate in items
+                    if candidate.data(0, Qt.ItemDataRole.UserRole + 1) == implementation_id
+                )
+                self.assertTrue(item.isDisabled())
         finally:
             dialog.close()
             dialog.deleteLater()
