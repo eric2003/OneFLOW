@@ -847,6 +847,86 @@ TEST(GmshCgnsConversionTest, IndependentlyReadsTetrahedralVolumeAndNamedFaceRegi
     std::filesystem::remove_all(caseDirectory);
 }
 
+
+TEST(GmshCgnsConversionTest, ConvertsYJunctionDividingAndCombiningBoundaryGroups)
+{
+    struct FlowFixture { const char * fileName; cgsize_t inflowFaces; cgsize_t outflowFaces; };
+    const std::array<FlowFixture, 2> fixtures{{
+        { "y_junction_dividing_regions.msh", 1, 2 },
+        { "y_junction_combining_regions.msh", 2, 1 }
+    }};
+    for (const FlowFixture & fixture : fixtures)
+    {
+        const std::filesystem::path source =
+            std::filesystem::path(ONEFLOW_SOURCE_DIR) /
+            "grid" / "conversion" / "gmsh_to_cgns" / "grid" / fixture.fileName;
+        ASSERT_TRUE(std::filesystem::is_regular_file(source)) << source.string();
+        const std::filesystem::path caseDirectory = MakeTemporaryCaseDirectory();
+        const std::filesystem::path input = caseDirectory / fixture.fileName;
+        ASSERT_NO_THROW(std::filesystem::copy_file(source, input));
+        const std::filesystem::path output = caseDirectory / "results" /
+            (std::filesystem::path(fixture.fileName).stem().string() + ".cgns");
+        ONEFLOW::GridConfig config;
+        config.sourceType = ONEFLOW::GridFileType::Gmsh;
+        config.targetType = ONEFLOW::GridFileType::CGNS;
+        config.sourceFile = input.filename().string();
+        config.targetFile =
+            (std::filesystem::path("results") / output.filename()).generic_string();
+        ASSERT_NO_THROW(ONEFLOW::ConvertGrid(config, caseDirectory.string()));
+        ASSERT_TRUE(std::filesystem::is_regular_file(output));
+        int fileId = -1;
+        ASSERT_EQ(cg_open(output.string().c_str(), CG_MODE_READ, &fileId), CG_OK);
+        int bocoCount = 0;
+        ASSERT_EQ(cg_nbocos(fileId, 1, 1, &bocoCount), CG_OK);
+        ASSERT_EQ(bocoCount, 3);
+        struct ExpectedBoundary { BCType_t type; cgsize_t faces; };
+        const std::map<std::string, ExpectedBoundary> expected{
+            { "wall", { BCWall, 3 } },
+            { "inflow", { BCInflow, fixture.inflowFaces } },
+            { "outflow", { BCOutflow, fixture.outflowFaces } }
+        };
+        std::map<std::string, cgsize_t> observed;
+        std::set<cgsize_t> coveredBoundaryElementIds;
+        for (int index = 1; index <= bocoCount; ++index)
+        {
+            char name[33] = {};
+            BCType_t type = BCTypeNull;
+            PointSetType_t pointSetType = PointSetTypeNull;
+            cgsize_t pointCount = 0;
+            int normalIndex[3] = {};
+            cgsize_t normalListSize = 0;
+            DataType_t normalDataType = DataTypeNull;
+            int dataSetCount = 0;
+            ASSERT_EQ(cg_boco_info(fileId, 1, 1, index, name, &type,
+                                   &pointSetType, &pointCount, normalIndex,
+                                   &normalListSize, &normalDataType, &dataSetCount), CG_OK);
+            GridLocation_t location = GridLocationNull;
+            ASSERT_EQ(cg_boco_gridlocation_read(fileId, 1, 1, index, &location), CG_OK);
+            EXPECT_EQ(location, FaceCenter);
+            EXPECT_EQ(pointSetType, PointList);
+            const auto expectedBoundary = expected.find(name);
+            ASSERT_NE(expectedBoundary, expected.end()) << "Unexpected patch " << name;
+            EXPECT_EQ(type, expectedBoundary->second.type);
+            EXPECT_EQ(pointCount, expectedBoundary->second.faces);
+            std::vector<cgsize_t> elementIds(static_cast<std::size_t>(pointCount));
+            ASSERT_EQ(cg_boco_read(fileId, 1, 1, index, elementIds.data(), nullptr), CG_OK);
+            for (cgsize_t elementId : elementIds)
+            {
+                EXPECT_GE(elementId, 3);
+                EXPECT_LE(elementId, 8);
+                EXPECT_TRUE(coveredBoundaryElementIds.insert(elementId).second)
+                    << "Boundary element belongs to multiple BC_t patches";
+            }
+            observed.emplace(name, pointCount);
+        }
+        EXPECT_EQ(observed.size(), expected.size());
+        EXPECT_EQ(coveredBoundaryElementIds.size(), 6u)
+            << "Every exterior TRI_3 face must belong to exactly one BC_t patch";
+        EXPECT_EQ(cg_close(fileId), CG_OK);
+        std::filesystem::remove_all(caseDirectory);
+    }
+}
+
 #else
 TEST(GmshCgnsConversionTest, CGNSDisabled) {
     GTEST_SKIP() << "CGNS is not enabled in this build.";

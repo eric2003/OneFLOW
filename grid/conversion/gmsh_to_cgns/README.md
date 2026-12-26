@@ -264,3 +264,18 @@ The Mesh-to-CFD Validation consumer writes a checksum-bound
 ``<output.cgns>.geometry-lineage.json`` companion after successful conversion.
 It carries the verified source STL and Gmsh MSH lineage without modifying the
 CGNS file format. See ``docs/source/mesh_to_cfd_validation.rst``.
+
+
+## Crawford Y-junction boundary conversion fixtures
+
+Two compact MSH 4.1 topology fixtures exercise the shared Gmsh-to-CGNS
+conversion contract for the Crawford flow-role patterns. The dividing fixture
+contains one inflow face and two outflow faces; the combining fixture contains
+two inflow faces and one outflow face. Both retain three wall faces and two
+tetrahedral fluid cells. These fixtures are topology-only and are not substitutes
+for converting the actual OCC-generated Y-junction meshes.
+
+The Python OCC geometry tests independently verify the stable
+`leg_1`/`leg_2`/`leg_3` to `inflow`/`outflow` assignments. Together,
+the tests cover geometry-role mapping and downstream CGNS BCType_t / FaceCenter
+point-list mapping without claiming that CGNS group names preserve port identity.

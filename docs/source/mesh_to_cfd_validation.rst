@@ -830,3 +830,15 @@ The CI gate requires exactly the four route identities above, C++ classification
 for each, valid lifecycle evidence in every event file, and a valid v2 execution
 graph for Generic Planar Cut. This makes the detector part of the route acceptance
 rather than a standalone diagnostic that can be forgotten after a successful mesh run.
+
+
+The Y-junction boundary contract is covered at two independent layers.
+Python geometry tests verify the configuration-specific mapping from stable
+``leg_1``/``leg_2``/``leg_3`` identities to aggregate ``inflow``
+and ``outflow`` surface groups. Gmsh-to-CGNS conversion tests use compact
+MSH 4.1 topology fixtures to verify that dividing produces one inflow face and
+two outflow faces, while combining produces two inflow faces and one outflow
+face. They independently reopen CGNS and check ``BCInflow``, ``BCOutflow``,
+``BCWall``, ``FaceCenter`` locations, and complete, non-overlapping
+boundary-element point lists. These fixtures isolate the conversion contract;
+actual OCC mesh-to-CGNS handoff remains an end-to-end workflow validation.
