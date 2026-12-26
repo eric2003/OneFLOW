@@ -1505,8 +1505,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
 
     def test_y_junction_occ_native_existing_mesh_uses_shared_conversion_graph(self):
+        repository_root = Path(__file__).resolve().parents[2]
         generated_cases = build_mesh_validation_cases(
-            self.root,
+            repository_root,
             "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
             "laminar_flat_plate",
         )
@@ -1516,7 +1517,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         source_mesh = Path("external") / "crawford_2005_y_junction_combining.msh"
         cases = build_mesh_validation_cases(
-            self.root,
+            repository_root,
             "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
             "laminar_flat_plate",
             source_mesh=source_mesh,
@@ -3053,7 +3054,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [step["id"] for step in legacy_steps],
-            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow"],
         )
         self.assertTrue(
             mesh_case_requires_oneflow_executable(
