@@ -1511,6 +1511,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             repository_root,
             "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
             "laminar_flat_plate",
+            implementation_id="python_reference",
         )
         self.assertEqual(
             generated_cases[0]["outputs"][0]["path"],
@@ -1521,6 +1522,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             repository_root,
             "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
             "laminar_flat_plate",
+            implementation_id="python_reference",
             source_mesh=source_mesh,
         )
         self.assertEqual(
