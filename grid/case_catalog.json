@@ -4993,6 +4993,116 @@
           "dimension": 3
         }
       ]
+    },
+    {
+      "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
+      "title": "Y-Junction — Crawford (2005), 60° Circular: OCC-to-STL with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python (Not Implemented)",
+            "kind": "python",
+            "workspace_component": "python",
+            "status": "Not Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid (Not Implemented)",
+            "kind": "hybrid",
+            "workspace_component": "hybrid",
+            "status": "Not Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "workspace_component": "cpp",
+            "status": "Not Implemented"
+          }
+        ]
+      },
+      "dimension": 3,
+      "benchmark_family": "pipe_y_junction",
+      "geometry_variant": "crawford_2005_60_degree",
+      "geometry_source": "occ_to_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "dividing_and_combining",
+      "geometry_asset_ids": [
+        "geometry.pipe_y_junction.crawford_2005"
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "independent_y_junction_occ_to_stl",
+        "notes": "Scaffold registration only. Generate an OCC source shell, export it to STL, then reimport and generate the volume mesh while preserving all three port identities."
+      },
+      "lifecycle_contract": "stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/case-lifecycle.json",
+      "port_identities": [
+        "leg_1",
+        "leg_2",
+        "leg_3"
+      ],
+      "required_physical_groups_by_flow_configuration": {
+        "dividing": [
+          {
+            "name": "wall",
+            "dimension": 2
+          },
+          {
+            "name": "leg_1_outflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_2_outflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_3_inflow",
+            "dimension": 2
+          },
+          {
+            "name": "fluid_domain",
+            "dimension": 3
+          }
+        ],
+        "combining": [
+          {
+            "name": "wall",
+            "dimension": 2
+          },
+          {
+            "name": "leg_1_inflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_2_inflow",
+            "dimension": 2
+          },
+          {
+            "name": "leg_3_outflow",
+            "dimension": 2
+          },
+          {
+            "name": "fluid_domain",
+            "dimension": 3
+          }
+        ]
+      },
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ]
     }
   ],
   "mesh_validation_inputs": [
