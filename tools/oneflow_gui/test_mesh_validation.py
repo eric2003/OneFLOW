@@ -4580,6 +4580,23 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
 
 
 class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
+    def test_operating_modes_get_distinct_validation_workspaces(self):
+        root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native"
+
+        dividing = mesh_validation_workspace(
+            root, case_id, "dividing", "python_reference",
+        )
+        combining = mesh_validation_workspace(
+            root, case_id, "combining", "python_reference",
+        )
+
+        self.assertNotEqual(dividing, combining)
+        self.assertEqual(dividing.name, "python_reference")
+        self.assertEqual(combining.name, "python_reference")
+        self.assertEqual(dividing.parent.name, "dividing")
+        self.assertEqual(combining.parent.name, "combining")
+
     def test_crawford_catalog_matches_per_port_occ_physical_groups(self):
         from tools.oneflow_gui.mesh_validation import (
             _catalog, _y_junction_required_physical_groups,
