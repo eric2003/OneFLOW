@@ -34,7 +34,7 @@ from tools.verification.implementation_events import (
 
 IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.occ_native"
 EXPECTED_GROUPS = {
-    (2, "wall"), (2, "leg_1"), (2, "leg_2"), (2, "leg_3"),
+    (2, "wall"), (2, "inflow"), (2, "outflow"),
     (3, "fluid_domain"),
 }
 DEFAULT_TIMEOUT_SECONDS = 60.0
@@ -169,6 +169,10 @@ def run_case(
         "implementation": "python",
         "implementation_id": IMPLEMENTATION_ID,
         "flow_configuration": flow_configuration,
+        "port_boundary_roles": {
+            leg_id: leg["cfd_boundary_role"]
+            for leg_id, leg in model["legs"].items()
+        },
         "geometry_file": str(geometry_file),
         "geometry_manifest": str(geometry_sidecar),
         "mesh_file": str(mesh_file),
