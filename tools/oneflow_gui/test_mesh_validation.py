@@ -4563,7 +4563,7 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
             if dimension == "3D"
             for selected_id, title in cases
         }
-        self.assertEqual(grouped[case_id], expected_title)
+        self.assertEqual(grouped[case_id], expected_title + " (Python)")
 
         dialog = MeshValidationDialog(root)
         try:
