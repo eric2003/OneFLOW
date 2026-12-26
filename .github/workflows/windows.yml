@@ -349,6 +349,47 @@ jobs:
               throw "MSH report did not retain all four physical groups."
           }
 
+          # The Crawford Y-junction exercises the same shared conversion and
+          # ingestion stages with direct OCC-native MSH4 input (no STL project).
+          $yCaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-crawford-y-junction"
+          $env:ONEFLOW_HOME = Join-Path $env:RUNNER_TEMP "oneflow-crawford-y-junction-home"
+          python grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py --case-directory $yCaseRoot --gmsh $gmsh.Source --flow-configuration both --timeout-seconds 60
+          if ($LASTEXITCODE -ne 0) { throw "Crawford Y-junction OCC-native MSH4 generation failed." }
+
+          foreach ($flow in @("dividing", "combining")) {
+              $yMesh = Join-Path $yCaseRoot "results/crawford_2005_y_junction_$flow.msh"
+              if (-not (Test-Path $yMesh)) { throw "Y-junction $flow MSH4 artifact is missing: $yMesh" }
+              $yStageRoot = Join-Path $env:RUNNER_TEMP "oneflow-crawford-y-junction-$flow-validation"
+              $env:ONEFLOW_HOME = Join-Path $env:RUNNER_TEMP "oneflow-crawford-y-junction-$flow-home"
+              python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native --mesh-file $yMesh --stage-root $yStageRoot --max-steps 2
+              if ($LASTEXITCODE -ne 0) { throw "Y-junction $flow MSH4-to-CGNS-to-OneFLOW ingestion failed." }
+
+              $yReportPath = Join-Path $yStageRoot "mesh-validation-report.json"
+              if (-not (Test-Path $yReportPath)) { throw "Y-junction $flow validation report is missing: $yReportPath" }
+              $yReport = Get-Content -Raw $yReportPath | ConvertFrom-Json
+              if ($yReport.exit_code -ne 0) { throw "Y-junction $flow validation report has non-zero exit code." }
+              foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow")) {
+                  $stage = $yReport.stages.PSObject.Properties[$stageName].Value
+                  if ($null -eq $stage -or $stage.status -ne "PASS") {
+                      throw "Y-junction $flow stage '$stageName' did not pass."
+                  }
+              }
+              $stem = "crawford_2005_y_junction_$flow"
+              $yCgns = Join-Path $yStageRoot "gmsh_to_cgns/results/$stem.cgns"
+              $yNative = Join-Path $yStageRoot "cgns_to_oneflow/results/$stem.oneflow.grid"
+              $yRegionMap = Join-Path $yStageRoot "cgns_to_oneflow/results/$($stem)_bcRegionMap.txt"
+              foreach ($artifact in @($yCgns, $yNative, $yRegionMap)) {
+                  if (-not (Test-Path $artifact)) { throw "Y-junction $flow downstream artifact is missing: $artifact" }
+              }
+              $yRegionText = Get-Content -Raw $yRegionMap
+              foreach ($regionName in @("wall", "inflow", "outflow")) {
+                  if (-not $yRegionText.Contains($regionName)) {
+                      throw "Y-junction $flow OneFLOW boundary-region map is missing '$regionName'."
+                  }
+              }
+              Write-Host "PASS: Crawford Y-junction $flow MSH4 -> CGNS -> OneFLOW ingestion."
+          }
+
           # The generic curved-shell path above is the per-commit handoff sentinel.
           # The geometry matrix below is expensive and is opt-in via workflow_dispatch.
           if ($env:ONEFLOW_RUN_EXTENDED_MESH_VALIDATION -eq "true") {
