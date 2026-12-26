@@ -26,7 +26,7 @@ if str(GEOMETRY_PYTHON) not in sys.path:
     sys.path.insert(0, str(GEOMETRY_PYTHON))
 
 from y_junction_occ import (
-    build_flow_domain_model, build_geo_text,
+    build_flow_boundary_mapping, build_flow_domain_model, build_geo_text,
     build_junction_geometry_model, load_benchmark,
 )
 from grid.stl_to_gmsh.converter import inspect_msh4
@@ -96,6 +96,7 @@ def run_case(
     benchmark = load_benchmark()
     junction_geometry = build_junction_geometry_model(benchmark)
     model = build_flow_domain_model(benchmark, flow_configuration, junction_geometry)
+    boundary_mapping = build_flow_boundary_mapping(benchmark, flow_configuration, model)
     inputs = workspace / "input"
     results = workspace / "results"
     events = workspace / "events"
@@ -134,6 +135,7 @@ def run_case(
                     "junction_geometry": junction_geometry,
                     "flow_domain": model,
                 },
+                "boundary_mapping": boundary_mapping,
                 "mesh_size_mm": mesh_size_mm,
                 "geometry_file": geometry_file.name,
             }, indent=2, sort_keys=True) + "\n",
@@ -181,10 +183,9 @@ def run_case(
             for leg_id, leg in model["legs"].items()
         },
         "domain_length_source": model["length_source"],
-        "port_boundary_roles": {
-            leg_id: leg["cfd_boundary_role"]
-            for leg_id, leg in model["legs"].items()
-        },
+        "port_boundary_roles": boundary_mapping["port_boundary_roles"],
+        "inflow_ports": boundary_mapping["inflow_ports"],
+        "outflow_ports": boundary_mapping["outflow_ports"],
         "geometry_file": str(geometry_file),
         "geometry_manifest": str(geometry_sidecar),
         "mesh_file": str(mesh_file),

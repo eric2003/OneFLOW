@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(GEOMETRY_DIR))
 
 from y_junction_occ import (  # noqa: E402
-    build_flow_domain_model, build_geo_text, build_junction_geometry_model, load_benchmark,
+    build_flow_boundary_mapping, build_flow_domain_model, build_geo_text, build_junction_geometry_model, load_benchmark,
 )
 
 SPEC = importlib.util.spec_from_file_location("crawford_y_junction_occ_native", RUNNER)
@@ -101,13 +101,25 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             {"leg_1": 1270.0, "leg_2": 1270.0, "leg_3": 1778.0},
         )
         self.assertEqual(
-            {name: item["cfd_boundary_role"] for name, item in dividing.items()},
+            build_flow_boundary_mapping(self.benchmark, "dividing", build_flow_domain_model(self.benchmark, "dividing"))["port_boundary_roles"],
             {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
         )
         self.assertEqual(
-            {name: item["cfd_boundary_role"] for name, item in combining.items()},
+            build_flow_boundary_mapping(self.benchmark, "combining", build_flow_domain_model(self.benchmark, "combining"))["port_boundary_roles"],
             {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
         )
+
+    def test_flow_boundary_mapping_enforces_one_to_two_roles_and_is_separate(self):
+        for configuration, expected_inflow, expected_outflow in (
+            ("dividing", ["leg_3"], ["leg_1", "leg_2"]),
+            ("combining", ["leg_1", "leg_2"], ["leg_3"]),
+        ):
+            domain = build_flow_domain_model(self.benchmark, configuration)
+            self.assertTrue(all("cfd_boundary_role" not in leg for leg in domain["legs"].values()))
+            mapping = build_flow_boundary_mapping(self.benchmark, configuration, domain)
+            self.assertEqual(mapping["inflow_ports"], expected_inflow)
+            self.assertEqual(mapping["outflow_ports"], expected_outflow)
+            self.assertEqual(len(mapping["inflow_ports"]) + len(mapping["outflow_ports"]), 3)
 
     def test_geo_script_builds_one_occ_volume_with_named_ports_and_msh_41(self):
         geo = build_geo_text(self.benchmark, "dividing", 5.08)
@@ -171,6 +183,8 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             self.assertEqual(report["port_boundary_roles"], {
                 "leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow",
             })
+            self.assertEqual(report["inflow_ports"], ["leg_3"])
+            self.assertEqual(report["outflow_ports"], ["leg_1", "leg_2"])
             event_dir = workspace / "events"
             for stage in ("source_geometry_generation", "volume_mesh_generation"):
                 records = [

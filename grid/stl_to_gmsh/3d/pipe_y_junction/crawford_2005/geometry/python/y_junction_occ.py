@@ -123,7 +123,6 @@ def build_flow_domain_model(
         legs[leg_id] = {
             "direction": direction,
             "flow_domain_role": role,
-            "cfd_boundary_role": "inflow" if role == "upstream" else "outflow",
             "length_diameters": length_diameters,
             "length_mm": length_mm,
             "endpoint_mm": tuple(component * length_mm for component in direction),
@@ -141,6 +140,46 @@ def build_flow_domain_model(
     }
 
 
+
+def build_flow_boundary_mapping(
+    benchmark: dict[str, Any],
+    flow_configuration: str,
+    flow_domain: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Map stable geometric port identities to physical CFD boundary roles."""
+    if flow_configuration not in FLOW_CONFIGURATIONS:
+        raise ValueError(f"Unsupported Y-junction flow configuration: {flow_configuration}")
+    domain = flow_domain or build_flow_domain_model(benchmark, flow_configuration)
+    if domain.get("flow_configuration") != flow_configuration:
+        raise ValueError("Boundary mapping and flow-domain configuration must match")
+    mapping = benchmark.get("flow_configurations", {}).get(flow_configuration, {}).get("oneflow_roles")
+    if not isinstance(mapping, dict):
+        raise ValueError(f"Missing OneFLOW boundary roles for {flow_configuration}")
+    if flow_configuration == "dividing":
+        expected = {"inlet": "leg_3", "outlet_1": "leg_1", "outlet_2": "leg_2"}
+        if mapping != expected:
+            raise ValueError("Dividing flow must have leg_3 as inlet and legs 1/2 as outlets")
+        roles = {"leg_3": "inflow", "leg_1": "outflow", "leg_2": "outflow"}
+    else:
+        expected = {"inlet": ["leg_1", "leg_2"], "outlet": "leg_3"}
+        if mapping != expected:
+            raise ValueError("Combining flow must have legs 1/2 as inlets and leg_3 as outlet")
+        roles = {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"}
+    if set(roles) != set(domain.get("legs", {})):
+        raise ValueError("Every geometric port must have exactly one CFD boundary role")
+    if sum(role == "inflow" for role in roles.values()) != 1 and flow_configuration == "dividing":
+        raise ValueError("Dividing flow requires exactly one inlet and two outlets")
+    if sum(role == "outflow" for role in roles.values()) != 1 and flow_configuration == "combining":
+        raise ValueError("Combining flow requires exactly one outlet and two inlets")
+    if sorted(roles.values()).count("inflow") + sorted(roles.values()).count("outflow") != 3:
+        raise ValueError("Every port must map to inflow or outflow exactly once")
+    return {
+        "flow_configuration": flow_configuration,
+        "port_boundary_roles": roles,
+        "inflow_ports": [port for port in LEG_IDS if roles[port] == "inflow"],
+        "outflow_ports": [port for port in LEG_IDS if roles[port] == "outflow"],
+    }
+
 def build_geo_text(
     benchmark: dict[str, Any],
     flow_configuration: str,
@@ -151,6 +190,7 @@ def build_geo_text(
         raise ValueError("mesh_size_mm must be positive and finite")
     junction = build_junction_geometry_model(benchmark)
     domain = build_flow_domain_model(benchmark, flow_configuration, junction)
+    boundary_mapping = build_flow_boundary_mapping(benchmark, flow_configuration, domain)
     radius = junction["radius_mm"]
     epsilon = max(junction["diameter_mm"] * 1.0e-7, 1.0e-7)
     lines = [
@@ -217,7 +257,7 @@ def build_geo_text(
     lines.extend(["wall[] = surfaces[];", "inflow[] = {};", "outflow[] = {};"])
     for leg_id in LEG_IDS:
         lines.append(f"wall[] -= {leg_id}[];")
-        role = domain["legs"][leg_id]["cfd_boundary_role"]
+        role = "inflow" if boundary_mapping["port_boundary_roles"][leg_id] == "inflow" else "outflow"
         lines.append(f"{role}[] += {leg_id}[];")
     lines.extend([
         'Physical Surface("wall", 1) = {wall[]};',
