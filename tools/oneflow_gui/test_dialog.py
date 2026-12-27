@@ -618,8 +618,11 @@ class TestRunnerDialog(QDialog):
             for case in selected_cases:
                 case_directory = staged[case.case_id]
                 if case.execution_kind == "python":
-                    if case.execution_script is None:
-                        raise ValueError(f"{case.case_id}: Python execution script is missing.")
+                    if case.execution_script is None and not case.implementations:
+                        raise ValueError(
+                            f"{case.case_id}: Python execution requires a script "
+                            "or implementation-specific runner entries."
+                        )
                     if case.requires_gmsh:
                         from grid.stl_to_gmsh.generate_volume_mesh import discover_gmsh
 
@@ -889,9 +892,12 @@ class CaseDatabaseSelectionDialog(QDialog):
             case_item.setText(0, case.title)
             case_item.setToolTip(0, case.title)
             configuration = (
-                f"Python: {case.execution_script.name}"
-                if case.execution_kind == "python" and case.execution_script is not None
-                else ("Typed profile" if case.profile else "Legacy config")
+                "Implementation runners" if case.implementations
+                else (
+                    f"Python: {case.execution_script.name}"
+                    if case.execution_kind == "python" and case.execution_script is not None
+                    else ("Typed profile" if case.profile else "Legacy config")
+                )
             )
             case_item.setText(1, configuration)
             if case.implementations:

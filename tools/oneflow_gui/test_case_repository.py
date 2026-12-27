@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path, PurePosixPath
@@ -61,6 +63,54 @@ class PythonCaseCommandTest(unittest.TestCase):
             python_executable="python",
         )
         self.assertNotIn("--gmsh", command)
+
+    def test_multi_implementation_case_loads_without_case_level_script(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            case_directory = root / "grid" / "sample"
+            (case_directory / "input").mkdir(parents=True)
+            (case_directory / "python").mkdir()
+            (case_directory / "cpp").mkdir()
+            (case_directory / "expected.json").write_text("{}", encoding="utf-8")
+            (case_directory / "input" / "model.stl").write_text(
+                "solid sample\nendsolid sample\n", encoding="ascii"
+            )
+            python_runner = case_directory / "python" / "run_case.py"
+            cpp_runner = case_directory / "cpp" / "run_case.py"
+            python_runner.write_text("raise SystemExit(0)\n", encoding="utf-8")
+            cpp_runner.write_text("raise SystemExit(0)\n", encoding="utf-8")
+            catalog = {
+                "schema": "oneflow.case-catalog",
+                "version": 1,
+                "cases": [{
+                    "id": "sample_multi",
+                    "title": "Sample multi-implementation Case",
+                    "directory": "grid/sample",
+                    "group": "Tests",
+                    "execution": {
+                        "kind": "python",
+                        "implementations": [
+                            {"id": "python_reference", "kind": "python",
+                             "script": "grid/sample/python/run_case.py"},
+                            {"id": "native_cpp_geometry", "kind": "cpp",
+                             "script": "grid/sample/cpp/run_case.py"},
+                        ],
+                    },
+                }],
+            }
+            (root / "grid" / "case_catalog.json").write_text(
+                json.dumps(catalog), encoding="utf-8"
+            )
+
+            case = load_cases(root)[0]
+
+            self.assertIsNone(case.execution_script)
+            self.assertIsNone(case.default_implementation)
+            command = build_case_command(
+                case, root / "workspace", python_executable="python",
+                implementation_id="python_reference",
+            )
+            self.assertEqual(Path(command[1]), python_runner.resolve())
 
     def test_multi_implementation_case_requires_explicit_id_before_command_build(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]

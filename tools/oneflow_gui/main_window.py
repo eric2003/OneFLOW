@@ -447,9 +447,12 @@ class MainWindow(QMainWindow):
             self.case_table.setItem(row, 0, checkbox)
             self.case_table.setItem(row, 1, QTableWidgetItem(case.title))
             config_text = (
-                f"Python: {case.execution_script.name}"
-                if case.execution_kind == "python" and case.execution_script is not None
-                else ("Typed profile" if case.profile else "Legacy config")
+                "Implementation runners" if case.implementations
+                else (
+                    f"Python: {case.execution_script.name}"
+                    if case.execution_kind == "python" and case.execution_script is not None
+                    else ("Typed profile" if case.profile else "Legacy config")
+                )
             )
             self.case_table.setItem(row, 2, QTableWidgetItem(config_text))
             self.case_table.setItem(row, 3, QTableWidgetItem(RunState.PENDING.value))
