@@ -6,6 +6,11 @@ on:
 permissions:
   contents: write
 
+# Serialize promotions. A stale candidate must fail rather than overwrite hexin.
+concurrency:
+  group: oneflow-hexin-preflight-promotion
+  cancel-in-progress: false
+
 jobs:
   preflight:
     if: github.event.ref_type == 'branch' && startsWith(github.event.ref, 'preflight/')
@@ -91,6 +96,47 @@ jobs:
           )
           PY
 
+      - name: Promote the exact validated commit to hexin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_BRANCH: ${{ github.event.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$CANDIDATE_BRANCH" in
+            preflight/*) ;;
+            *)
+              echo "Refusing to promote non-preflight branch: $CANDIDATE_BRANCH"
+              exit 1
+              ;;
+          esac
+
+          candidate_sha="$(git rev-parse HEAD)"
+          candidate_ref="heads/$CANDIDATE_BRANCH"
+          remote_candidate_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/$candidate_ref" --jq '.object.sha')"
+          if [[ "$remote_candidate_sha" != "$candidate_sha" ]]; then
+            echo "Candidate branch moved after validation; refusing promotion."
+            echo "Validated: $candidate_sha"
+            echo "Current:   $remote_candidate_sha"
+            exit 1
+          fi
+
+          git fetch --no-tags origin refs/heads/hexin
+          current_hexin_sha="$(git rev-parse FETCH_HEAD)"
+          candidate_parent_sha="$(git rev-parse "$candidate_sha^")"
+          if [[ "$candidate_parent_sha" != "$current_hexin_sha" ]]; then
+            echo "hexin changed since this candidate was created; refusing stale promotion."
+            echo "Candidate parent: $candidate_parent_sha"
+            echo "Current hexin:    $current_hexin_sha"
+            exit 1
+          fi
+
+          # force=false makes GitHub reject a non-fast-forward update if hexin
+          # changes concurrently after the parent check.
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/hexin" \
+            -f sha="$candidate_sha" \
+            -F force=false
+          echo "Promoted validated commit $candidate_sha to hexin."
       - name: Delete this temporary candidate branch
         if: always()
         env:
