@@ -2,6 +2,9 @@ name: OneFLOW Preflight Gate
 
 on:
   create:
+  push:
+    branches:
+      - 'preflight/**'
 
 permissions:
   contents: write
@@ -100,6 +103,7 @@ jobs:
           PY
 
       - name: Promote the exact validated commit to hexin
+        id: promote
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_BRANCH: ${{ github.event.ref }}
@@ -126,11 +130,10 @@ jobs:
 
           git fetch --no-tags origin refs/heads/hexin
           current_hexin_sha="$(git rev-parse FETCH_HEAD)"
-          candidate_parent_sha="$(git rev-parse "$candidate_sha^")"
-          if [[ "$candidate_parent_sha" != "$current_hexin_sha" ]]; then
-            echo "hexin changed since this candidate was created; refusing stale promotion."
-            echo "Candidate parent: $candidate_parent_sha"
-            echo "Current hexin:    $current_hexin_sha"
+          if ! git merge-base --is-ancestor "$current_hexin_sha" "$candidate_sha"; then
+            echo "Candidate is not based on the current hexin; refusing stale promotion."
+            echo "Candidate:   $candidate_sha"
+            echo "Current hexin: $current_hexin_sha"
             exit 1
           fi
 
@@ -140,8 +143,23 @@ jobs:
             -f sha="$candidate_sha" \
             -F force=false
           echo "Promoted validated commit $candidate_sha to hexin."
+
+      - name: Dispatch normal mainline CI for the promoted hexin revision
+        if: steps.promote.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for workflow in linux.yml windows.yml python-tools.yml docs-check.yml; do
+            echo "Dispatching $workflow against hexin"
+            gh api --method POST \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/$workflow/dispatches" \
+              -f ref=hexin
+          done
+
       - name: Delete this temporary candidate branch
-        if: always()
+        if: steps.promote.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_BRANCH: ${{ github.event.ref }}
