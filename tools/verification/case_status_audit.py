@@ -148,4 +148,16 @@ def audit_case_status_contract(repository_root: Path) -> tuple[str, ...]:
                 "Case repository multi-implementation fixture must declare both "
                 "implementation_status and verification_status"
             )
+    occ_route_test_path = root / "grid/tests/python/stl_to_gmsh/test_y_junction_occ_to_stl.py"
+    try:
+        occ_route_test_source = occ_route_test_path.read_text(encoding="utf-8")
+    except OSError as error:
+        issues.append(f"Crawford OCC-to-STL status test source is unavailable: {error}")
+    else:
+        occ_test_function = "test_python_option_is_selectable_and_catalog_marks_it_implemented"
+        occ_test_keys = _function_string_keys(occ_route_test_source, occ_test_function)
+        if not {"implementation_status", "verification_status"} <= occ_test_keys:
+            issues.append("Crawford OCC-to-STL GUI option test must read both status dimensions from the Case Catalog")
+        if not _function_calls(occ_route_test_source, "format_implementation_label", occ_test_function):
+            issues.append("Crawford OCC-to-STL GUI option test must derive its expected label from the shared status formatter")
     return tuple(dict.fromkeys(issues))

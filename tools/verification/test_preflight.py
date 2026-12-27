@@ -98,6 +98,14 @@ class ChangePreflightTest(unittest.TestCase):
                 "    assert record['verification_status'] == 'Not Assessed'\n",
                 encoding="utf-8",
             )
+            (root / "grid" / "tests" / "python" / "stl_to_gmsh").mkdir(parents=True, exist_ok=True)
+            (root / "grid" / "tests" / "python" / "stl_to_gmsh" / "test_y_junction_occ_to_stl.py").write_text(
+                "def test_python_option_is_selectable_and_catalog_marks_it_implemented():\\n"
+                "    assert record['implementation_status'] == 'Implemented'\\n"
+                "    assert record['verification_status'] == 'Not Verified'\\n"
+                "    return format_implementation_label('Python', record)\\n",
+                encoding="utf-8",
+            )
             self.assertEqual(audit_case_status_contract(root), ())
             catalog_path = root / "grid" / "case_catalog.json"
             data = __import__("json").loads(catalog_path.read_text(encoding="utf-8"))
@@ -144,6 +152,14 @@ class ChangePreflightTest(unittest.TestCase):
                 "def test_multi_implementation_case_loads_without_case_level_script():\n"
                 "    assert record['implementation_status'] == 'Implemented'\n"
                 "    assert record['verification_status'] == 'Not Assessed'\n",
+                encoding="utf-8",
+            )
+            (root / "grid" / "tests" / "python" / "stl_to_gmsh").mkdir(parents=True, exist_ok=True)
+            (root / "grid" / "tests" / "python" / "stl_to_gmsh" / "test_y_junction_occ_to_stl.py").write_text(
+                "def test_python_option_is_selectable_and_catalog_marks_it_implemented():\\n"
+                "    assert record['implementation_status'] == 'Implemented'\\n"
+                "    assert record['verification_status'] == 'Not Verified'\\n"
+                "    return format_implementation_label('Python', record)\\n",
                 encoding="utf-8",
             )
             issues = audit_case_status_contract(root)
