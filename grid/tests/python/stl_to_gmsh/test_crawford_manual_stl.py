@@ -14,6 +14,7 @@ sys.path.insert(0, str(CASE / "automatic_tetrahedra/manual_stl/python"))
 from source_stl import generate_source_stl
 from grid.stl_import.reader import read_stl
 from grid.stl_import.validation import analyze_surface
+from grid.stl_to_gmsh.converter import convert
 
 
 def model(configuration: str):
@@ -67,6 +68,32 @@ class CrawfordManualStlGeneratorTests(unittest.TestCase):
                 {"leg_1_inflow": "inflow", "leg_2_inflow": "inflow",
                  "leg_3_outflow": "outflow"},
             )
+
+    def test_voxel_wall_is_imported_as_one_connected_gmsh_patch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = root / "dividing.stl"
+            junction, domain, mapping = model("dividing")
+            generate_source_stl(output, junction, domain, mapping, 2.5)
+            sidecar = root / "layout.json"
+            sidecar.write_text(json.dumps({
+                "volume_mesh": "region_aware_closed_surface_automatic_tetrahedra",
+                "mesh_dimension": 3,
+                "region_manifest": str(root / "region_manifest.json"),
+                "surface_organization": "partitioned",
+                "mesh_size_min": 5.0,
+                "mesh_size_max": 5.0,
+                "surface_angle_degrees": 90.0,
+                "region_surface_topology": "preserve",
+                "physical_subregions": [
+                    "leg_1_outflow", "leg_2_outflow", "leg_3_inflow"
+                ],
+            }), encoding="utf-8")
+            report = convert(output, sidecar, root / "volume.geo")
+            self.assertEqual(report["gmsh_import_patch_count"], 4)
+            self.assertEqual(report["region_subregion_counts"], {
+                "inflow": 1, "outflow": 2, "wall": 1
+            })
 
     def test_rejects_non_positive_source_grid(self):
         junction, domain, mapping = model("dividing")
