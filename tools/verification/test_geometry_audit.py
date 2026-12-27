@@ -152,7 +152,8 @@ class GeometryAuditTest(unittest.TestCase):
         implementations.append({
             "id": "cpp_reserved",
             "kind": "cpp",
-            "status": "Not Implemented",
+            "implementation_status": "Not Implemented",
+            "verification_status": "Not Applicable",
             "reason": "Native implementation is planned but not available yet.",
         })
         catalog["cases"][0]["required_implementation_kinds"] = ["python", "cpp"]
