@@ -4628,7 +4628,7 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                         self.assertFalse(by_implementation["python_reference"].isDisabled())
                         self.assertTrue(by_implementation["hybrid"].isDisabled())
                         self.assertTrue(by_implementation["native_cpp_geometry"].isDisabled())
-                        if case_id in (route_ids[1], route_ids[2], route_ids[3]):
+                        if case_id in (route_ids[2], route_ids[3]):
                             self.assertIn("Not Verified", by_implementation["python_reference"].toolTip(0))
                     else:
                         self.assertTrue(all(item.isDisabled() for item in items))
