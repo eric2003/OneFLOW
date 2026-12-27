@@ -1,13 +1,13 @@
 name: OneFLOW Preflight Gate
 
 on:
-  create:
   push:
     branches:
       - 'preflight/**'
 
 permissions:
   contents: write
+  actions: write
 
 # Serialize promotions. A stale candidate must fail rather than overwrite hexin.
 concurrency:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   preflight:
-    if: github.event.ref_type == 'branch' && startsWith(github.event.ref, 'preflight/')
+    if: github.ref_type == 'branch' && startsWith(github.ref, 'refs/heads/preflight/')
     name: Engineering contract preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -24,10 +24,8 @@ jobs:
       - name: Check out the exact candidate branch
         uses: actions/checkout@v7
         with:
-          # On a create event, github.sha refers to the default-branch commit.
-          # github.ref identifies the branch whose creation triggered this run.
           ref: ${{ github.ref }}
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Verify candidate revision
         shell: bash
@@ -36,6 +34,7 @@ jobs:
           echo "Candidate ref: ${GITHUB_REF}"
           echo "Candidate commit: $(git rev-parse HEAD)"
           test "$(git symbolic-ref --short HEAD)" = "${GITHUB_REF#refs/heads/}"
+          git fetch --no-tags origin refs/heads/hexin:refs/remotes/origin/hexin
 
       - name: Configure runner-local OneFLOW runtime directories
         shell: pwsh
@@ -65,7 +64,7 @@ jobs:
           import sys
 
           changed = subprocess.check_output(
-              ["git", "diff", "--name-only", "HEAD^", "HEAD"],
+              ["git", "diff", "--name-only", "origin/hexin...HEAD"],
               text=True,
           ).splitlines()
           stl_source_changed = any(
@@ -106,7 +105,7 @@ jobs:
         id: promote
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATE_BRANCH: ${{ github.event.ref }}
+          CANDIDATE_BRANCH: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
@@ -159,10 +158,10 @@ jobs:
           done
 
       - name: Delete this temporary candidate branch
-        if: steps.promote.outcome == 'success'
+        if: always() && steps.promote.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATE_BRANCH: ${{ github.event.ref }}
+          CANDIDATE_BRANCH: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
