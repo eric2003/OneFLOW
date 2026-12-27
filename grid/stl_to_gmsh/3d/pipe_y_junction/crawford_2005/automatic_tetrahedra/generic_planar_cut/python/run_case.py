@@ -1,0 +1,432 @@
+#!/usr/bin/env python3
+"""Run the blind-input, geometry-neutral three-plane Crawford Y-junction route."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+sys.dont_write_bytecode = True
+
+ROOT = Path(__file__).resolve().parents[8]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+CASE_ROOT = Path(__file__).resolve().parents[3]
+GEOMETRY_PYTHON = CASE_ROOT / "geometry" / "python"
+if str(GEOMETRY_PYTHON) not in sys.path:
+    sys.path.insert(0, str(GEOMETRY_PYTHON))
+
+from y_junction_occ import (  # noqa: E402
+    LEG_IDS,
+    build_flow_boundary_mapping,
+    build_flow_domain_model,
+    build_geo_text,
+    build_junction_geometry_model,
+    load_benchmark,
+)
+from grid.stl_import.surface_validation import validate_surface_cut_artifacts  # noqa: E402
+from grid.stl_import.validation import analyze_surface  # noqa: E402
+from grid.stl_to_gmsh.converter import inspect_msh4  # noqa: E402
+from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles  # noqa: E402
+from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh  # noqa: E402
+from grid.stl_to_gmsh.surface_mesh_export import (  # noqa: E402
+    sha256_file,
+    write_binary_stl,
+)
+from tools.verification.implementation_events import (  # noqa: E402
+    ImplementationStageEvent,
+    prepare_implementation_event_directory,
+)
+
+IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.generic_planar_cut.python"
+DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM = 5.08
+DEFAULT_VOLUME_MESH_SIZE_MM = 5.08
+DEFAULT_CUT_INSET_DIAMETER_FACTOR = 0.5
+CUT_TOLERANCE_MM = 1.0e-3
+DEFAULT_TIMEOUT_SECONDS = 120.0
+
+
+def build_cut_planes(
+    flow_domain: dict[str, Any],
+    boundary_mapping: dict[str, Any],
+    diameter_mm: float,
+    inset_diameter_factor: float = DEFAULT_CUT_INSET_DIAMETER_FACTOR,
+) -> list[dict[str, Any]]:
+    """Build three case-owned port planes without embedding CFD roles in the cutter."""
+    if not math.isfinite(diameter_mm) or diameter_mm <= 0.0:
+        raise ValueError("diameter_mm must be positive and finite")
+    if not math.isfinite(inset_diameter_factor) or inset_diameter_factor < 0.0:
+        raise ValueError("cut inset diameter factor must be finite and non-negative")
+    roles = boundary_mapping.get("port_boundary_roles")
+    legs = flow_domain.get("legs")
+    if not isinstance(roles, dict) or set(roles) != set(LEG_IDS):
+        raise ValueError("boundary mapping must assign every geometric port exactly once")
+    if not isinstance(legs, dict) or set(legs) != set(LEG_IDS):
+        raise ValueError("flow domain must contain all three geometric ports")
+
+    inset_mm = diameter_mm * inset_diameter_factor
+    planes = []
+    for leg_id in LEG_IDS:
+        leg = legs[leg_id]
+        direction = tuple(float(value) for value in leg["direction"])
+        length_mm = float(leg["length_mm"])
+        cut_distance = length_mm - inset_mm
+        if not math.isfinite(cut_distance) or cut_distance <= 0.0:
+            raise ValueError(f"{leg_id} cut plane lies at or behind the junction origin")
+        point = [float(value) * cut_distance for value in direction]
+        planes.append({
+            "name": leg_id,
+            "point": point,
+            "normal": list(direction),
+            # Keep the half-space facing the junction; the new cap normal points outward.
+            "keep_positive": False,
+            "boundary": {
+                "subregion_name": f"{leg_id}_{roles[leg_id]}",
+                "parent_region": roles[leg_id],
+            },
+        })
+    return planes
+
+
+def _run(command: list[str], label: str, cwd: Path, timeout: float) -> dict[str, str]:
+    try:
+        result = subprocess.run(
+            command, cwd=cwd, check=True, capture_output=True, text=True,
+            timeout=timeout,
+        )
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr or error.stdout or str(error)
+        raise RuntimeError(f"{label} failed: {detail[-8000:]}") from error
+    except subprocess.TimeoutExpired as error:
+        detail = error.stderr or error.stdout or "no process output was captured"
+        raise RuntimeError(
+            f"{label} timed out after {timeout:g} seconds: {str(detail)[-8000:]}"
+        ) from error
+    return {"stdout_tail": result.stdout[-4000:], "stderr_tail": result.stderr[-4000:]}
+
+
+def _validate_source_stl(path: Path) -> dict[str, Any]:
+    if not path.is_file() or path.stat().st_size == 0:
+        raise RuntimeError(f"Source STL is missing or empty: {path}")
+    from grid.stl_import.reader import read_stl
+
+    topology = analyze_surface(read_stl(path))
+    if (
+        topology.get("status") != "valid"
+        or topology.get("closed") is not True
+        or topology.get("edge_manifold") is not True
+        or topology.get("consistently_oriented") is not True
+        or topology.get("connected_component_count") != 1
+        or topology.get("volume_mesh_ready") is not True
+    ):
+        raise RuntimeError("Generated Y-junction source STL is not one valid closed shell")
+    return topology
+
+
+def _validate_mesh(mesh: Path, boundary_mapping: dict[str, Any]) -> dict[str, Any]:
+    if not mesh.is_file() or mesh.stat().st_size == 0:
+        raise RuntimeError(f"Gmsh did not produce a non-empty MSH file: {mesh}")
+    summary = inspect_msh4(mesh)
+    if not str(summary.get("format", "")).startswith("4.1"):
+        raise RuntimeError(f"Expected MSH 4.1 output, got {summary.get('format')!r}")
+    expected = {
+        (2, "wall"),
+        (3, "fluid_domain"),
+        *((2, f"{port}_{role}") for port, role
+          in boundary_mapping["port_boundary_roles"].items()),
+    }
+    actual = {
+        (int(item["dimension"]), str(item["name"]))
+        for item in summary.get("physical_groups", [])
+    }
+    if actual != expected:
+        raise RuntimeError(
+            f"Y-junction Physical Groups {sorted(actual)} do not match {sorted(expected)}"
+        )
+    counts = {
+        (int(item["dimension"]), str(item["name"])): int(item.get("element_count", 0))
+        for item in summary.get("physical_groups", [])
+    }
+    empty = sorted(
+        f"{dimension}:{name}" for dimension, name in expected
+        if counts.get((dimension, name), 0) <= 0
+    )
+    if empty:
+        raise RuntimeError(f"Y-junction mesh has empty Physical Groups: {empty}")
+    if int(summary.get("triangle_elements", 0)) <= 0:
+        raise RuntimeError("Y-junction MSH has no TRI_3 boundary elements")
+    if int(summary.get("tetrahedron_elements", 0)) <= 0:
+        raise RuntimeError("Y-junction MSH has no TETRA_4 volume elements")
+    return summary
+
+
+def run_case(
+    case_directory: Path,
+    gmsh: str = "gmsh",
+    volume_mesh_size_mm: float = DEFAULT_VOLUME_MESH_SIZE_MM,
+    flow_configuration: str = "dividing",
+    source_surface_mesh_size_mm: float = DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM,
+    cut_inset_diameter_factor: float = DEFAULT_CUT_INSET_DIAMETER_FACTOR,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+) -> Path:
+    """Generate a source STL, cut it blindly, validate regions, then mesh its volume."""
+    for value, label in (
+        (volume_mesh_size_mm, "volume_mesh_size_mm"),
+        (source_surface_mesh_size_mm, "source_surface_mesh_size_mm"),
+        (timeout_seconds, "timeout_seconds"),
+    ):
+        if not math.isfinite(value) or value <= 0.0:
+            raise ValueError(f"{label} must be positive and finite")
+    if not math.isfinite(cut_inset_diameter_factor) or cut_inset_diameter_factor < 0.0:
+        raise ValueError("cut_inset_diameter_factor must be finite and non-negative")
+    if flow_configuration not in ("dividing", "combining"):
+        raise ValueError(f"Unsupported Y-junction flow configuration: {flow_configuration}")
+
+    executable = shutil.which(gmsh) or (
+        str(Path(gmsh).expanduser().resolve())
+        if Path(gmsh).expanduser().is_file() else None
+    )
+    if not executable:
+        raise FileNotFoundError(f"Gmsh executable was not found: {gmsh}")
+
+    workspace = Path(case_directory).expanduser().resolve()
+    if workspace == ROOT or ROOT in workspace.parents:
+        raise ValueError("Generated Y-junction assets must stay outside the OneFLOW source tree")
+
+    benchmark = load_benchmark()
+    junction = build_junction_geometry_model(benchmark)
+    domain = build_flow_domain_model(benchmark, flow_configuration, junction)
+    boundary = build_flow_boundary_mapping(benchmark, flow_configuration, domain)
+    planes = build_cut_planes(
+        domain, boundary, float(junction["diameter_mm"]), cut_inset_diameter_factor,
+    )
+    region_names = (
+        "wall",
+        *(f"{port}_{boundary['port_boundary_roles'][port]}" for port in LEG_IDS),
+    )
+
+    inputs = workspace / "input" / flow_configuration
+    results = workspace / "results"
+    events = workspace / "events"
+    inputs.mkdir(parents=True, exist_ok=True)
+    results.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events)
+
+    stem = f"crawford_2005_y_junction_{flow_configuration}.generic_planar_cut"
+    source_geo = inputs / f"{stem}.source.geo"
+    source_msh = inputs / f"{stem}.source.surface.msh"
+    source_stl = inputs / f"{stem}.source.stl"
+    planes_file = inputs / f"{stem}.planes.json"
+    cut_directory = inputs / f"{stem}.cut"
+    mesh = results / f"{stem}.msh"
+    route_report = results / f"{stem}.route-report.json"
+
+    # Only remove artifacts owned by this invocation, all beneath its isolated workspace.
+    for path in (
+        source_geo, source_msh, source_stl, planes_file, mesh,
+        mesh.with_suffix(".geo"), mesh.with_suffix(".report.json"), route_report,
+    ):
+        path.unlink(missing_ok=True)
+    if cut_directory.exists():
+        shutil.rmtree(cut_directory)
+
+    timings: dict[str, float] = {}
+    source_geo.write_text(
+        build_geo_text(benchmark, flow_configuration, source_surface_mesh_size_mm),
+        encoding="ascii",
+    )
+    with ImplementationStageEvent(
+        events / "source_surface_mesh_generation.events.jsonl",
+        "source_surface_mesh_generation",
+        implementation_id=IMPLEMENTATION_ID,
+        module="y_junction_occ",
+    ):
+        started = time.perf_counter()
+        source_execution = _run(
+            [executable, str(source_geo), "-2", "-format", "msh4", "-o", str(source_msh)],
+            "Y-junction source surface meshing", workspace, timeout_seconds,
+        )
+        timings["source_surface_mesh_generation"] = time.perf_counter() - started
+
+    with ImplementationStageEvent(
+        events / "source_stl_export.events.jsonl",
+        "source_stl_export",
+        implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_to_gmsh.surface_mesh_export",
+    ):
+        nodes, grouped_faces, msh_version = read_surface_triangles(
+            source_msh, required_groups=region_names,
+        )
+        if msh_version != "4.1":
+            raise RuntimeError(f"Expected source MSH 4.1, got {msh_version!r}")
+        missing = [name for name in region_names if not grouped_faces.get(name)]
+        if missing:
+            raise RuntimeError(f"Source surface mesh has empty port/wall groups: {missing}")
+        all_faces = [face for name in region_names for face in grouped_faces[name]]
+        write_binary_stl(
+            source_stl, nodes, all_faces, "blind-y-junction-source",
+            header_prefix="OneFLOW Crawford Y-junction generic planar cut source",
+        )
+        source_topology = _validate_source_stl(source_stl)
+
+    planes_document = {
+        "schema": "oneflow.generic-multi-plane-cut-request",
+        "version": 1,
+        "planes": planes,
+        "tolerance": CUT_TOLERANCE_MM,
+        "generate_caps": True,
+    }
+    planes_file.write_text(
+        json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    with ImplementationStageEvent(
+        events / "surface_cut.events.jsonl",
+        "surface_cut",
+        implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_import.cut_surface_cli",
+    ):
+        started = time.perf_counter()
+        cut_execution = _run(
+            [
+                sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
+                "--input", str(source_stl),
+                "--output-directory", str(cut_directory),
+                "--planes-json", str(planes_file),
+                "--events-file", str(events / "surface_cut_cli.events.jsonl"),
+                "--implementation-id", IMPLEMENTATION_ID,
+                "--stage-id", "surface_cut",
+            ],
+            "Generic three-plane STL cutting", ROOT, timeout_seconds,
+        )
+        timings["surface_cut"] = time.perf_counter() - started
+
+    cut_stl = cut_directory / "closed_surface.stl"
+    cut_manifest = cut_directory / "region_manifest.json"
+    cut_report = cut_directory / "cut_report.json"
+    validation_report_path = cut_directory / "surface_validation.report.json"
+    with ImplementationStageEvent(
+        events / "surface_validation.events.jsonl",
+        "surface_validation",
+        implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_import.surface_validation",
+    ):
+        validation_report = validate_surface_cut_artifacts(
+            cut_stl, cut_manifest, cut_report, planes,
+            implementation_id=IMPLEMENTATION_ID,
+            language="python",
+        )
+        validation_report_path.write_text(
+            json.dumps(validation_report, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+    with ImplementationStageEvent(
+        events / "volume_mesh_generation.events.jsonl",
+        "volume_mesh_generation",
+        implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_to_gmsh.generate_volume_mesh",
+    ):
+        started = time.perf_counter()
+        volume_report = generate_volume_mesh(
+            cut_stl, mesh, executable,
+            volume_mesh_size_mm, volume_mesh_size_mm,
+            physical_subregions=[
+                f"{port}_{boundary['port_boundary_roles'][port]}" for port in LEG_IDS
+            ],
+            gmsh_timeout_seconds=timeout_seconds,
+            surface_organization="partitioned",
+            region_surface_topology="preserve",
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("Y-junction generic cut failed shared region-aware volume meshing")
+        mesh_summary = _validate_mesh(mesh, boundary)
+        timings["volume_mesh_generation"] = time.perf_counter() - started
+
+    cut_summary = json.loads(cut_report.read_text(encoding="utf-8"))
+    report = {
+        "schema": "oneflow.y-junction.route-validation",
+        "version": 1,
+        "route": "generic_planar_cut",
+        "implementation": "python",
+        "implementation_id": IMPLEMENTATION_ID,
+        "flow_configuration": flow_configuration,
+        "geometry_source": "independently meshed source STL; blind-input shared multi-plane cutter",
+        "geometric_port_identities": list(LEG_IDS),
+        "port_boundary_roles": boundary["port_boundary_roles"],
+        "inflow_ports": boundary["inflow_ports"],
+        "outflow_ports": boundary["outflow_ports"],
+        "domain_lengths_diameters": {
+            port: leg["length_diameters"] for port, leg in domain["legs"].items()
+        },
+        "domain_length_source": domain["length_source"],
+        "source_surface_mesh_size_mm": source_surface_mesh_size_mm,
+        "volume_mesh_size_mm": volume_mesh_size_mm,
+        "cut_inset_diameter_factor": cut_inset_diameter_factor,
+        "cut_tolerance_mm": CUT_TOLERANCE_MM,
+        "source_geometry_file": str(source_geo),
+        "source_surface_mesh_file": str(source_msh),
+        "source_stl_file": str(source_stl),
+        "source_stl_sha256": sha256_file(source_stl),
+        "source_surface_topology": source_topology,
+        "source_surface_execution": source_execution,
+        "cutting_planes": planes,
+        "cut_execution": cut_execution,
+        "cut_counts": cut_summary.get("counts", {}),
+        "cut_report": str(cut_report),
+        "surface_validation_report": str(validation_report_path),
+        "surface_validation": validation_report,
+        "volume_mesh_report": volume_report,
+        "mesh_file": str(mesh),
+        "mesh_sha256": sha256_file(mesh),
+        "mesh_summary": mesh_summary,
+        "stage_timings_seconds": timings,
+        "validated": True,
+    }
+    route_report.write_text(
+        json.dumps(report, indent=2, sort_keys=True, default=str) + "\n",
+        encoding="utf-8",
+    )
+    print(
+        f"PASS: Crawford Y-junction {flow_configuration} generic planar cut "
+        f"MSH 4.1 validated: {mesh}",
+        flush=True,
+    )
+    return mesh
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--gmsh", default="gmsh")
+    parser.add_argument("--flow-configuration", choices=("dividing", "combining"), default="dividing")
+    parser.add_argument("--source-surface-mesh-size-mm", type=float, default=DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM)
+    parser.add_argument("--volume-mesh-size-mm", type=float, default=DEFAULT_VOLUME_MESH_SIZE_MM)
+    parser.add_argument("--cut-inset-diameter-factor", type=float, default=DEFAULT_CUT_INSET_DIAMETER_FACTOR)
+    parser.add_argument("--timeout-seconds", type=float, default=DEFAULT_TIMEOUT_SECONDS)
+    args = parser.parse_args()
+    try:
+        run_case(
+            args.case_directory,
+            args.gmsh,
+            args.volume_mesh_size_mm,
+            args.flow_configuration,
+            args.source_surface_mesh_size_mm,
+            args.cut_inset_diameter_factor,
+            args.timeout_seconds,
+        )
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        parser.exit(2, f"Crawford Y-junction Generic Planar Cut failed: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

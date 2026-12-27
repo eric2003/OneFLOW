@@ -5028,11 +5028,12 @@
         "implementations": [
           {
             "id": "python_reference",
-            "label": "Python (Not Implemented)",
+            "label": "Python (Not Verified)",
             "kind": "python",
             "workspace_component": "python",
-            "status": "Not Implemented",
-            "reason": "The Python reference implementation has not yet integrated the shared geometry-neutral multi-plane STL cutter, port-identity preservation, and automatic tetrahedral volume-mesh workflow."
+            "status": "Not Verified",
+            "reason": "The Python route is implemented with the shared blind-input three-plane cutter, independent surface validation, and MSH 4.1 volume-mesh checks; real Gmsh execution and mesh acceptance for dividing and combining remain pending.",
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/python/run_case.py"
           },
           {
             "id": "hybrid",
@@ -5064,7 +5065,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "geometry_neutral_multi_plane_stl_cutter",
-        "notes": "Scaffold registration only. Must cut a blind source STL with the shared geometry-neutral multi-plane cutter and preserve three terminal port identities."
+        "notes": "Python route generates an independently meshed closed source STL, then passes only that STL and a versioned three-plane request to the shared blind-input cutter; geometric port identities remain distinct from flow-dependent BC roles."
       },
       "port_identities": [
         "leg_1",

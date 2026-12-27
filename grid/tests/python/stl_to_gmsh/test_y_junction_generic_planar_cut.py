@@ -1,0 +1,99 @@
+"""Contract tests for Crawford Y-junction generic three-plane STL cutting."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+
+ROOT = Path(__file__).resolve().parents[4]
+RUNNER = (
+    ROOT
+    / "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra"
+    / "generic_planar_cut/python/run_case.py"
+)
+SPEC = importlib.util.spec_from_file_location("y_junction_generic_planar_cut", RUNNER)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"Cannot load Y-junction Generic Planar Cut runner: {RUNNER}")
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class YJunctionGenericPlanarCutTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.benchmark = MODULE.load_benchmark()
+        cls.geometry = MODULE.build_junction_geometry_model(cls.benchmark)
+
+    def _build(self, configuration: str):
+        domain = MODULE.build_flow_domain_model(
+            self.benchmark, configuration, self.geometry
+        )
+        mapping = MODULE.build_flow_boundary_mapping(
+            self.benchmark, configuration, domain
+        )
+        planes = MODULE.build_cut_planes(
+            domain, mapping, self.geometry["diameter_mm"]
+        )
+        return domain, mapping, planes
+
+    def test_dividing_preserves_one_inlet_and_two_outlets_by_port_identity(self) -> None:
+        _domain, mapping, planes = self._build("dividing")
+        self.assertEqual(
+            mapping["port_boundary_roles"],
+            {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
+        )
+        self.assertEqual([plane["name"] for plane in planes], list(MODULE.LEG_IDS))
+        self.assertEqual(
+            [plane["boundary"]["parent_region"] for plane in planes],
+            ["outflow", "outflow", "inflow"],
+        )
+
+    def test_combining_preserves_two_inlets_and_one_outlet_by_port_identity(self) -> None:
+        _domain, mapping, planes = self._build("combining")
+        self.assertEqual(
+            mapping["port_boundary_roles"],
+            {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
+        )
+        self.assertEqual(
+            [plane["boundary"]["parent_region"] for plane in planes],
+            ["inflow", "inflow", "outflow"],
+        )
+
+    def test_planes_are_inset_from_benchmark_end_planes_and_keep_junction_side(self) -> None:
+        domain, _mapping, planes = self._build("dividing")
+        inset = self.geometry["diameter_mm"] * MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR
+        for plane in planes:
+            leg = domain["legs"][plane["name"]]
+            expected_distance = leg["length_mm"] - inset
+            actual_distance = sum(
+                coordinate * direction
+                for coordinate, direction in zip(plane["point"], leg["direction"])
+            )
+            self.assertAlmostEqual(actual_distance, expected_distance)
+            self.assertEqual(plane["normal"], list(leg["direction"]))
+            self.assertFalse(plane["keep_positive"])
+
+    def test_rejects_partial_port_role_mapping(self) -> None:
+        domain, mapping, _planes = self._build("dividing")
+        incomplete = dict(mapping)
+        incomplete["port_boundary_roles"] = {"leg_1": "outflow"}
+        with self.assertRaisesRegex(ValueError, "every geometric port exactly once"):
+            MODULE.build_cut_planes(
+                domain, incomplete, self.geometry["diameter_mm"]
+            )
+
+    def test_runner_uses_blind_shared_cutter_and_independent_surface_validation(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertIn('"grid.stl_import.cut_surface_cli"', source)
+        self.assertIn("validate_surface_cut_artifacts(", source)
+        self.assertIn("generate_volume_mesh(", source)
+        self.assertIn('"surface_validation"', source)
+        self.assertIn('"volume_mesh_generation"', source)
+
+
+if __name__ == "__main__":
+    unittest.main()

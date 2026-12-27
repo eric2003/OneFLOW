@@ -17,6 +17,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 2
 
       - name: Set up repository Python toolchain
         uses: ./.github/actions/setup-python
@@ -25,6 +26,48 @@ jobs:
 
       - name: Run deterministic engineering preflight
         run: python -m tools.verification.preflight
+      - name: Run focused tests for changed STL Python slices
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import subprocess
+          import sys
+
+          changed = subprocess.check_output(
+              ["git", "diff", "--name-only", "HEAD^", "HEAD"],
+              text=True,
+          ).splitlines()
+          stl_source_changed = any(
+              path.startswith(("grid/stl_import/", "grid/stl_to_gmsh/"))
+              for path in changed
+          )
+          test_paths = sorted({
+              path for path in changed
+              if path.endswith(".py")
+              and path.rsplit("/", 1)[-1].startswith("test_")
+              and path.startswith((
+                  "grid/tests/python/stl_import/",
+                  "grid/tests/python/stl_to_gmsh/",
+              ))
+          })
+          if stl_source_changed and not test_paths:
+              raise SystemExit(
+                  "STL source changes must include a focused STL Python contract test."
+              )
+          if not test_paths:
+              print("No changed STL Python contract tests; focused test step skipped.")
+              raise SystemExit(0)
+          modules = [
+              ".".join(PurePosixPath(path).with_suffix("").parts)
+              for path in test_paths
+          ]
+          print("Running focused STL tests:", ", ".join(modules), flush=True)
+          subprocess.run(
+              [sys.executable, "-m", "unittest", *modules],
+              check=True,
+          )
+          PY
 
       - name: Delete temporary candidate branch
         if: always()
@@ -42,5 +85,17 @@ jobs:
           if gh api "$ref" >/dev/null 2>&1; then
             gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${CANDIDATE_BRANCH}"
           else
-            echo "Temporary candidate branch is already absent."
+            echo "Temporary preflight branch is already absent."
           fi
+
+          candidate_refs="repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/candidate/"
+          while IFS= read -r candidate_ref; do
+            [[ -z "$candidate_ref" ]] && continue
+            if [[ "$candidate_ref" == "refs/heads/"* ]]; then
+              candidate_path="${candidate_ref#refs/}"
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/${candidate_path}"
+              echo "Deleted candidate branch at validated commit: ${candidate_ref}"
+            fi
+          done < <(
+            gh api "$candidate_refs" --jq ".[] | select(.object.sha == \"$GITHUB_SHA\") | .ref"
+          )
