@@ -1014,6 +1014,7 @@ jobs:
             ${{ runner.temp }}/pipe_tee_generic_planar_cut/
             ${{ runner.temp }}/crawford_y_junction_dividing/
             ${{ runner.temp }}/crawford_y_junction_combining/
+            ${{ runner.temp }}/crawford_y_junction_occ_to_stl/
           if-no-files-found: ignore
           retention-days: 14
 

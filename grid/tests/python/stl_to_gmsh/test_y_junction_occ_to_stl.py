@@ -153,6 +153,7 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                 self.assertTrue(Path(report["stl_file"]).is_file())
                 call_stl, _mesh, call_options = generated_volume_calls[index]
                 self.assertEqual(call_options["physical_subregions"], expected_subregions)
+                self.assertEqual(call_options["region_surface_topology"], "preserve")
                 manifest = json.loads(
                     (call_stl.parent / "region_manifest.json").read_text(encoding="utf-8")
                 )

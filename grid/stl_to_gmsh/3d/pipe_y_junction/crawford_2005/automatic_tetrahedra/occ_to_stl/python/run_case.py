@@ -363,6 +363,7 @@ def run_case(
             physical_subregions=list(region_names[1:]),
             gmsh_timeout_seconds=timeout_seconds,
             surface_organization="partitioned",
+            region_surface_topology="preserve",
         )
         if mesh_report.get("validated") is not True:
             raise RuntimeError(
