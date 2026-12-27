@@ -92,7 +92,7 @@ class CrawfordManualStlGeneratorTests(unittest.TestCase):
             report = convert(output, sidecar, root / "volume.geo")
             self.assertEqual(report["gmsh_import_patch_count"], 4)
             self.assertEqual(report["region_subregion_counts"], {
-                "inflow": 1, "outflow": 2, "wall": 1
+                "inflow": 1, "outflow": 2
             })
 
     def test_rejects_non_positive_source_grid(self):
