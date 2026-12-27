@@ -144,12 +144,18 @@ jobs:
             -F force=false
           echo "Promoted validated commit $candidate_sha to hexin."
           echo "base_sha=$current_hexin_sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit_subject<<ONEFLOW_COMMIT_SUBJECT"
+            git log -1 --format=%s "$candidate_sha"
+            echo "ONEFLOW_COMMIT_SUBJECT"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Dispatch normal mainline CI for the promoted hexin revision
         if: steps.promote.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ steps.promote.outputs.base_sha }}
+          COMMIT_SUBJECT: ${{ steps.promote.outputs.commit_subject }}
         shell: bash
         run: |
           set -euo pipefail
@@ -159,11 +165,13 @@ jobs:
               gh api --method POST \
                 "repos/${GITHUB_REPOSITORY}/actions/workflows/$workflow/dispatches" \
                 -f ref=hexin \
-                -f "inputs[base_sha]=$BASE_SHA"
+                -f "inputs[base_sha]=$BASE_SHA" \
+                -f "inputs[commit_subject]=$COMMIT_SUBJECT"
             else
               gh api --method POST \
                 "repos/${GITHUB_REPOSITORY}/actions/workflows/$workflow/dispatches" \
-                -f ref=hexin
+                -f ref=hexin \
+                -f "inputs[commit_subject]=$COMMIT_SUBJECT"
             fi
           done
 

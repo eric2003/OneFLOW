@@ -1,8 +1,14 @@
 name: "OneFLOW CI - Python Tooling"
+run-name: ${{ inputs.commit_subject || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
 
 on:
   workflow_dispatch:
     inputs:
+      commit_subject:
+        description: Original commit subject for automated mainline CI runs
+        required: false
+        type: string
+        default: ""
       run_oecd_nea_cpp_validation:
         description: Run OECD/NEA–Vattenfall runtime integrations and implementation evidence checks across Python, Hybrid, and C++
         required: false

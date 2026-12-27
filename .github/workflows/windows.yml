@@ -1,5 +1,6 @@
 # This is a basic workflow to help you get started with Actions
 name: "OneFLOW CI - Windows"
+run-name: ${{ inputs.commit_subject || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
 
 # Controls when the workflow will run
 on:
@@ -12,6 +13,11 @@ on:
     branches: [ master, hexin ]
   workflow_dispatch:
     inputs:
+      commit_subject:
+        description: Original commit subject for automated mainline CI runs
+        required: false
+        type: string
+        default: ""
       run_oecd_nea_cpp_validation:
         description: Run all four OECD/NEA–Vattenfall native C++ routes and validate implementation event evidence
         required: false
