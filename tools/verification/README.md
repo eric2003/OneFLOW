@@ -822,3 +822,28 @@ An implementation explicitly recorded as `Not Implemented` with a reason is
 reported as a warning: the catalog is honest, although the capability remains
 unfinished. The same preflight is used by the change gate before it selects
 affected Python tests.
+
+
+## Local pre-commit compliance gate
+
+A repository-owned Git hook can prevent an ordinary local commit when the
+read-only engineering preflight reports blocking contract errors.
+
+Install it once per checkout:
+
+```bash
+python scripts/install_git_hooks.py
+```
+
+The installer sets the local Git configuration
+`core.hooksPath=.githooks`. The hook runs:
+
+```bash
+python -m tools.verification.preflight
+```
+
+It does not build the solver, launch Gmsh/CGNS, generate meshes, or run CFD.
+Warnings for explicitly declared unfinished implementations remain non-blocking.
+The hook is opt-in and local to the checkout; it is not a security boundary and
+can be bypassed by Git's explicit hook-skipping options. The normal development
+protocol still requires the Change Gate and relevant technical tests.

@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+python_command=${ONEFLOW_PYTHON:-python}
+if ! command -v "$python_command" >/dev/null 2>&1; then
+    echo "OneFLOW pre-commit: Python command '$python_command' was not found." >&2
+    echo "Set ONEFLOW_PYTHON to the Python executable used by this checkout." >&2
+    exit 1
+fi
+
+echo "OneFLOW pre-commit: running deterministic engineering preflight..."
+"$python_command" -m tools.verification.preflight

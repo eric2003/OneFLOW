@@ -127,6 +127,12 @@ this assistant or another coding agent without relying on conversational memory.
 7. If the checkout, Python runtime, or command execution is unavailable, say so
    explicitly and do not claim that preflight was run. Use the exact-commit CI
    result as pending/remote evidence, not as a fabricated local run.
+8. For a local developer checkout, enable the repository's pre-commit compliance
+   hook once with `python scripts/install_git_hooks.py`. The hook runs only the
+   read-only engineering preflight and blocks an ordinary commit on a blocking
+   contract failure; it does not launch external tools or CFD. Do not bypass a
+   failing hook to publish code. The hook is local opt-in and is not a substitute
+   for running the Change Gate or the required technical tests.
 
 ### B. Choose one high-value mainline
 
