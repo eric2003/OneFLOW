@@ -280,9 +280,9 @@ def generate(
             raise ValueError("gmsh_random_seed must be a non-negative integer or None")
         if (not math.isfinite(gmsh_timeout_seconds) or gmsh_timeout_seconds <= 0):
             raise ValueError("gmsh_timeout_seconds must be positive and finite")
-        if region_surface_topology not in {"reparametrize", "preserve", "classify_reparametrize"}:
+        if region_surface_topology not in {"reparametrize", "reparametrize_uniform", "preserve", "classify_reparametrize"}:
             raise ValueError(
-                "region_surface_topology must be 'reparametrize', 'preserve', or 'classify_reparametrize'"
+                "region_surface_topology must be 'reparametrize', 'reparametrize_uniform', 'preserve', or 'classify_reparametrize'"
             )
         if geometry_contract is not None:
             if not isinstance(geometry_contract, dict):

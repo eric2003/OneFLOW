@@ -886,9 +886,9 @@ def _region_aware_closed_surface_volume_geo(
                 },
             },
         }
-    if topology_strategy not in {"reparametrize", "preserve"}:
+    if topology_strategy not in {"reparametrize", "reparametrize_uniform", "preserve"}:
         raise Stl2DError(
-            "region_surface_topology must be 'reparametrize', 'preserve', or 'classify_reparametrize'"
+            "region_surface_topology must be 'reparametrize', 'reparametrize_uniform', 'preserve', or 'classify_reparametrize'"
         )
 
     # Import each connected subregion independently. A combined inlet STL can
@@ -999,11 +999,11 @@ def _region_aware_closed_surface_volume_geo(
         # Avoid CreateGeometry here: a single parametrization of a curved
         # annular wall can produce invalid/intersecting remeshed facets.
         lines.append("CreateTopology{0,1};")
-    elif topology_strategy == "reparametrize":
+    elif topology_strategy in {"reparametrize", "reparametrize_uniform"}:
         lines.extend(("CreateTopology;", "CreateGeometry;"))
     else:
         raise Stl2DError(
-            "region_surface_topology must be 'reparametrize', 'preserve', or 'classify_reparametrize'"
+            "region_surface_topology must be 'reparametrize', 'reparametrize_uniform', 'preserve', or 'classify_reparametrize'"
         )
 
     lines.extend((
@@ -1011,10 +1011,21 @@ def _region_aware_closed_surface_volume_geo(
         "Volume(1) = {1};",
         f"Mesh.MeshSizeMin = {mesh_size_min:.17g};",
         f"Mesh.MeshSizeMax = {mesh_size_max:.17g};",
-        "Mesh.MeshSizeFromPoints = 1;",
-        "Mesh.MeshSizeExtendFromBoundary = 1;",
+        "Mesh.MeshSizeFromPoints = 0;" if topology_strategy == "reparametrize_uniform" else "Mesh.MeshSizeFromPoints = 1;",
+        "Mesh.MeshSizeExtendFromBoundary = 0;" if topology_strategy == "reparametrize_uniform" else "Mesh.MeshSizeExtendFromBoundary = 1;",
         'Physical Surface("wall") = {wall[]};',
     ))
+    if topology_strategy == "reparametrize_uniform":
+        # Rebuild each named patch as a geometric surface and remesh it from
+        # the requested target size, not from irregular STL vertices.
+        # Unlike whole-shell cap classification, this supports oblique ports.
+        lines.extend((
+            "Mesh.MeshSizeFromCurvature = 0;",
+            "Mesh.Algorithm = 6;",
+            "Mesh.Algorithm3D = 10;",
+            "Mesh.Optimize = 1;",
+            "Mesh.OptimizeNetgen = 1;",
+        ))
     physical_group_names = ["wall"]
     for parent in ("inflow", "outflow"):
         selected = selected_by_parent[parent]

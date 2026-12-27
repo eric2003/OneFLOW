@@ -344,7 +344,8 @@ def run_case(
             ],
             gmsh_timeout_seconds=timeout_seconds,
             surface_organization="partitioned",
-            region_surface_topology="preserve",
+            region_surface_topology="reparametrize_uniform",
+            gmsh_algorithm_3d=10,
         )
         if volume_report.get("validated") is not True:
             raise RuntimeError("Y-junction generic cut failed shared region-aware volume meshing")

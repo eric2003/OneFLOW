@@ -86,6 +86,15 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                 domain, incomplete, self.geometry["diameter_mm"]
             )
 
+    def test_runner_uses_uniform_surface_remeshing_for_oblique_port_faces(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertIn('region_surface_topology="reparametrize_uniform"', source)
+        self.assertIn("gmsh_algorithm_3d=10", source)
+        manual_runner = RUNNER.parents[1] / "manual_stl/python/run_case.py"
+        manual_source = manual_runner.read_text(encoding="utf-8")
+        self.assertIn('region_surface_topology="reparametrize_uniform"', manual_source)
+        self.assertIn("gmsh_algorithm_3d=10", manual_source)
+
     def test_runner_uses_blind_shared_cutter_and_independent_surface_validation(self) -> None:
         source = RUNNER.read_text(encoding="utf-8")
         self.assertIn('"grid.stl_import.cut_surface_cli"', source)

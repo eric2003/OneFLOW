@@ -143,7 +143,8 @@ def run_case(
             # discrete wall patch instead of creating thousands of tiny
             # Gmsh entities at the default 40-degree feature threshold.
             surface_angle_degrees=90.0,
-            region_surface_topology="preserve",
+            region_surface_topology="reparametrize_uniform",
+            gmsh_algorithm_3d=10,
         )
         if mesh_report.get("validated") is not True:
             raise RuntimeError("Shared STL volume-mesh contract did not validate the Manual STL")

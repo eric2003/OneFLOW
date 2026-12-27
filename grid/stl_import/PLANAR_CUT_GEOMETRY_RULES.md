@@ -157,3 +157,24 @@ The cut report should eventually record:
 
 This staged sequence prevents a tolerance redesign from being confused with
 plane-placement or topology changes.
+
+## 9. Surface remeshing after cutting
+
+A valid closed cap is not automatically a suitable surface mesh for volume
+meshing. Ear-clipped caps and voxelized oblique ports can have triangles
+concentrated around a small set of boundary vertices. The volume mesher must
+rebuild these patches using the requested target size rather than propagating
+irregular source vertices into the new surface mesh.
+
+- `preserve` retains discrete patch topology and does not promise uniform remeshing.
+- `reparametrize_uniform` reconstructs individual named patches as geometric
+  surfaces, disables point- and boundary-size propagation, and remeshes from
+  the requested target size. It supports oblique planar ports while preserving
+  named region identities.
+- `classify_reparametrize` rebuilds a whole shell and recovers cap groups by
+  axis-aligned bounding-box selectors. Use it only for axis-aligned cap planes.
+
+Crawford Y-Junction Manual STL and Generic Planar Cut use
+`reparametrize_uniform` and Gmsh 3-D algorithm 10. Runtime acceptance must
+inspect cap-face element distribution as well as closedness, Physical Groups,
+and tetrahedron presence.

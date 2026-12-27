@@ -84,7 +84,7 @@ class CrawfordManualStlGeneratorTests(unittest.TestCase):
                 "mesh_size_min": 5.0,
                 "mesh_size_max": 5.0,
                 "surface_angle_degrees": 90.0,
-                "region_surface_topology": "preserve",
+                "region_surface_topology": "reparametrize_uniform",
                 "physical_subregions": [
                     "leg_1_outflow", "leg_2_outflow", "leg_3_inflow"
                 ],
@@ -94,6 +94,11 @@ class CrawfordManualStlGeneratorTests(unittest.TestCase):
             self.assertEqual(report["region_subregion_counts"], {
                 "inflow": 1, "outflow": 2
             })
+            geo = (root / "volume.geo").read_text(encoding="utf-8")
+            self.assertIn("CreateGeometry;", geo)
+            self.assertIn("Mesh.MeshSizeFromPoints = 0;", geo)
+            self.assertIn("Mesh.MeshSizeExtendFromBoundary = 0;", geo)
+            self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
     def test_rejects_non_positive_source_grid(self):
         junction, domain, mapping = model("dividing")
