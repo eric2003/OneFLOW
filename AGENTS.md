@@ -137,7 +137,9 @@ this assistant or another coding agent without relying on conversational memory.
 9. For GitHub API delivery to `hexin`, use the server-side candidate gate
    before moving the branch. Create a candidate commit whose sole parent is the
    inspected `hexin` base SHA, then create a temporary branch named
-   `preflight/<candidate-commit-sha>` at that commit. The repository
+   `preflight/<candidate-commit-sha>` at the original base SHA and advance
+   that branch to the candidate commit with a non-force ref update. This push
+   event triggers the workflow. The repository
    `.github/workflows/preflight-gate.yml` workflow runs only the read-only
    engineering preflight for this temporary branch and deletes the branch in
    an `always()` cleanup step. Poll the Actions run for that exact branch and
