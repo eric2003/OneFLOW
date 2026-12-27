@@ -27,6 +27,9 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
             )
             requires_work_languages = str(entry.get("id", "")).startswith(
                 implementation_id_prefixes
+            ) or (
+                entry.get("benchmark_family") == "pipe_y_junction"
+                and entry.get("geometry_variant") == "crawford_2005_60_degree"
             )
             for implementation in implementations:
                 if not isinstance(implementation, dict):
@@ -57,6 +60,21 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
                         f"{entry.get('id', '<unknown>')}/{implementation_id}: "
                         f"unsupported work_languages combination: {languages}"
                     )
+                elif (
+                    entry.get("benchmark_family") == "pipe_y_junction"
+                    and entry.get("geometry_variant") == "crawford_2005_60_degree"
+                ):
+                    expected_languages = {
+                        "python": {"python"},
+                        "hybrid": {"python", "cpp"},
+                        "cpp": {"cpp"},
+                    }.get(implementation.get("kind"))
+                    if expected_languages is not None and set(languages) != expected_languages:
+                        issues.append(
+                            f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                            f"{implementation.get('kind')} CORE must declare exactly "
+                            f"{sorted(expected_languages)} in work_languages; got {sorted(set(languages))}"
+                        )
 
                 target_kind = implementation.get("target_kind")
                 if target_kind is not None and target_kind not in {"python", "hybrid", "cpp"}:

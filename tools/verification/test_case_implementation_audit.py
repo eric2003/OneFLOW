@@ -203,5 +203,52 @@ class CaseImplementationAuditTest(unittest.TestCase):
         self.assertTrue(_function_uses_resolver(good, "build_case_command"))
 
 
+    def test_crawford_y_junction_core_languages_match_implementation_kind(self) -> None:
+        implementations = [
+            {"id": "python_reference", "kind": "python", "work_languages": ["python"]},
+            {"id": "hybrid", "kind": "hybrid", "work_languages": ["python", "cpp"]},
+            {"id": "native_cpp_geometry", "kind": "cpp", "work_languages": ["cpp"]},
+        ]
+        catalog = {
+            "cases": [{
+                "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
+                "benchmark_family": "pipe_y_junction",
+                "geometry_variant": "crawford_2005_60_degree",
+                "execution": {"implementations": implementations},
+            }]
+        }
+        self.assertEqual(_catalog_issues(catalog), [])
+
+        catalog["cases"][0]["execution"]["implementations"][1]["work_languages"] = ["python"]
+        issues = _catalog_issues(catalog)
+        self.assertTrue(any(
+            "hybrid CORE must declare exactly ['cpp', 'python']" in issue
+            for issue in issues
+        ))
+
+    def test_crawford_y_junction_all_routes_require_core_language_inventory(self) -> None:
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        catalog = {
+            "cases": [{
+                "id": f"stl_to_gmsh_pipe_y_junction_crawford_2005_{route}",
+                "benchmark_family": "pipe_y_junction",
+                "geometry_variant": "crawford_2005_60_degree",
+                "execution": {"implementations": [
+                    {"id": "python_reference", "kind": "python", "work_languages": ["python"]},
+                    {"id": "hybrid", "kind": "hybrid", "work_languages": ["python", "cpp"]},
+                    {"id": "native_cpp_geometry", "kind": "cpp", "work_languages": ["cpp"]},
+                ]},
+            } for route in routes]
+        }
+        self.assertEqual(_catalog_issues(catalog), [])
+
+        del catalog["cases"][2]["execution"]["implementations"][2]["work_languages"]
+        issues = _catalog_issues(catalog)
+        self.assertTrue(any(
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl/native_cpp_geometry" in issue
+            and "work_languages is required" in issue
+            for issue in issues
+        ))
+
 if __name__ == "__main__":
     unittest.main()

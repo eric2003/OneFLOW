@@ -4701,7 +4701,11 @@
             "kind": "hybrid",
             "workspace_component": "hybrid",
             "status": "Not Implemented",
-            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for OCC-native Y-junction geometry construction, port identity preservation, and automatic tetrahedral volume meshing."
+            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for OCC-native Y-junction geometry construction, port identity preservation, and automatic tetrahedral volume meshing.",
+            "work_languages": [
+              "python",
+              "cpp"
+            ]
           },
           {
             "id": "native_cpp_geometry",
@@ -4709,7 +4713,10 @@
             "kind": "cpp",
             "workspace_component": "cpp",
             "status": "Not Implemented",
-            "reason": "The native C++ implementation has not yet implemented OCC-native Y-junction geometry construction, port identity preservation, and automatic tetrahedral volume meshing."
+            "reason": "The native C++ implementation has not yet implemented OCC-native Y-junction geometry construction, port identity preservation, and automatic tetrahedral volume meshing.",
+            "work_languages": [
+              "cpp"
+            ]
           }
         ]
       },
@@ -4807,7 +4814,10 @@
             "workspace_component": "python",
             "status": "Not Verified",
             "reason": "The independent OCC surface export, STL reimport, and region-aware volume-mesh runner is registered; real Gmsh execution and mesh acceptance are pending.",
-            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -4815,7 +4825,11 @@
             "kind": "hybrid",
             "workspace_component": "hybrid",
             "status": "Not Implemented",
-            "reason": "The hybrid implementation has not yet delivered OCC-to-STL and volume-mesh CORE work in both Python and C++."
+            "reason": "The hybrid implementation has not yet delivered OCC-to-STL and volume-mesh CORE work in both Python and C++.",
+            "work_languages": [
+              "python",
+              "cpp"
+            ]
           },
           {
             "id": "native_cpp_geometry",
@@ -4823,7 +4837,10 @@
             "kind": "cpp",
             "workspace_component": "cpp",
             "status": "Not Implemented",
-            "reason": "The native C++ implementation has not yet implemented OCC source-shell export, STL reimport, three-port identity preservation, and volume meshing."
+            "reason": "The native C++ implementation has not yet implemented OCC source-shell export, STL reimport, three-port identity preservation, and volume meshing.",
+            "work_languages": [
+              "cpp"
+            ]
           }
         ],
         "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py"
@@ -4920,7 +4937,10 @@
             "kind": "python",
             "workspace_component": "python",
             "status": "Not Implemented",
-            "reason": "The Python reference implementation has not yet implemented an independent Crawford Y-junction source-STL generator and its automatic tetrahedral volume-mesh workflow."
+            "reason": "The Python reference implementation has not yet implemented an independent Crawford Y-junction source-STL generator and its automatic tetrahedral volume-mesh workflow.",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -4928,7 +4948,11 @@
             "kind": "hybrid",
             "workspace_component": "hybrid",
             "status": "Not Implemented",
-            "reason": "The hybrid implementation has not yet delivered independent source-STL generation and volume-mesh CORE work in both Python and C++."
+            "reason": "The hybrid implementation has not yet delivered independent source-STL generation and volume-mesh CORE work in both Python and C++.",
+            "work_languages": [
+              "python",
+              "cpp"
+            ]
           },
           {
             "id": "native_cpp_geometry",
@@ -4936,7 +4960,10 @@
             "kind": "cpp",
             "workspace_component": "cpp",
             "status": "Not Implemented",
-            "reason": "The native C++ implementation has not yet implemented independent Crawford Y-junction source-STL generation and automatic tetrahedral volume meshing."
+            "reason": "The native C++ implementation has not yet implemented independent Crawford Y-junction source-STL generation and automatic tetrahedral volume meshing.",
+            "work_languages": [
+              "cpp"
+            ]
           }
         ]
       },
@@ -5033,7 +5060,10 @@
             "workspace_component": "python",
             "status": "Not Verified",
             "reason": "The Python route is implemented with the shared blind-input three-plane cutter, independent surface validation, and MSH 4.1 volume-mesh checks; real Gmsh execution and mesh acceptance for dividing and combining remain pending.",
-            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/python/run_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/python/run_case.py",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -5041,7 +5071,11 @@
             "kind": "hybrid",
             "workspace_component": "hybrid",
             "status": "Not Implemented",
-            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
+            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing.",
+            "work_languages": [
+              "python",
+              "cpp"
+            ]
           },
           {
             "id": "native_cpp_geometry",
@@ -5049,7 +5083,10 @@
             "kind": "cpp",
             "workspace_component": "cpp",
             "status": "Not Implemented",
-            "reason": "The native C++ implementation has not yet implemented multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
+            "reason": "The native C++ implementation has not yet implemented multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing.",
+            "work_languages": [
+              "cpp"
+            ]
           }
         ],
         "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/python/run_case.py"
