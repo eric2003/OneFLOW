@@ -4624,11 +4624,11 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                         for item in items
                     }
                     self.assertEqual(set(by_implementation), expected_implementations)
-                    if case_id in route_ids[:2]:
+                    if case_id in (*route_ids[:2], route_ids[3]):
                         self.assertFalse(by_implementation["python_reference"].isDisabled())
                         self.assertTrue(by_implementation["hybrid"].isDisabled())
                         self.assertTrue(by_implementation["native_cpp_geometry"].isDisabled())
-                        if case_id == route_ids[1]:
+                        if case_id in (route_ids[1], route_ids[3]):
                             self.assertIn("Not Verified", by_implementation["python_reference"].toolTip(0))
                     else:
                         self.assertTrue(all(item.isDisabled() for item in items))
@@ -4794,7 +4794,6 @@ class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
         self.catalog_path = self.root / "grid" / "case_catalog.json"
         self.catalog = load_catalog(self.catalog_path)
         self.route_ids = (
-            "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
             "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl",
         )
 
@@ -4833,6 +4832,30 @@ class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
             "with status 'Not Implemented' requires a non-empty reason" in error
             for error in errors
         ))
+
+    def test_generic_planar_cut_python_route_is_executable_but_unverified(self):
+        from tools.oneflow_gui.case_repository import build_case_command, load_cases
+
+        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut"
+        case = next(item for item in load_cases(self.root) if item.case_id == case_id)
+        expected_script = (
+            self.root / "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/"
+            "automatic_tetrahedra/generic_planar_cut/python/run_case.py"
+        )
+        self.assertEqual(case.execution_script, expected_script)
+        self.assertEqual(
+            tuple(item.implementation_id for item in case.implementations),
+            ("python_reference",),
+        )
+        command = build_case_command(
+            case, case.case_directory,
+            python_executable=sys.executable,
+            gmsh_executable="gmsh",
+            implementation_id="python_reference",
+        )
+        self.assertEqual(command[0], sys.executable)
+        self.assertEqual(Path(command[1]), expected_script)
+        self.assertIn("--gmsh", command)
 
     def test_implemented_multi_implementation_case_does_not_require_top_level_script(self):
         from tools.mesh_cases import load_catalog, validate_case
