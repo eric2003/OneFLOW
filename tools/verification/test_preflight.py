@@ -88,7 +88,8 @@ class ChangePreflightTest(unittest.TestCase):
             (root / "tools" / "oneflow_gui" / "test_mesh_validation.py").write_text(
                 "def test_crawford_routes_are_registered_for_all_languages_in_route_order():\n"
                 "    assert record['implementation_status'] == 'Implemented'\n"
-                "    assert record['verification_status'] == 'Not Verified'\n",
+                "    assert record['verification_status'] == 'Not Verified'\n"
+                "    return format_implementation_label('Python', record)\n",
                 encoding="utf-8",
             )
             self.assertEqual(audit_case_status_contract(root), ())
@@ -98,6 +99,43 @@ class ChangePreflightTest(unittest.TestCase):
             catalog_path.write_text(__import__("json").dumps(data), encoding="utf-8")
             self.assertTrue(any("legacy combined 'status'" in issue
                                 for issue in audit_case_status_contract(root)))
+
+    def test_status_audit_rejects_route_id_status_mapping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "grid").mkdir()
+            (root / "tools" / "oneflow_gui").mkdir(parents=True)
+            (root / "grid" / "case_catalog.json").write_text(
+                __import__("json").dumps({
+                    "schema": "oneflow.case-catalog", "version": 1,
+                    "cases": [{
+                        "id": "fixture", "directory": "grid/fixture",
+                        "execution": {"kind": "python", "implementations": [{
+                            "id": "python", "kind": "python",
+                            "script": "grid/fixture/run_case.py",
+                            "implementation_status": "Implemented",
+                            "verification_status": "Not Verified",
+                            "verification_reason": "Pending acceptance.",
+                        }]},
+                    }],
+                }), encoding="utf-8",
+            )
+            (root / "tools" / "oneflow_gui" / "mesh_validation.py").write_text(
+                "def mesh_case_implementation_options(record):\n"
+                "    return format_implementation_label('Python', record)\n",
+                encoding="utf-8",
+            )
+            (root / "tools" / "oneflow_gui" / "test_mesh_validation.py").write_text(
+                "def test_crawford_routes_are_registered_for_all_languages_in_route_order():\n"
+                "    if case_id in (route_ids[1], route_ids[2]):\n"
+                "        assert 'Not Verified'\n"
+                "    assert record['implementation_status'] == 'Implemented'\n"
+                "    assert record['verification_status'] == 'Not Verified'\n"
+                "    return format_implementation_label('Python', record)\n",
+                encoding="utf-8",
+            )
+            issues = audit_case_status_contract(root)
+            self.assertTrue(any("route-ID-to-status mapping" in issue for issue in issues))
 
     def test_report_lists_each_consistency_failure(self):
         report = format_report(

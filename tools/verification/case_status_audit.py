@@ -34,6 +34,28 @@ def _function_string_keys(source: str, function_name: str) -> set[str]:
     return set()
 
 
+def _has_case_id_status_tuple_branch(source: str, function_name: str) -> bool:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return True
+    for function in ast.walk(tree):
+        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and function.name == function_name:
+            for branch in ast.walk(function):
+                if not isinstance(branch, ast.If):
+                    continue
+                for comparison in ast.walk(branch.test):
+                    if (
+                        isinstance(comparison, ast.Compare)
+                        and isinstance(comparison.left, ast.Name)
+                        and comparison.left.id == "case_id"
+                        and any(isinstance(operator, ast.In) for operator in comparison.ops)
+                        and any(isinstance(value, (ast.Tuple, ast.List)) for value in comparison.comparators)
+                    ):
+                        return True
+    return False
+
+
 def audit_case_status_contract(repository_root: Path) -> tuple[str, ...]:
     """Check catalog status pairs and ensure GUI/test status flow remains catalog-driven."""
     root = Path(repository_root).resolve()
@@ -75,6 +97,11 @@ def audit_case_status_contract(repository_root: Path) -> tuple[str, ...]:
         issues.append(f"Case status GUI test source is unavailable: {error}")
     else:
         keys = _function_string_keys(test_source, "test_crawford_routes_are_registered_for_all_languages_in_route_order")
+        test_function = "test_crawford_routes_are_registered_for_all_languages_in_route_order"
         if not {"implementation_status", "verification_status"} <= keys:
             issues.append("Crawford GUI status test must derive both status dimensions from the Case Catalog rather than maintain a route-specific status list")
+        if not _function_calls(test_source, "format_implementation_label", test_function):
+            issues.append("Crawford GUI status test must use the shared status formatter")
+        if _has_case_id_status_tuple_branch(test_source, test_function):
+            issues.append("Crawford GUI status test must not maintain a route-ID-to-status mapping")
     return tuple(dict.fromkeys(issues))

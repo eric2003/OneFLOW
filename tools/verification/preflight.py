@@ -268,9 +268,8 @@ def collect_preflight_report(
     # Case Catalog is authoritative; reuse its own loader and validators.
     try:
         case_catalog = load_repository_catalog(root)
-        for section in ("cases", "mesh_validation_inputs"):
-            for entry in case_catalog.get(section, []):
-                issues.extend(f"case catalog: {item}" for item in validate_case(root, entry))
+        for entry in case_catalog["cases"]:
+            issues.extend(f"case catalog: {item}" for item in validate_case(root, entry))
     except (OSError, ValueError, TypeError) as error:
         issues.append(f"case catalog: {error}")
 

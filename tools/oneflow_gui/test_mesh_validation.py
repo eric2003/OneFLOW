@@ -4640,8 +4640,13 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                         expected_label = format_implementation_label(
                             "Python Reference", python_record
                         )
+                        verification_status = python_record["verification_status"]
+                        self.assertEqual(
+                            "Not Verified" in expected_label,
+                            verification_status == "Not Verified",
+                        )
                         tooltip = by_implementation["python_reference"].toolTip(0)
-                        if "Not Verified" in expected_label:
+                        if verification_status == "Not Verified":
                             self.assertIn("Not Verified", tooltip)
                         else:
                             self.assertNotIn("Not Verified", tooltip)
