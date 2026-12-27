@@ -1,16 +1,14 @@
 name: OneFLOW Preflight Gate
 
 on:
-  push:
-    branches:
-      - "preflight/**"
+  create:
 
 permissions:
   contents: write
 
 jobs:
   preflight:
-    if: startsWith(github.ref, 'refs/heads/preflight/')
+    if: github.event.ref_type == 'branch' && startsWith(github.event.ref, 'preflight/')
     name: Engineering contract preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -32,7 +30,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATE_BRANCH: ${{ github.ref_name }}
+          CANDIDATE_BRANCH: ${{ github.event.ref }}
         shell: bash
         run: |
           set -euo pipefail
@@ -40,5 +38,9 @@ jobs:
             echo "Candidate branch name is empty; refusing cleanup."
             exit 1
           fi
-          gh api --method DELETE \
-            "repos/${GITHUB_REPOSITORY}/git/refs/heads/${CANDIDATE_BRANCH}"
+          ref="repos/${GITHUB_REPOSITORY}/git/ref/heads/${CANDIDATE_BRANCH}"
+          if gh api "$ref" >/dev/null 2>&1; then
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${CANDIDATE_BRANCH}"
+          else
+            echo "Temporary candidate branch is already absent."
+          fi

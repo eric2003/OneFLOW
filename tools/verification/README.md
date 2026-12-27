@@ -91,9 +91,8 @@ See [the staged architecture proposal](../../docs/plans/verification-contract-wo
 
 When an AI coding agent prepares a direct update to `hexin` through the
 GitHub API, it must first create a candidate commit on a temporary branch
-named `preflight/<candidate-commit-sha>` from the original `hexin` base,
-then advance that temporary branch to the candidate commit. The push to the
-temporary branch triggers `.github/workflows/preflight-gate.yml`, which runs only:
+named `preflight/<candidate-commit-sha>` directly at the candidate commit.
+Creating the branch triggers `.github/workflows/preflight-gate.yml`, which runs only:
 
 ```bash
 python -m tools.verification.preflight
