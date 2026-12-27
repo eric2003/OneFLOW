@@ -4,6 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.implementation_status import (
+    format_implementation_label,
+    implementation_is_executable,
+    implementation_status_issues,
+)
+from tools.verification.case_status_audit import audit_case_status_contract
 from tools.verification.preflight import (
     _changed_files,
     _cpp_test_target_diagnostic,
@@ -16,6 +22,83 @@ from tools.verification.preflight import (
 
 
 class ChangePreflightTest(unittest.TestCase):
+    def test_implemented_and_not_verified_are_independent_valid_states(self):
+        record = {
+            "id": "python",
+            "implementation_status": "Implemented",
+            "verification_status": "Not Verified",
+            "verification_reason": "Runtime acceptance is pending.",
+            "script": "run_case.py",
+        }
+        self.assertEqual(implementation_status_issues(record), ())
+        self.assertTrue(implementation_is_executable(record))
+        self.assertEqual(format_implementation_label("Python", record), "Python (Not Verified)")
+
+    def test_verified_requires_evidence_and_unimplemented_cannot_be_verified(self):
+        missing_evidence = {
+            "implementation_status": "Implemented",
+            "verification_status": "Verified",
+        }
+        self.assertTrue(any("requires verification_evidence" in issue
+                            for issue in implementation_status_issues(missing_evidence)))
+        invalid_pair = {
+            "implementation_status": "Not Implemented",
+            "verification_status": "Verified",
+            "verification_evidence": ["ci://run/1"],
+            "reason": "Not implemented.",
+        }
+        self.assertTrue(any("requires verification_status 'Not Applicable'" in issue
+                            for issue in implementation_status_issues(invalid_pair)))
+
+    def test_legacy_combined_status_is_rejected(self):
+        record = {
+            "status": "Not Verified",
+            "implementation_status": "Implemented",
+            "verification_status": "Not Verified",
+            "verification_reason": "Pending.",
+        }
+        self.assertTrue(any("legacy combined 'status'" in issue
+                            for issue in implementation_status_issues(record)))
+
+    def test_status_audit_requires_catalog_driven_gui_and_test(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "grid").mkdir()
+            (root / "tools" / "oneflow_gui").mkdir(parents=True)
+            (root / "grid" / "case_catalog.json").write_text(
+                __import__("json").dumps({
+                    "schema": "oneflow.case-catalog", "version": 1,
+                    "cases": [{
+                        "id": "fixture", "directory": "grid/fixture",
+                        "execution": {"implementations": [{
+                            "id": "python", "kind": "python",
+                            "script": "grid/fixture/run_case.py",
+                            "implementation_status": "Implemented",
+                            "verification_status": "Not Verified",
+                            "verification_reason": "Pending acceptance.",
+                        }]},
+                    }],
+                }), encoding="utf-8",
+            )
+            (root / "tools" / "oneflow_gui" / "mesh_validation.py").write_text(
+                "def mesh_case_implementation_options(record):\n"
+                "    return format_implementation_label('Python', record)\n",
+                encoding="utf-8",
+            )
+            (root / "tools" / "oneflow_gui" / "test_mesh_validation.py").write_text(
+                "def test_crawford_routes_are_registered_for_all_languages_in_route_order():\n"
+                "    assert record['implementation_status'] == 'Implemented'\n"
+                "    assert record['verification_status'] == 'Not Verified'\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(audit_case_status_contract(root), ())
+            catalog_path = root / "grid" / "case_catalog.json"
+            data = __import__("json").loads(catalog_path.read_text(encoding="utf-8"))
+            data["cases"][0]["execution"]["implementations"][0]["status"] = "Not Verified"
+            catalog_path.write_text(__import__("json").dumps(data), encoding="utf-8")
+            self.assertTrue(any("legacy combined 'status'" in issue
+                                for issue in audit_case_status_contract(root)))
+
     def test_report_lists_each_consistency_failure(self):
         report = format_report(
             ("missing contract source", "unregistered Python test"),

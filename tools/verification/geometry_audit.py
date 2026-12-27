@@ -305,24 +305,26 @@ def _audit_case_catalog(
 
         cpp_scripts: list[tuple[str, str]] = []
         declared_kinds: set[str] = set()
-        allowed_statuses = {
-            "Not Implemented", "Implemented", "Not Verified", "Blocked",
-            "Ready", "Not Applicable",
+        allowed_implementation_statuses = {
+            "Not Implemented", "Implemented", "Not Applicable",
         }
         for implementation in implementations:
             if not isinstance(implementation, dict):
                 issues.append(f"{case_id}: implementation entry must be an object")
                 continue
             kind = implementation.get("kind", execution.get("kind"))
-            status = implementation.get("status", "Implemented")
+            implementation_status = implementation.get("implementation_status", "Implemented")
             implementation_id = str(implementation.get("id", "<unknown>"))
             if kind in ("python", "hybrid", "cpp"):
                 declared_kinds.add(kind)
             target_kind = implementation.get("target_kind")
             if target_kind in ("python", "hybrid", "cpp"):
                 declared_kinds.add(target_kind)
-            if status not in allowed_statuses:
-                issues.append(f"{case_id}: implementation {implementation_id} has unsupported status {status!r}")
+            if implementation_status not in allowed_implementation_statuses:
+                issues.append(
+                    f"{case_id}: implementation {implementation_id} has unsupported "
+                    f"implementation_status {implementation_status!r}"
+                )
                 continue
             implementation_mode = implementation.get("implementation")
             if implementation_mode is not None and implementation_mode not in {"python", "cpp"}:
@@ -336,11 +338,11 @@ def _audit_case_catalog(
             if runner not in ("script", "native_cli"):
                 issues.append(f"{case_id}: implementation {implementation_id} has unsupported runner {runner!r}")
                 continue
-            if status in {"Not Implemented", "Not Applicable"}:
+            if implementation_status in {"Not Implemented", "Not Applicable"}:
                 if script is not None:
-                    issues.append(f"{case_id}: {status} implementation {implementation_id} must not declare an executable script")
+                    issues.append(f"{case_id}: {implementation_status} implementation {implementation_id} must not declare an executable script")
                 if command is not None:
-                    issues.append(f"{case_id}: {status} implementation {implementation_id} must not declare an executable command")
+                    issues.append(f"{case_id}: {implementation_status} implementation {implementation_id} must not declare an executable command")
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     issues.append(f"{case_id}: {status} implementation {implementation_id} must explain why it is unavailable")

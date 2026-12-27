@@ -729,7 +729,7 @@ class SBendGeometryTest(unittest.TestCase):
                 item for item in entry["execution"]["implementations"]
                 if item["id"] == "native_cpp_geometry"
             )
-            self.assertEqual(implementation["status"], "Implemented")
+            self.assertEqual(implementation["implementation_status"], "Implemented")
             self.assertTrue((ROOT / implementation["script"]).is_file())
             if route == "manual_stl":
                 self.assertEqual(

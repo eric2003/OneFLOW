@@ -247,7 +247,7 @@ class MeshCaseCatalogTest(unittest.TestCase):
                     variants = execution.get("implementations", [])
                     executable_variants = [
                         variant for variant in variants
-                        if variant.get("status") not in {"Not Implemented", "Not Applicable"}
+                        if variant.get("implementation_status") not in {"Not Implemented", "Not Applicable"}
                     ]
                     if variants and not executable_variants:
                         # Metadata-only registrations intentionally have no

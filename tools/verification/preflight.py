@@ -26,6 +26,7 @@ from tools.oneflow_gui.test_inventory import audit_python_test_registry
 from .cmake_test_catalog import discover_cmake_test_targets
 from .case_implementation_audit import audit_repository as audit_case_implementations
 from .geometry_implementation_audit import audit_geometry_implementations
+from .case_status_audit import audit_case_status_contract
 from tools.mesh_cases import load_repository_catalog, validate_case
 
 
@@ -267,10 +268,15 @@ def collect_preflight_report(
     # Case Catalog is authoritative; reuse its own loader and validators.
     try:
         case_catalog = load_repository_catalog(root)
-        for entry in case_catalog["cases"]:
-            issues.extend(f"case catalog: {item}" for item in validate_case(root, entry))
+        for section in ("cases", "mesh_validation_inputs"):
+            for entry in case_catalog.get(section, []):
+                issues.extend(f"case catalog: {item}" for item in validate_case(root, entry))
     except (OSError, ValueError, TypeError) as error:
         issues.append(f"case catalog: {error}")
+
+    issues.extend(
+        f"case status: {item}" for item in audit_case_status_contract(root)
+    )
 
     case_audit = audit_case_implementations(root)
     issues.extend(f"case implementation: {item}" for item in case_audit.get("issues", ()))

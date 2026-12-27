@@ -184,7 +184,8 @@ class GeometryAuditTest(unittest.TestCase):
         implementations.append({
             "id": "cpp_reserved",
             "kind": "cpp",
-            "status": "Not Implemented",
+            "implementation_status": "Not Implemented",
+            "verification_status": "Not Applicable",
             "script": "cases/cpp_runner.py",
         })
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")

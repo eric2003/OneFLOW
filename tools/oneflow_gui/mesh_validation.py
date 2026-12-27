@@ -32,6 +32,10 @@ from tools.oneflow_gui.workflow_process import ProcessResult, run_process
 from tools.oneflow_gui.workflow_runtime_overrides import apply_runtime_overrides
 from tools.case_lifecycle import validate_lifecycle_contract
 from tools.mesh_cases import load_repository_catalog
+from tools.implementation_status import (
+    format_implementation_label,
+    implementation_status_issues,
+)
 from tools.oneflow_gui.implementation_selection import resolve_case_implementation
 from tools.oneflow_gui.path_utils import paths_equal
 
@@ -112,23 +116,20 @@ def mesh_case_implementation_options(
         runner = item.get("runner", "script")
         script = item.get("script")
         command = item.get("command")
-        status = item.get("status", "Implemented")
         if not isinstance(identifier, str) or not identifier.strip():
             raise ValueError(f"Mesh Case {mesh_case_id!r} has an implementation without an id.")
-        if status not in {
-            "Not Implemented", "Implemented", "Not Verified", "Blocked",
-            "Ready", "Not Applicable",
-        }:
-            raise ValueError(
-                f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                f"has unsupported status {status!r}."
-            )
+        status_issues = implementation_status_issues(
+            item, f"{mesh_case_id}/{identifier}"
+        )
+        if status_issues:
+            raise ValueError("; ".join(status_issues))
+        implementation_status = item["implementation_status"]
         if implementation_kind not in {"python", "hybrid", "cpp"}:
             raise ValueError(
                 f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
                 f"has unsupported kind {implementation_kind!r}."
             )
-        if status in {"Not Implemented", "Not Applicable"}:
+        if implementation_status in {"Not Implemented", "Not Applicable"}:
             if script is not None or command is not None:
                 raise ValueError(
                     f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
@@ -153,8 +154,7 @@ def mesh_case_implementation_options(
         label = item.get("label") or identifier.replace("_", " ").title()
         if implementation_kind == "hybrid" and str(label).strip().lower() == "hybrid":
             label = "C++ & Python"
-        if status not in {"Implemented", "Ready"} and status.lower() not in str(label).lower():
-            label = f"{label} ({status})"
+        label = format_implementation_label(str(label), item)
         options.append((identifier, str(label), bool(item.get("default", False))))
     defaults = [item for item in options if item[2]]
     if len(defaults) > 1:

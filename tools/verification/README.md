@@ -851,6 +851,29 @@ also returns a failing process status rather than treating exit code zero alone 
 success when output supervision failed.
 
 
+## Independent Case implementation and verification status
+
+Case Catalog implementation records use two independent fields:
+
+- `implementation_status`: `Implemented`, `Not Implemented`, or
+  `Not Applicable`.
+- `verification_status`: `Not Assessed`, `Not Verified`, `Verified`,
+  `Failed`, `Blocked`, or `Not Applicable`.
+
+`Implemented + Not Verified` is a valid and executable state. Verification
+maturity never implies whether implementation code exists. A verified record
+must include `verification_evidence`; pending, failed, or blocked verification
+must include `verification_reason`. Unimplemented and not-applicable records
+must use verification status `Not Applicable` and explain their
+implementation status with `reason`.
+
+The shared semantics live in `tools/implementation_status.py`. Mesh
+Validation uses that model for option labels and availability. The Preflight
+status audit validates every Case Catalog implementation and checks that the
+GUI and Crawford GUI registration test consume the two fields rather than
+maintain a duplicate route-status mapping. The old combined `status` field
+is a blocking schema error.
+
 ## Deterministic engineering contract preflight
 
 Run the repository's read-only engineering checks before committing:

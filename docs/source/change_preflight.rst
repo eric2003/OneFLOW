@@ -19,7 +19,23 @@ Run from the repository root:
 The read-only preflight reuses the Contract Catalog and Python test inventory.
 It checks contract schema and paths, supported evidence declarations,
 duplicate evidence identities, Python unittest declarations and registration,
-and statically recognized GoogleTest/CMake discovery relationships.
+statically recognized GoogleTest/CMake discovery relationships, and the
+Case implementation/verification status contract.
+
+Case implementation status and verification status are independent fields:
+``implementation_status`` records whether the implementation exists, while
+``verification_status`` records its evidence-backed acceptance state.
+Therefore ``Implemented + Not Verified`` is valid and remains selectable
+for validation. ``Not Implemented`` and ``Not Applicable`` must pair
+with verification status ``Not Applicable``. A ``Verified`` declaration
+requires explicit ``verification_evidence``; pending, failed, or blocked
+verification requires a ``verification_reason``. The legacy combined
+``status`` field is rejected.
+
+The Mesh Validation GUI formats status from the shared model. Its registration
+tests read both dimensions from the Case Catalog instead of maintaining a
+second route-to-status list. Preflight checks this data flow as well as every
+catalogued implementation record.
 `--changed` lists staged, unstaged, and untracked paths; it does not narrow
 repository-wide consistency checks.
 

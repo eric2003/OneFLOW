@@ -161,11 +161,11 @@ def _implementation_records(case: dict[str, Any]) -> list[dict[str, Any]]:
     kind, script = execution.get("kind"), execution.get("script")
     if kind in {"python", "hybrid", "cpp"} and script:
         return [{"id": f"legacy_{kind}", "kind": kind, "script": script,
-                 "status": "Implemented", "declaration_source": "legacy execution.kind/script"}]
+                 "implementation_status": "Implemented", "verification_status": "Not Assessed", "declaration_source": "legacy execution.kind/script"}]
     command = execution.get("command")
     if kind == "native_cpp_cli" and isinstance(command, str) and command:
         return [{"id": "legacy_native_cpp_cli", "kind": kind, "command": command,
-                 "status": "Implemented", "declaration_source": "legacy execution.kind/command"}]
+                 "implementation_status": "Implemented", "verification_status": "Not Assessed", "declaration_source": "legacy execution.kind/command"}]
     return []
 
 def _expected_kinds(case: dict[str, Any], root: Path) -> list[str]:
@@ -626,12 +626,17 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         implementation_results = []
         for implementation in implementations:
             implementation_id = str(implementation.get("id", "<missing-id>"))
-            kind, status, script = implementation.get("kind"), implementation.get("status", "Implemented"), implementation.get("script")
+            kind = implementation.get("kind")
+            implementation_status = implementation.get("implementation_status", "Implemented")
+            script = implementation.get("script")
             if kind not in {"python", "hybrid", "cpp", "native_cpp_cli"}:
                 structural_issues.append(f"{case_id}/{implementation_id}: unsupported implementation kind {kind!r}")
                 continue
-            if status not in {"Not Implemented", "Implemented", "Not Verified", "Blocked", "Ready", "Not Applicable"}:
-                structural_issues.append(f"{case_id}/{implementation_id}: unsupported status {status!r}")
+            if implementation_status not in {"Not Implemented", "Implemented", "Not Applicable"}:
+                structural_issues.append(
+                    f"{case_id}/{implementation_id}: unsupported implementation_status "
+                    f"{implementation_status!r}"
+                )
                 continue
             target_kind = implementation.get("target_kind")
             migration = implementation.get("migration")
@@ -672,15 +677,15 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                         structural_issues.append(f"{case_id}/{implementation_id}: current kind {kind!r} differs from target_kind cpp without an exact C++ migration exemption")
             elif migration is not None:
                 structural_issues.append(f"{case_id}/{implementation_id}: migration metadata requires target_kind")
-            if status in {"Not Implemented", "Not Applicable"}:
+            if implementation_status in {"Not Implemented", "Not Applicable"}:
                 if script or implementation.get("command") is not None:
                     structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation must not declare an executable")
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation requires a reason")
                 record = {"case_id": case_id, "implementation_id": implementation_id,
-                          "kind": kind, "status": status, "reason": reason}
-                if status == "Not Applicable":
+                          "kind": kind, "status": implementation_status, "reason": reason}
+                if implementation_status == "Not Applicable":
                     not_applicable.append(record)
                     result_status = "NOT_APPLICABLE"
                 else:

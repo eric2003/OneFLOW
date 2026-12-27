@@ -12,8 +12,10 @@ from typing import Any
 
 try:
     from .case_lifecycle import validate_lifecycle_contract
+    from .implementation_status import implementation_status_issues
 except ImportError:  # Direct script execution from the repository root.
     from case_lifecycle import validate_lifecycle_contract
+    from implementation_status import implementation_status_issues
 
 
 INCLUDE_PATTERN = re.compile(r'"([^"]+)"\s*;')
@@ -56,7 +58,7 @@ def _is_metadata_only_python_execution(execution: dict[str, Any]) -> bool:
         and bool(variants)
         and all(
             isinstance(variant, dict)
-            and variant.get("status") in {"Not Implemented", "Not Applicable"}
+            and variant.get("implementation_status") in {"Not Implemented", "Not Applicable"}
             for variant in variants
         )
     )
@@ -328,27 +330,16 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                             f"{case_id}: implementation {variant_id!r} has "
                             f"unsupported runner {runner!r}"
                         )
-                    status = variant.get("status", "Implemented")
-                    supported_statuses = {
-                        "Not Implemented", "Implemented", "Not Verified",
-                        "Blocked", "Ready", "Not Applicable",
-                    }
-                    if status not in supported_statuses:
-                        errors.append(
-                            f"{case_id}: implementation {variant_id!r} has "
-                            f"unsupported status {status!r}"
-                        )
-                    if status in {"Not Implemented", "Not Applicable"}:
+                    errors.extend(implementation_status_issues(
+                        variant, f"{case_id}/{variant_id or '<unknown>'}"
+                    ))
+                    implementation_status = variant.get("implementation_status")
+                    if implementation_status in {"Not Implemented", "Not Applicable"}:
                         if variant_script is not None or variant.get("command") is not None:
                             errors.append(
                                 f"{case_id}: implementation {variant_id!r} "
-                                f"with status {status!r} must not declare an executable"
-                            )
-                        reason = variant.get("reason")
-                        if not isinstance(reason, str) or not reason.strip():
-                            errors.append(
-                                f"{case_id}: implementation {variant_id!r} "
-                                f"with status {status!r} requires a non-empty reason"
+                                f"with implementation_status {implementation_status!r} "
+                                "must not declare an executable"
                             )
                     elif runner == "native_cli":
                         command = variant.get("command")

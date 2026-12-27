@@ -4590,8 +4590,11 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
 class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
     def test_crawford_routes_are_registered_for_all_languages_in_route_order(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+        from tools.oneflow_gui.mesh_validation import _catalog
+        from tools.implementation_status import format_implementation_label
 
         root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
         route_ids = (
             "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
             "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
@@ -4628,8 +4631,23 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                         self.assertFalse(by_implementation["python_reference"].isDisabled())
                         self.assertTrue(by_implementation["hybrid"].isDisabled())
                         self.assertTrue(by_implementation["native_cpp_geometry"].isDisabled())
-                        if case_id in (route_ids[2], route_ids[3]):
-                            self.assertIn("Not Verified", by_implementation["python_reference"].toolTip(0))
+                        python_record = next(
+                            item for item in next(
+                                entry for entry in catalog["cases"] if entry["id"] == case_id
+                            )["execution"]["implementations"]
+                            if item["id"] == "python_reference"
+                        )
+                        expected_label = format_implementation_label(
+                            "Python Reference", python_record
+                        )
+                        tooltip = by_implementation["python_reference"].toolTip(0)
+                        if "Not Verified" in expected_label:
+                            self.assertIn("Not Verified", tooltip)
+                        else:
+                            self.assertNotIn("Not Verified", tooltip)
+                        self.assertEqual(
+                            python_record["implementation_status"], "Implemented"
+                        )
                     else:
                         self.assertTrue(all(item.isDisabled() for item in items))
                         self.assertTrue(all(
@@ -4843,7 +4861,8 @@ class CrawfordManualStlCatalogTest(unittest.TestCase):
         entry = self._entry()
         self.assertEqual(validate_case(self.root, entry), [])
         implementation = entry["execution"]["implementations"][0]
-        self.assertEqual(implementation["status"], "Not Verified")
+        self.assertEqual(implementation["implementation_status"], "Implemented")
+        self.assertEqual(implementation["verification_status"], "Not Verified")
         self.assertTrue((self.root / implementation["script"]).is_file())
         self.assertIn("independent", entry["geometry_provenance"]["notes"].lower())
         self.assertIn("OCC-to-STL", entry["geometry_provenance"]["notes"])
