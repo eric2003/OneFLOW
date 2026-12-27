@@ -4834,15 +4834,12 @@ class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
             for error in errors
         ))
 
-    def test_implemented_python_case_still_requires_top_level_script(self):
+    def test_implemented_multi_implementation_case_does_not_require_top_level_script(self):
         from tools.mesh_cases import load_catalog, validate_case
 
         entry = self._entry("stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native")
         entry["execution"].pop("script", None)
-        errors = validate_case(self.root, entry)
-        self.assertTrue(any(
-            "Python execution requires a script" in error for error in errors
-        ))
+        self.assertEqual(validate_case(self.root, entry), [])
 
         minimal_catalog = {
             "schema": self.catalog["schema"],
@@ -4851,10 +4848,13 @@ class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
                        if key != "lifecycle_contract"}],
         }
         with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / "case_catalog.json"
-            path.write_text(json.dumps(minimal_catalog), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "must have execution.script"):
-                load_catalog(path)
+            catalog_path = Path(temporary) / "case_catalog.json"
+            catalog_path.write_text(json.dumps(minimal_catalog), encoding="utf-8")
+            loaded = load_catalog(catalog_path)
+        self.assertEqual(
+            loaded["cases"][0]["id"],
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
+        )
 
 
 if __name__ == "__main__":
