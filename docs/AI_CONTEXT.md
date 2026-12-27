@@ -1,3 +1,28 @@
+## 2026-12-27 continuation: unify deterministic engineering contract preflight
+
+Starting `hexin` HEAD: `3cd187fef1db86b3422721266f3cfcc757ee4ca8`.
+
+- The repository had separate deterministic checks for verification catalog/evidence,
+  Case Catalog and lifecycle files, case implementation-selection wiring, and geometry
+  implementation completeness. They were not composed into one local command.
+- The preflight now composes those existing validators without maintaining a duplicate
+  case/route allowlist. It is read-only and does not invoke Gmsh, mesh generation,
+  compilation, or CFD.
+- Structural mismatches, missing implementation declarations, build-registration gaps,
+  and unregistered geometry runners block the gate. An explicitly declared
+  `Not Implemented` capability with a reason is a warning rather than a malformed
+  contract.
+- Entry point: `python -m tools.verification.preflight`. The Change Gate consumes
+  the same result before selecting affected Python tests.
+- Focused tests cover warning/error classification. Local execution is unavailable
+  in this GitHub-only editing session; exact-commit Python Tooling and platform CI
+  must verify the change.
+
+Next: inspect exact-commit CI and then add the preflight as an independent GUI action;
+keep it separate from heavier numerical and external-tool validation gates.
+
+---
+
 ## 2026-12-22 continuation: filesystem identity in cross-platform Gmsh validation
 
 Starting `hexin` HEAD: `687cd4dc058b6ef2ef2b09d1a3824b5a15c65391`.

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Iterable
 
 from tools.oneflow_gui.test_runner import _PYTHON_UNIT_TESTS
-from .preflight import _changed_files, collect_preflight_issues, format_report
+from .preflight import _changed_files, collect_preflight_report, format_report
 
 
 def _module(arguments: tuple[str, ...]) -> str | None:
@@ -124,8 +124,8 @@ def run_change_gate(
     """Run repository preflight and affected registered Python test commands."""
     root = Path(root).resolve()
     changed = tuple(sorted(set(changed_files)))
-    issues = collect_preflight_issues(root)
-    print(format_report(issues, changed), flush=True)
+    issues, warnings = collect_preflight_report(root)
+    print(format_report(issues, changed, warnings), flush=True)
     if issues:
         return 1
 

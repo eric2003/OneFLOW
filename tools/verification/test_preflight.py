@@ -11,6 +11,7 @@ from tools.verification.preflight import (
     find_cpp_test_candidates,
     find_python_test_candidates,
     format_report,
+    _geometry_audit_diagnostics,
 )
 
 
@@ -27,6 +28,31 @@ class ChangePreflightTest(unittest.TestCase):
 
     def test_report_has_explicit_pass_state(self):
         self.assertIn("PASS:", format_report(()))
+
+    def test_report_keeps_warnings_non_blocking(self):
+        report = format_report((), warnings=("implementation is explicitly unavailable",))
+        self.assertIn("WARN: 1 item(s)", report)
+        self.assertIn("PASS:", report)
+        self.assertNotIn("FAIL:", report)
+
+    def test_geometry_audit_distinguishes_contract_errors_from_declared_gaps(self):
+        errors, warnings = _geometry_audit_diagnostics({
+            "summary": {"status": "INCOMPLETE"},
+            "structural_issues": ["runner path is missing"],
+            "formal_omissions": [{"case_id": "new_case", "kind": "hybrid"}],
+            "build_registration_gaps": [],
+            "unregistered_geometry_directories": [],
+            "unimplemented": [{
+                "case_id": "legacy_case",
+                "implementation_id": "cpp",
+                "reason": "migration is deferred",
+            }],
+        })
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("runner path is missing" in item for item in errors))
+        self.assertTrue(any("missing declaration" in item for item in errors))
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("migration is deferred", warnings[0])
 
     def test_changed_file_discovery_includes_untracked_files(self):
         with tempfile.TemporaryDirectory() as directory:

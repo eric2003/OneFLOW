@@ -24,6 +24,9 @@ from .contract_catalog import (
 )
 from tools.oneflow_gui.test_inventory import audit_python_test_registry
 from .cmake_test_catalog import discover_cmake_test_targets
+from .case_implementation_audit import audit_repository as audit_case_implementations
+from .geometry_implementation_audit import audit_geometry_implementations
+from tools.mesh_cases import load_repository_catalog, validate_case
 
 
 def _changed_files(root: Path) -> tuple[str, ...]:
@@ -159,18 +162,51 @@ def _cpp_test_target_diagnostic(root: Path, source_path: str) -> str:
     return f"CMake test target mapping found without gtest_discover_tests: {details}"
 
 
-def collect_preflight_issues(repository_root: Path) -> tuple[str, ...]:
-    """Validate repository contracts, evidence declarations, and test coverage."""
+def _geometry_audit_diagnostics(report: dict) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Separate broken geometry declarations from explicitly unavailable work."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    summary = report.get("summary", {})
+    for issue in report.get("structural_issues", ()):
+        errors.append(f"geometry implementation: {issue}")
+    for item in report.get("formal_omissions", ()):
+        errors.append(
+            "geometry implementation: missing declaration "
+            f"{item.get('case_id', '<unknown>')} [{item.get('kind', '<unknown>')}]"
+        )
+    for item in report.get("build_registration_gaps", ()):
+        errors.append(
+            "geometry implementation: build registration gap "
+            f"{item.get('case_id', '<unknown>')}/{item.get('implementation_id', '<unknown>')}: "
+            f"{item.get('reason', '')}"
+        )
+    for item in report.get("unregistered_geometry_directories", ()):
+        errors.append(f"geometry implementation: unregistered runner directory {item}")
+    for item in report.get("unimplemented", ()):
+        warnings.append(
+            "geometry implementation explicitly unavailable: "
+            f"{item.get('case_id', '<unknown>')}/{item.get('implementation_id', '<unknown>')}: "
+            f"{item.get('reason', '')}"
+        )
+    if summary.get("status") == "FAIL" and not errors:
+        errors.append("geometry implementation audit reported FAIL without diagnostics")
+    return tuple(errors), tuple(warnings)
+
+
+def collect_preflight_report(
+    repository_root: Path,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Run read-only engineering contract checks and return errors and warnings."""
     root = Path(repository_root).resolve()
     issues: list[str] = []
+    warnings: list[str] = []
+
     summaries, catalog_issues = load_contract_catalog(root)
-    issues.extend(f"catalog: {item}" for item in catalog_issues)
+    issues.extend(f"verification catalog: {item}" for item in catalog_issues)
 
     registry = audit_python_test_registry(root)
     for path in registry["unregistered"]:
-        issues.append(
-            f"python test is not covered by the execution registry: {path}"
-        )
+        issues.append(f"python test is not covered by the execution registry: {path}")
     for path in registry["stale_exclusions"]:
         issues.append(f"test exclusion no longer matches a discovered test: {path}")
 
@@ -228,24 +264,54 @@ def collect_preflight_issues(repository_root: Path) -> tuple[str, ...]:
                 if diagnostic:
                     issues.append(f"{summary.id}: {resolution.evidence.kind} evidence {resolution.evidence.reference}: {diagnostic}")
 
-    return tuple(dict.fromkeys(issues))
+    # Case Catalog is authoritative; reuse its own loader and validators.
+    try:
+        case_catalog = load_repository_catalog(root)
+        for entry in case_catalog["cases"]:
+            issues.extend(f"case catalog: {item}" for item in validate_case(root, entry))
+    except (OSError, ValueError, TypeError) as error:
+        issues.append(f"case catalog: {error}")
 
+    case_audit = audit_case_implementations(root)
+    issues.extend(f"case implementation: {item}" for item in case_audit.get("issues", ()))
+
+    try:
+        geometry_audit = audit_geometry_implementations(root)
+        geometry_errors, geometry_warnings = _geometry_audit_diagnostics(geometry_audit)
+        issues.extend(geometry_errors)
+        warnings.extend(geometry_warnings)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        issues.append(f"geometry implementation audit could not complete: {error}")
+
+    return tuple(dict.fromkeys(issues)), tuple(dict.fromkeys(warnings))
+
+
+def collect_preflight_issues(repository_root: Path) -> tuple[str, ...]:
+    """Compatibility view for callers that only need blocking failures."""
+    issues, _warnings = collect_preflight_report(repository_root)
+    return issues
 
 def format_report(
-    issues: Iterable[str], changed_files: Iterable[str] = ()
+    issues: Iterable[str],
+    changed_files: Iterable[str] = (),
+    warnings: Iterable[str] = (),
 ) -> str:
     """Render a concise report suitable for terminals and CI logs."""
     issue_list = tuple(issues)
     changed = tuple(changed_files)
-    lines = ["OneFLOW Change Preflight"]
+    warning_list = tuple(warnings)
+    lines = ["OneFLOW Engineering Contract Preflight"]
     if changed:
         lines.append(f"Changed files: {len(changed)}")
         lines.extend(f"  - {path}" for path in changed)
+    if warning_list:
+        lines.append(f"WARN: {len(warning_list)} item(s)")
+        lines.extend(f"  - {warning}" for warning in warning_list)
     if issue_list:
         lines.append(f"FAIL: {len(issue_list)} issue(s)")
         lines.extend(f"  - {issue}" for issue in issue_list)
     else:
-        lines.append("PASS: contract catalog, evidence references, and test registries are consistent.")
+        lines.append("PASS: engineering contracts and repository registrations are consistent.")
     return "\n".join(lines)
 
 
@@ -265,11 +331,11 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root.resolve()
     try:
         changed = _changed_files(root) if args.changed else ()
-        issues = collect_preflight_issues(root)
+        issues, warnings = collect_preflight_report(root)
     except (OSError, RuntimeError) as exc:
         print(f"OneFLOW Change Preflight\nFAIL: {exc}")
         return 2
-    print(format_report(issues, changed))
+    print(format_report(issues, changed, warnings))
     return 1 if issues else 0
 
 

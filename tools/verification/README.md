@@ -801,3 +801,24 @@ failure is terminally `failed` even when the child process exits with code zero;
 the workflow graph therefore blocks dependent cases. Background project execution
 also returns a failing process status rather than treating exit code zero alone as
 success when output supervision failed.
+
+
+## Deterministic engineering contract preflight
+
+Run the repository's read-only engineering checks before committing:
+
+```bash
+python -m tools.verification.preflight
+```
+
+The preflight reuses the authoritative Case Catalog and existing verification
+auditors. It checks verification evidence references and test registration,
+Case Catalog entries and lifecycle files, case implementation-selection wiring,
+and geometry implementation declarations and runner layout. It does not launch
+Gmsh, generate meshes, compile the solver, or run CFD.
+
+A structural mismatch or missing required declaration is a blocking failure.
+An implementation explicitly recorded as `Not Implemented` with a reason is
+reported as a warning: the catalog is honest, although the capability remains
+unfinished. The same preflight is used by the change gate before it selects
+affected Python tests.
