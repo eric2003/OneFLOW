@@ -892,7 +892,10 @@ A structural mismatch or missing required declaration is a blocking failure.
 An implementation explicitly recorded as `Not Implemented` with a reason is
 reported as a warning: the catalog is honest, although the capability remains
 unfinished. The same preflight is used by the change gate before it selects
-affected Python tests.
+affected Python tests. The immutable candidate gate also runs the focused
+Case Catalog, status-contract, and geometry-audit unit suites. These tests are
+deliberately limited to deterministic metadata and filesystem contracts; they
+do not launch Gmsh, generate meshes, compile the solver, or run CFD.
 
 
 ## Local pre-commit compliance gate
