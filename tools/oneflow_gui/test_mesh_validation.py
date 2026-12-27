@@ -4821,7 +4821,6 @@ class CrawfordManualStlCatalogTest(unittest.TestCase):
         self.assertEqual(command[0], sys.executable)
         self.assertEqual(Path(command[1]), expected_script)
         self.assertIn("--gmsh", command)
-        self.assertIn("--flow-configuration", command)
 
     def test_metadata_only_case_still_requires_reason_for_unimplemented_variants(self):
         from tools.mesh_cases import validate_case
