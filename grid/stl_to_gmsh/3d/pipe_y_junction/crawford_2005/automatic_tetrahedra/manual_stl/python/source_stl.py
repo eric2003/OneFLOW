@@ -135,6 +135,11 @@ def generate_source_stl(
         record = {"file": patch.name, "sha256": sha256_file(patch), "triangle_count": len(faces)}
         if name == "wall":
             regions[name] = record
+            # The voxelized wall is intentionally a single discrete surface.
+            # Its staircase facets are not independent smooth CAD patches;
+            # splitting them at every 90-degree voxel edge creates thousands
+            # of tiny Gmsh entities without adding useful boundary semantics.
+            subregions["wall_shell"] = {"parent_region": "wall", **record}
         else:
             role = name.rsplit("_",1)[1]
             subregions[name] = {"parent_region": role, **record}
