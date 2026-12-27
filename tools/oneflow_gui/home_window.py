@@ -26,6 +26,7 @@ from .mesh_generation_dialog import MeshGenerationDialog
 from .mesh_validation_dialog import MeshValidationDialog
 from .pipe_tee_cross_over_dialog import PipeTeeCrossOverDialog
 from .contract_workbench_dialog import ContractWorkbenchDialog
+from .preflight_dialog import PreflightDialog
 from .boundary_conditions_workbench import BoundaryConditionsWorkbenchDialog
 from .repository_test_inventory_dialog import RepositoryTestInventoryDialog
 from .project_repository import open_project
@@ -110,6 +111,7 @@ class WorkbenchHomeWindow(QMainWindow):
             ("Tests...", self._open_tests),
             ("Repository Test Inventory...", self._open_test_inventory),
             ("Contract Workbench...", self._open_contract_workbench),
+            ("Engineering Compliance...", self._open_engineering_compliance),
             ("Boundary Conditions...", self._open_boundary_conditions),
             ("Mesh Generation...", self._open_mesh_generation),
             ("Mesh-to-CFD Validation...", self._open_mesh_validation),
@@ -325,6 +327,10 @@ class WorkbenchHomeWindow(QMainWindow):
 
     def _open_test_inventory(self) -> None:
         RepositoryTestInventoryDialog(self._repository_root, self).exec()
+
+    def _open_engineering_compliance(self) -> None:
+        """Run the shared read-only engineering preflight away from the UI thread."""
+        PreflightDialog(self._repository_root, self).exec()
 
     def _open_contract_workbench(self) -> None:
         ContractWorkbenchDialog(self._repository_root, self).exec()

@@ -28,6 +28,14 @@ class WorkbenchStartupTest(unittest.TestCase):
                 window = WorkbenchHomeWindow()
                 try:
                     self.assertEqual(window.windowTitle(), "OneFLOW Workbench")
+                    self.assertTrue(
+                        any(
+                            button.text() == "Engineering Compliance..."
+                            for button in window.findChildren(__import__(
+                                "PySide6.QtWidgets", fromlist=["QPushButton"]
+                            ).QPushButton)
+                        )
+                    )
                     self.assertFalse(
                         window._runtime_capability_service.has_snapshot,
                         "Workbench construction must not probe native tools",
