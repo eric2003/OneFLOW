@@ -1,11 +1,30 @@
-# occ_to_stl — python
+# Crawford Y-Junction — Python OCC-to-STL
 
-Generate the OCC surface, export checksum-bound wall and three-port STL subregions, then reconstruct the volume from STL.
+This route is independent from the OCC Native volume-meshing route. It:
 
-Implementation language: `python`.
+1. Builds the Crawford benchmark fluid-domain geometry from the shared flow-independent junction model and the selected Dividing/Combining domain.
+2. Uses Gmsh/OpenCASCADE to generate a **surface-only** MSH 4.1 mesh.
+3. Exports the closed boundary as STL and exports separate named STL patches for `wall` and the three geometric ports.
+4. Reimports the closed STL through the shared region-aware STL-to-Gmsh volume pipeline.
+5. Validates MSH 4.1, non-empty boundary groups, and non-empty TETRA_4 volume elements.
 
-Status: scaffold only; no runnable implementation is registered yet.
+The source STL and intermediate surface mesh are kept under the external case workspace's `input/<flow-configuration>` directory. Generated volume meshes and reports are written under `results`; stage evidence is written under `events`.
 
-Required port identities: `inlet`, `outlet_1`, `outlet_2`. Keep them as separate geometric regions; assign flow roles in the CFD boundary adapter.
+## Run
 
-Required output: Gmsh MSH 4.1 with `wall`, the three port Physical Groups and `fluid_domain`. Add route-specific stage events and tests before marking this implementation complete.
+```bash
+python grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py \
+  --case-directory /path/to/external/mesh-validation/crawford-y-junction-occ-to-stl \
+  --gmsh gmsh \
+  --mesh-size-mm 5.08 \
+  --flow-configuration both
+```
+
+The default flow configuration is `both`. Dividing maps `leg_3` to inflow and `leg_1`/`leg_2` to outflow; Combining maps `leg_1`/`leg_2` to inflow and `leg_3` to outflow. Geometric port identities remain unchanged.
+
+## Verification
+
+The focused orchestration and event-contract tests are in
+`grid/tests/python/stl_to_gmsh/test_y_junction_occ_to_stl.py`. The Catalog currently
+marks the Python implementation **Not Verified** until a real Gmsh run validates
+both flow configurations. Hybrid and C++ remain Not Implemented.

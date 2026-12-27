@@ -4802,11 +4802,12 @@
         "implementations": [
           {
             "id": "python_reference",
-            "label": "Python (Not Implemented)",
+            "label": "Python",
             "kind": "python",
             "workspace_component": "python",
-            "status": "Not Implemented",
-            "reason": "The Python reference implementation has not yet implemented the OCC source-shell export, STL reimport, three-port identity preservation, and volume-mesh workflow."
+            "status": "Not Verified",
+            "reason": "The independent OCC surface export, STL reimport, and region-aware volume-mesh runner is registered; real Gmsh execution and mesh acceptance are pending.",
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py"
           },
           {
             "id": "hybrid",
@@ -4837,8 +4838,8 @@
       ],
       "geometry_provenance": {
         "kind": "generated",
-        "generator": "independent_y_junction_occ_to_stl",
-        "notes": "Scaffold registration only. Generate an OCC source shell, export it to STL, then reimport and generate the volume mesh while preserving all three port identities."
+        "generator": "y_junction_occ_to_stl",
+        "notes": "Python constructs the benchmark OCC fluid boundary, meshes its surface, exports a closed STL with named port patches, reimports the STL, and generates the tetrahedral volume mesh."
       },
       "port_identities": [
         "leg_1",
