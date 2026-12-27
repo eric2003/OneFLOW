@@ -4877,5 +4877,48 @@ class CrawfordManualStlCatalogTest(unittest.TestCase):
         self.assertIn("OCC-to-STL", entry["geometry_provenance"]["notes"])
 
 
+    def test_manual_stl_uses_shared_mesh_to_cfd_graph_for_both_flow_roles(self):
+        from tools.oneflow_gui.mesh_validation import (
+            build_mesh_validation_cases,
+            mesh_case_lifecycle_summary,
+        )
+
+        expected_steps = [
+            "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
+            "oneflow_cfd_solve",
+        ]
+        expected_meshes = {
+            "dividing": "results/crawford_2005_y_junction_dividing.manual_stl.msh",
+            "combining": "results/crawford_2005_y_junction_combining.manual_stl.msh",
+        }
+        for configuration, mesh_path in expected_meshes.items():
+            with self.subTest(configuration=configuration):
+                steps = build_mesh_validation_cases(
+                    self.root,
+                    self.case_id,
+                    "laminar_flat_plate",
+                    implementation_id="python_reference",
+                    flow_configuration=configuration,
+                )
+                self.assertEqual([step["id"] for step in steps], expected_steps)
+                self.assertEqual(steps[0]["outputs"][0]["path"], mesh_path)
+                self.assertEqual(
+                    steps[1]["inputs"][0]["artifact"], "gmsh_mesh"
+                )
+                self.assertEqual(
+                    steps[2]["inputs"][0]["artifact"], "cgns_mesh"
+                )
+                self.assertEqual(
+                    steps[3]["inputs"][0]["artifact"], "oneflow_grid"
+                )
+
+        lifecycle = mesh_case_lifecycle_summary(self.root, self.case_id)
+        self.assertEqual(
+            lifecycle["verification_stages"],
+            ["geometry", "volume_mesh", "msh_to_cgns",
+             "oneflow_ingestion", "cfd_smoke"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

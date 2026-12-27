@@ -6,7 +6,7 @@ Case: `pipe_y_junction/crawford_2005`
 |---|---|---|---|
 | `occ_native` | Implemented; Linux and Windows Gmsh verified | Scaffold | Scaffold |
 | `occ_to_stl` | Implemented; focused tests pass, real Gmsh acceptance pending | Scaffold | Scaffold |
-| `manual_stl` | Implemented; independent source generator and runner added, real Gmsh acceptance pending | Scaffold | Scaffold |
+| `manual_stl` | Implemented; standalone source generator and full Mesh-to-CFD lifecycle contract registered; runtime acceptance pending | Scaffold | Scaffold |
 | `generic_planar_cut` | Implemented; focused tests pass, real Gmsh acceptance pending | Scaffold | Scaffold |
 
 The four routes are registered in `grid/case_catalog.json`. Registration is not equivalent to verification. Python `manual_stl` is now selectable as Not Verified; its source generator is independent of OCC-to-STL. Only Python `occ_native` is currently verified in the GUI.
@@ -42,3 +42,15 @@ The geometric core uses stable port identities `leg_1`, `leg_2`, and `leg_3`. Th
 - [ ] Stage-level event evidence and failure/interruption tests for every route.
 - [ ] Mesh-quality acceptance, CGNS handoff, OneFLOW ingestion, and CFD smoke verification for every implemented route/language.
 - [ ] Digitized experimental pressure data with figure/table provenance.
+
+
+## Manual STL verification scope
+
+The Manual STL route is explicitly wired to the shared
+`stl_to_gmsh → gmsh_to_cgns → cgns_to_oneflow → oneflow_cfd_solve`
+workflow for both dividing and combining configurations. Its lifecycle
+contract starts from the generated closed STL and treats the exact MSH 4.1
+output as the input to the shared conversion stages. This registers the
+complete verification path; it does not claim that CGNS handoff, OneFLOW
+ingestion, or CFD smoke has already passed. Those remain runtime acceptance
+items and must be evidenced by an end-to-end run.
