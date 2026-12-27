@@ -87,28 +87,47 @@ python -m unittest tools.verification.test_contract_catalog
 
 See [the staged architecture proposal](../../docs/plans/verification-contract-workbench.md).
 
-## Server-side candidate preflight gate
+## Candidate preflight and promotion protocol
 
-When an AI coding agent prepares a direct update to `hexin` through the
-GitHub API, it must first create a candidate commit on a temporary branch
-named `preflight/<candidate-commit-sha>` directly at the candidate commit.
-Creating the branch triggers `.github/workflows/preflight-gate.yml`, which runs only:
+AI-assisted direct updates to `hexin` must use a temporary candidate branch
+under `preflight/` rather than committing directly to `hexin`. Create the
+branch from the current `hexin` commit, then push the candidate commit(s) to
+that branch. Multiple repair commits may be pushed to the same candidate
+branch; each push starts a new validation run. The branch name is descriptive
+and must retain the `preflight/` prefix.
+
+Each run of `.github/workflows/preflight-gate.yml` checks out the exact event
+commit and verifies that the remote candidate branch still points to that
+commit. It then runs:
 
 ```bash
 python -m tools.verification.preflight
 ```
 
-The workflow does not compile OneFLOW, launch Gmsh/CGNS, generate meshes, or
-run CFD. Its temporary branch is deleted by an `always()` cleanup step,
-including when preflight fails. The AI agent promotes the candidate commit
-to `hexin` only after observing a successful workflow run for the exact
-candidate SHA and confirming that `hexin` still points to the original base
-commit. Promotion is a non-force compare-and-swap ref update; a concurrent
-branch update aborts promotion.
+The workflow also runs focused Python STL contract tests when relevant STL
+Python source or test files changed. A changed STL Python implementation must
+include a corresponding focused contract test. This is a narrow, deterministic
+gate: it does not compile the OneFLOW C++ runtime, launch Gmsh/CGNS, generate
+production meshes, or run CFD.
 
-This gate does not create a pull request or require human review. Normal
-GitHub Actions workflows still run after the candidate is promoted to
-`hexin`. Local Git users may also use the opt-in pre-commit hook.
+A candidate may be promoted only after its exact commit has passed the
+candidate workflow. The promotion job fetches the latest `hexin`, verifies
+that it is an ancestor of the candidate, and updates `hexin` with
+`force=false`. This is a fast-forward-only update: a stale or non-fast-forward
+candidate is rejected rather than overwriting newer mainline work. The job
+also verifies that the candidate branch has not moved since the validated
+event commit.
+
+The candidate branch is deleted only after promotion succeeds. If preflight
+or promotion fails, the branch is retained so the candidate can be inspected,
+repaired, and pushed again. After promotion, the workflow dispatches the
+normal Linux, Windows, Python Tooling, and Documentation CI workflows against
+`hexin`. The promoted base SHA is passed to Python Tooling so its automatic
+dispatch uses change-aware verification; a manual dispatch without a base
+SHA still runs the complete Change Gate.
+
+This protocol does not create a pull request or require human review. Local
+Git users may also use the opt-in pre-commit hook.
 
 The candidate workflow is an agent submission protocol, not a repository-wide
 server-side write restriction: an actor with direct write permission can still
