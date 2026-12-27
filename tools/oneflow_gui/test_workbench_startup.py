@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from tools.oneflow_gui.home_window import WorkbenchHomeWindow
 
@@ -31,9 +31,7 @@ class WorkbenchStartupTest(unittest.TestCase):
                     self.assertTrue(
                         any(
                             button.text() == "Engineering Compliance..."
-                            for button in window.findChildren(__import__(
-                                "PySide6.QtWidgets", fromlist=["QPushButton"]
-                            ).QPushButton)
+                            for button in window.findChildren(QPushButton)
                         )
                     )
                     self.assertFalse(

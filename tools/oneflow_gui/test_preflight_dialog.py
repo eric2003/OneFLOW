@@ -45,7 +45,7 @@ class PreflightWorkerTest(unittest.TestCase):
             self.assertIn("WARN:", results[0][2])
             args, kwargs = run.call_args
             self.assertEqual(
-                args[0][-3:],
+                args[0][1:],
                 ["-m", "tools.verification.preflight"],
             )
             self.assertEqual(kwargs["cwd"], root.resolve())
