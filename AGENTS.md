@@ -106,6 +106,27 @@ this assistant or another coding agent without relying on conversational memory.
    repository without a reason.
 3. Treat a user-reported test count as the pre-change baseline unless the user explicitly
    says otherwise. It is not evidence that new changes pass.
+4. Before editing repository code, run the deterministic engineering preflight from
+   the repository root:
+   `python -m tools.verification.preflight`.
+   Record its complete PASS/WARN/FAIL output as the task baseline. This is a
+   read-only contract check; it does not replace builds, integration tests, or
+   numerical validation.
+5. If the baseline reports failures, distinguish pre-existing findings from the
+   intended task. Do not attribute old findings to the new change, silently ignore
+   them, or expand the task to unrelated cleanup. If a baseline failure blocks the
+   target contract, resolve that first or explain why the task cannot safely proceed.
+   Keep the baseline output available for comparison.
+6. After every coherent code-change slice, rerun
+   `python -m tools.verification.preflight`. The change is not ready for normal
+   commit while it introduces a new preflight failure. Existing baseline failures
+   must remain explicitly identified; do not claim a clean pass when they remain.
+   Then run the narrowest relevant registered tests, using the Change Gate where
+   appropriate:
+   `python -m tools.verification.change_gate --changed`.
+7. If the checkout, Python runtime, or command execution is unavailable, say so
+   explicitly and do not claim that preflight was run. Use the exact-commit CI
+   result as pending/remote evidence, not as a fabricated local run.
 
 ### B. Choose one high-value mainline
 
