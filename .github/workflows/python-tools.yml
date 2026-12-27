@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      base_sha:
+        description: Base commit SHA for change-aware verification after an automated promotion
+        required: false
+        type: string
+        default: ""
   push:
     branches: [hexin]
     paths:
@@ -144,9 +149,20 @@ jobs:
       - name: Run change-aware verification gate
         if: github.event_name != 'workflow_dispatch'
         timeout-minutes: 15
+        env:
+          QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'offscreen' || '' }}
         run: python -m tools.verification.change_gate --base "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}"
-      - name: Run complete Change Gate (manual dispatch)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Run change-aware verification gate (promoted candidate)
+        if: github.event_name == 'workflow_dispatch' && inputs.base_sha != ''
+        timeout-minutes: 15
+        env:
+          QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'offscreen' || '' }}
+        run: python -m tools.verification.change_gate --base "${{ inputs.base_sha }}"
+      - name: Run complete Change Gate (manual dispatch without base)
+        if: github.event_name == 'workflow_dispatch' && inputs.base_sha == ''
+        timeout-minutes: 15
+        env:
+          QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'offscreen' || '' }}
         run: python -m tools.verification.change_gate --all
       - name: Test reusable pipe geometry family contract
         run: python -m unittest tools.mesh_contracts.test_pipe_geometry
