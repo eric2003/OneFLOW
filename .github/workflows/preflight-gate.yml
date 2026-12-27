@@ -21,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check out the exact candidate branch
+      - name: Check out the exact candidate revision
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Verify candidate revision
@@ -32,8 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           echo "Candidate ref: ${GITHUB_REF}"
-          echo "Candidate commit: $(git rev-parse HEAD)"
-          test "$(git symbolic-ref --short HEAD)" = "${GITHUB_REF#refs/heads/}"
+          echo "Event commit: ${GITHUB_SHA}"
+          echo "Checked out commit: $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git fetch --no-tags origin refs/heads/hexin:refs/remotes/origin/hexin
 
       - name: Configure runner-local OneFLOW runtime directories
