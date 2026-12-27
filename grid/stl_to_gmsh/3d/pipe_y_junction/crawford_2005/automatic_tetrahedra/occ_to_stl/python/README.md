@@ -4,8 +4,8 @@ This route is independent from the OCC Native volume-meshing route. It:
 
 1. Builds the Crawford benchmark fluid-domain geometry from the shared flow-independent junction model and the selected Dividing/Combining domain.
 2. Uses Gmsh/OpenCASCADE to generate a **surface-only** MSH 4.1 mesh.
-3. Exports the closed boundary as STL and exports separate named STL patches for `wall` and the three geometric ports.
-4. Reimports the closed STL through the shared region-aware STL-to-Gmsh volume pipeline.
+3. Exports the closed boundary as STL. Its region manifest uses `wall`, `inflow`, and `outflow` as the volume pipeline's parent regions, while preserving each geometric port as a named child subregion.
+4. Reimports the closed STL through the shared region-aware STL-to-Gmsh volume pipeline and validates that the port subregions exactly partition their parent regions.
 5. Validates MSH 4.1, non-empty boundary groups, and non-empty TETRA_4 volume elements.
 
 The source STL and intermediate surface mesh are kept under the external case workspace's `input/<flow-configuration>` directory. Generated volume meshes and reports are written under `results`; stage evidence is written under `events`.

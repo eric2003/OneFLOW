@@ -42,6 +42,15 @@ def _mesh_summary(flow: str) -> dict:
     }
 
 
+def _fake_surface_regions(_surface_mesh, region_names):
+    nodes = {
+        1: (0.0, 0.0, 0.0),
+        2: (1.0, 0.0, 0.0),
+        3: (0.0, 1.0, 0.0),
+    }
+    return nodes, {name: [(1, 2, 3)] for name in region_names}
+
+
 class CrawfordYJunctionOccToStlTest(unittest.TestCase):
     def test_python_option_is_selectable_but_not_claimed_verified(self):
         from tools.oneflow_gui.mesh_validation import mesh_case_implementation_options
@@ -50,10 +59,7 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
             ROOT, "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl"
         )
         self.assertEqual(options[0], ("python_reference", "Python (Not Verified)", False))
-        self.assertIn(
-            ("hybrid", "Hybrid (Not Implemented)", False),
-            options,
-        )
+        self.assertIn(("hybrid", "Hybrid (Not Implemented)", False), options)
         self.assertIn(
             ("native_cpp_geometry", "Native C++ (Not Implemented)", False),
             options,
@@ -72,25 +78,17 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                 self.assertIn("msh4", command)
                 return SimpleNamespace(stdout="surface meshed", stderr="", returncode=0)
 
-            def fake_export(surface_mesh, stl, region_names, **_kwargs):
-                self.assertTrue(surface_mesh.is_file())
-                self.assertEqual(region_names[0], "wall")
-                stl.parent.mkdir(parents=True, exist_ok=True)
-                stl.write_bytes(b"mock closed STL")
-                for name in region_names:
-                    (stl.parent / f"{stl.stem}.{name}.stl").write_bytes(b"mock region STL")
-                (stl.parent / "region_manifest.json").write_text(
-                    json.dumps({"schema": "oneflow.stl-surface-regions", "version": 1}),
-                    encoding="utf-8",
-                )
-                return {
-                    "region_triangle_counts": {name: 40 for name in region_names},
-                }
-
             def fake_volume(stl, output, gmsh, mesh_min, mesh_max, **kwargs):
                 generated_volume_calls.append((stl, output, kwargs))
                 self.assertTrue(stl.is_file())
                 self.assertEqual(mesh_min, mesh_max)
+                manifest = json.loads(
+                    (stl.parent / "region_manifest.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+                self.assertEqual(
+                    set(manifest["subregions"]), set(kwargs["physical_subregions"])
+                )
                 output.parent.mkdir(parents=True, exist_ok=True)
                 output.write_text("mock tetrahedral MSH 4.1", encoding="ascii")
                 return {"validated": True, "mesh_summary": _mesh_summary(
@@ -99,7 +97,11 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
 
             with (
                 patch.object(RUNNER_MODULE.subprocess, "run", side_effect=fake_gmsh),
-                patch.object(RUNNER_MODULE, "export_msh_surface_regions", side_effect=fake_export),
+                patch.object(
+                    RUNNER_MODULE,
+                    "read_msh_surface_regions",
+                    side_effect=_fake_surface_regions,
+                ),
                 patch.object(
                     RUNNER_MODULE,
                     "read_surface_triangles",
@@ -128,7 +130,7 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
             self.assertTrue(dividing_mesh.is_file())
             self.assertTrue(combining_mesh.is_file())
             self.assertEqual(len(generated_volume_calls), 2)
-            for flow, expected_roles, expected_subregions in (
+            for index, (flow, expected_roles, expected_subregions) in enumerate((
                 (
                     "dividing",
                     {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
@@ -139,7 +141,7 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                     {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
                     ["leg_1_inflow", "leg_2_inflow", "leg_3_outflow"],
                 ),
-            ):
+            )):
                 report_path = (
                     workspace / f"results/crawford_2005_y_junction_{flow}.occ_to_stl.report.json"
                 )
@@ -149,10 +151,15 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                 self.assertEqual(report["port_boundary_roles"], expected_roles)
                 self.assertEqual(report["mesh_summary"]["tetrahedron_elements"], 120)
                 self.assertTrue(Path(report["stl_file"]).is_file())
-                self.assertEqual(
-                    generated_volume_calls[0 if flow == "dividing" else 1][2]["physical_subregions"],
-                    expected_subregions,
+                call_stl, _mesh, call_options = generated_volume_calls[index]
+                self.assertEqual(call_options["physical_subregions"], expected_subregions)
+                manifest = json.loads(
+                    (call_stl.parent / "region_manifest.json").read_text(encoding="utf-8")
                 )
+                self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+                self.assertEqual(set(manifest["subregions"]), set(expected_subregions))
+                for name, role in expected_roles.items():
+                    self.assertEqual(manifest["subregions"][f"{name}_{role}"]["parent_region"], role)
                 for stage in (
                     "source_geometry_generation",
                     "surface_mesh_generation",
@@ -189,14 +196,6 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                 output.write_text("surface MSH", encoding="ascii")
                 return SimpleNamespace(stdout="", stderr="", returncode=0)
 
-            def fake_export(_surface, stl, region_names, **_kwargs):
-                captured["regions"] = tuple(region_names)
-                stl.write_bytes(b"STL shell")
-                for name in region_names:
-                    (stl.parent / f"{stl.stem}.{name}.stl").write_bytes(b"patch")
-                (stl.parent / "region_manifest.json").write_text("{}", encoding="utf-8")
-                return {"region_triangle_counts": {name: 10 for name in region_names}}
-
             def fake_volume(stl, output, *_args, **_kwargs):
                 captured["volume_input"] = stl
                 output.write_bytes(b"volume mesh")
@@ -204,7 +203,11 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
 
             with (
                 patch.object(RUNNER_MODULE.subprocess, "run", side_effect=fake_gmsh),
-                patch.object(RUNNER_MODULE, "export_msh_surface_regions", side_effect=fake_export),
+                patch.object(
+                    RUNNER_MODULE,
+                    "read_msh_surface_regions",
+                    side_effect=_fake_surface_regions,
+                ),
                 patch.object(
                     RUNNER_MODULE,
                     "read_surface_triangles",
@@ -221,9 +224,15 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
 
             self.assertIn("-2", captured["command"])
             self.assertTrue(str(captured["volume_input"]).endswith(".occ.stl"))
+            manifest = json.loads(
+                (captured["volume_input"].parent / "region_manifest.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
             self.assertEqual(
-                captured["regions"],
-                ("wall", "leg_1_outflow", "leg_2_outflow", "leg_3_inflow"),
+                set(manifest["subregions"]),
+                {"leg_1_outflow", "leg_2_outflow", "leg_3_inflow"},
             )
 
 

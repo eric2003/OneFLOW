@@ -37,8 +37,9 @@ from y_junction_occ import (  # noqa: E402
 from grid.stl_to_gmsh.converter import inspect_msh4  # noqa: E402
 from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles  # noqa: E402
 from grid.stl_to_gmsh.surface_mesh_export import (  # noqa: E402
-    export_msh_surface_regions,
+    read_msh_surface_regions,
     sha256_file,
+    write_binary_stl,
 )
 from tools.verification.implementation_events import (  # noqa: E402
     ImplementationStageEvent,
@@ -100,11 +101,79 @@ def _export_occ_surface(
     mesh_size_mm: float,
 ) -> dict[str, Any]:
     """Export a closed OCC-derived shell and independently addressable port patches."""
-    artifacts = export_msh_surface_regions(
-        surface_mesh,
-        stl,
-        region_names,
+    nodes, grouped_faces = read_msh_surface_regions(surface_mesh, region_names)
+    port_faces: dict[str, list[tuple[int, int, int]]] = {
+        "inflow": [], "outflow": [],
+    }
+    subregion_records: dict[str, dict[str, Any]] = {}
+    region_triangle_counts: dict[str, int] = {}
+
+    wall_faces = grouped_faces["wall"]
+    wall_patch = stl.parent / f"{stl.stem}.wall.stl"
+    write_binary_stl(
+        wall_patch, nodes, wall_faces, "wall",
         header_prefix="OneFLOW Crawford Y-junction OCC-to-STL",
+    )
+    region_triangle_counts["wall"] = len(wall_faces)
+    region_records = {
+        "wall": {
+            "file": wall_patch.name,
+            "sha256": sha256_file(wall_patch),
+            "triangle_count": len(wall_faces),
+        }
+    }
+
+    for port in LEG_IDS:
+        role = boundary_mapping["port_boundary_roles"][port]
+        name = f"{port}_{role}"
+        faces = grouped_faces[name]
+        port_faces[role].extend(faces)
+        patch = stl.parent / f"{stl.stem}.{name}.stl"
+        write_binary_stl(
+            patch, nodes, faces, name,
+            header_prefix="OneFLOW Crawford Y-junction OCC-to-STL",
+        )
+        subregion_records[name] = {
+            "parent_region": role,
+            "file": patch.name,
+            "sha256": sha256_file(patch),
+            "triangle_count": len(faces),
+        }
+        region_triangle_counts[name] = len(faces)
+
+    for role in ("inflow", "outflow"):
+        faces = port_faces[role]
+        if not faces:
+            raise RuntimeError(f"Crawford Y-junction has no {role} port triangles")
+        patch = stl.parent / f"{stl.stem}.{role}.stl"
+        write_binary_stl(
+            patch, nodes, faces, role,
+            header_prefix="OneFLOW Crawford Y-junction OCC-to-STL",
+        )
+        region_records[role] = {
+            "file": patch.name,
+            "sha256": sha256_file(patch),
+            "triangle_count": len(faces),
+        }
+        region_triangle_counts[role] = len(faces)
+
+    closed_faces = [*wall_faces, *port_faces["inflow"], *port_faces["outflow"]]
+    write_binary_stl(
+        stl, nodes, closed_faces, "closed-fluid-domain",
+        header_prefix="OneFLOW Crawford Y-junction OCC-to-STL",
+    )
+    region_manifest = {
+        "schema": "oneflow.stl-surface-regions",
+        "version": 1,
+        "organization": "partitioned",
+        "closed_surface_sha256": sha256_file(stl),
+        "regions": region_records,
+        "subregions": subregion_records,
+    }
+    region_manifest_path = stl.parent / "region_manifest.json"
+    region_manifest_path.write_text(
+        json.dumps(region_manifest, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
     )
     geometry_manifest = {
         "schema": "oneflow.stl-geometry-manifest",
@@ -133,7 +202,7 @@ def _export_occ_surface(
         "stl_file": stl.name,
         "stl_sha256": sha256_file(stl),
         "region_manifest": "region_manifest.json",
-        "region_triangle_counts": artifacts["region_triangle_counts"],
+        "region_triangle_counts": region_triangle_counts,
     }
     manifest_path = stl.with_suffix(".geometry.json")
     manifest_path.write_text(
@@ -194,7 +263,7 @@ def run_case(
     stl_file.unlink(missing_ok=True)
     stl_file.with_suffix(".geometry.json").unlink(missing_ok=True)
     (inputs / "region_manifest.json").unlink(missing_ok=True)
-    for name in region_names:
+    for name in ("wall", "inflow", "outflow", *region_names[1:]):
         (inputs / f"{stl_file.stem}.{name}.stl").unlink(missing_ok=True)
     mesh_file.unlink(missing_ok=True)
     mesh_file.with_suffix(".report.json").unlink(missing_ok=True)
