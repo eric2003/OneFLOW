@@ -29,4 +29,6 @@ The focused orchestration and event-contract tests are in
 has passed on Linux and Windows for both Dividing and Combining configurations,
 including STL reimport, MSH 4.1 output, tetrahedral volume elements, and all five
 required Physical Groups. The Catalog marks Python as Implemented; Hybrid and C++
-remain Not Implemented.
+remain Not Implemented. The real-Gmsh Linux/Windows acceptance was exercised in
+GitHub Actions run `52131838365`; that workflow's overall failure belongs to the
+separate Manual STL route, not this OCC-to-STL route.
