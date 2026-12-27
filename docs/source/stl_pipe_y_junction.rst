@@ -99,10 +99,12 @@ The directory scaffold exists for all 12 route/implementation pairs, and all
 four route variants are registered in the GUI catalog. Python OCC Native is
 implemented and verified with real Gmsh on Linux and Windows. Python OCC-to-STL
 and Generic Planar Cut have independent runners and focused tests, but real
-Gmsh acceptance is pending. Python Manual STL has no independent runner yet.
-All Hybrid and Native C++ slots remain scaffolds and are disabled in the GUI
-until substantive CORE implementations and their tests exist. A Python
-launcher that merely invokes a C++ core is not Hybrid.
+Gmsh acceptance is pending. Python Manual STL now has an independent
+Cartesian-grid source-STL generator and region-aware volume-mesh runner. Its
+faceted source grid is an approximation; real Gmsh acceptance, source-grid
+sensitivity and mesh-quality checks remain pending. Hybrid and Native C++
+slots remain scaffolds until substantive CORE implementations and their tests
+exist. A Python launcher that merely invokes a C++ core is not Hybrid.
 The implementation ledger is
 :file:`../../grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/IMPLEMENTATION_STATUS.md`.
 
