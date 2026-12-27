@@ -56,6 +56,33 @@ def _has_case_id_status_tuple_branch(source: str, function_name: str) -> bool:
     return False
 
 
+def _has_legacy_status_access(source: str) -> bool:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return True
+    implementation_names = {"cpp", "hybrid", "implementation", "variant"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            if (
+                node.value.id in implementation_names
+                and isinstance(node.slice, ast.Constant)
+                and node.slice.value == "status"
+            ):
+                return True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if (
+                isinstance(node.func.value, ast.Name)
+                and node.func.value.id in implementation_names
+                and node.func.attr == "get"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and node.args[0].value == "status"
+            ):
+                return True
+    return False
+
+
 def audit_case_status_contract(repository_root: Path) -> tuple[str, ...]:
     """Check catalog status pairs and ensure GUI/test status flow remains catalog-driven."""
     root = Path(repository_root).resolve()
@@ -104,4 +131,21 @@ def audit_case_status_contract(repository_root: Path) -> tuple[str, ...]:
             issues.append("Crawford GUI status test must use the shared status formatter")
         if _has_case_id_status_tuple_branch(test_source, test_function):
             issues.append("Crawford GUI status test must not maintain a route-ID-to-status mapping")
+        if _has_legacy_status_access(test_source):
+            issues.append("Mesh Validation tests must not read the legacy combined implementation status field")
+    repository_test_path = root / "tools/oneflow_gui/test_case_repository.py"
+    try:
+        repository_test_source = repository_test_path.read_text(encoding="utf-8")
+    except OSError as error:
+        issues.append(f"Case repository test source is unavailable: {error}")
+    else:
+        repository_keys = _function_string_keys(
+            repository_test_source,
+            "test_multi_implementation_case_loads_without_case_level_script",
+        )
+        if not {"implementation_status", "verification_status"} <= repository_keys:
+            issues.append(
+                "Case repository multi-implementation fixture must declare both "
+                "implementation_status and verification_status"
+            )
     return tuple(dict.fromkeys(issues))

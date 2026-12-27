@@ -91,8 +91,12 @@ class PythonCaseCommandTest(unittest.TestCase):
                         "kind": "python",
                         "implementations": [
                             {"id": "python_reference", "kind": "python",
+                             "implementation_status": "Implemented",
+                             "verification_status": "Not Assessed",
                              "script": "grid/sample/python/run_case.py"},
                             {"id": "native_cpp_geometry", "kind": "cpp",
+                             "implementation_status": "Implemented",
+                             "verification_status": "Not Assessed",
                              "script": "grid/sample/cpp/run_case.py"},
                         ],
                     },

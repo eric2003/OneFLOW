@@ -335,7 +335,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             )
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
             self.assertEqual(cpp["kind"], "cpp")
-            self.assertEqual(cpp["status"], "Implemented")
+            self.assertEqual(cpp["implementation_status"], "Implemented")
             self.assertTrue((root / cpp["script"]).is_file())
         ordered_3d_ids = [
             case_id
@@ -4051,8 +4051,12 @@ class HybridCppInventoryTest(unittest.TestCase):
             self.assertIn("Hybrid", hybrid.get("label", ""), entry["id"])
             for cpp in cpp_routes:
                 self.assertNotEqual(cpp.get("id"), "hybrid", entry["id"])
-                if cpp.get("status") in {"Not Implemented", "Not Applicable"}:
-                    self.assertEqual(hybrid.get("status"), cpp.get("status"), entry["id"])
+                if cpp.get("implementation_status") in {"Not Implemented", "Not Applicable"}:
+                    self.assertEqual(
+                        hybrid.get("implementation_status"),
+                        cpp.get("implementation_status"),
+                        entry["id"],
+                    )
                     self.assertIsNone(cpp.get("script"), entry["id"])
                     self.assertIsNone(cpp.get("command"), entry["id"])
                     self.assertIsNone(hybrid.get("script"), entry["id"])
@@ -4268,7 +4272,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                  or item.get("workspace_component") == "hybrid"),
                 None,
             )
-            if cpp is None or hybrid is None or cpp.get("status") == "Not Applicable":
+            if cpp is None or hybrid is None or cpp.get("implementation_status") == "Not Applicable":
                 continue
 
             case_directory = root / entry["directory"]
@@ -4322,7 +4326,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                      if _is_cpp_workspace_implementation(item) and item.get("id") != "hybrid"),
                     None,
                 )
-                if cpp is None or cpp.get("status") == "Not Applicable":
+                if cpp is None or cpp.get("implementation_status") == "Not Applicable":
                     continue
                 hybrid = next(item for item in implementations if item.get("id") == "hybrid")
                 cpp_workspace = mesh_validation_workspace(
@@ -4856,7 +4860,7 @@ class CrawfordManualStlCatalogTest(unittest.TestCase):
         hybrid.pop("reason")
         errors = validate_case(self.root, entry)
         self.assertTrue(any(
-            "with status 'Not Implemented' requires a non-empty reason" in error
+            "Not Implemented requires a non-empty implementation reason" in error
             for error in errors
         ))
 
