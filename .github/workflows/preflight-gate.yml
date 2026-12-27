@@ -67,6 +67,9 @@ jobs:
           ).splitlines()
           stl_source_changed = any(
               path.startswith(("grid/stl_import/", "grid/stl_to_gmsh/"))
+              and PurePosixPath(path).suffix.lower() in {
+                  ".py", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"
+              }
               for path in changed
           )
           test_paths = sorted({
