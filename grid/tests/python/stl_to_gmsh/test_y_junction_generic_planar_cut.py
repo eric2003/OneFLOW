@@ -90,7 +90,7 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         source = RUNNER.read_text(encoding="utf-8")
         self.assertIn('region_surface_topology="reparametrize_uniform"', source)
         self.assertIn("gmsh_algorithm_3d=10", source)
-        manual_runner = RUNNER.parents[1] / "manual_stl/python/run_case.py"
+        manual_runner = RUNNER.parents[2] / "manual_stl/python/run_case.py"
         manual_source = manual_runner.read_text(encoding="utf-8")
         self.assertIn('region_surface_topology="reparametrize_uniform"', manual_source)
         self.assertIn("gmsh_algorithm_3d=10", manual_source)
