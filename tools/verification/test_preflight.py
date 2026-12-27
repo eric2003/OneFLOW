@@ -70,7 +70,7 @@ class ChangePreflightTest(unittest.TestCase):
                     "schema": "oneflow.case-catalog", "version": 1,
                     "cases": [{
                         "id": "fixture", "directory": "grid/fixture",
-                        "execution": {"implementations": [{
+                        "execution": {"kind": "python", "implementations": [{
                             "id": "python", "kind": "python",
                             "script": "grid/fixture/run_case.py",
                             "implementation_status": "Implemented",

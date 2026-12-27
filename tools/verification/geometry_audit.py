@@ -345,7 +345,7 @@ def _audit_case_catalog(
                     issues.append(f"{case_id}: {implementation_status} implementation {implementation_id} must not declare an executable command")
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
-                    issues.append(f"{case_id}: {status} implementation {implementation_id} must explain why it is unavailable")
+                    issues.append(f"{case_id}: {implementation_status} implementation {implementation_id} must explain why it is unavailable")
                 if kind not in ("python", "hybrid", "cpp"):
                     issues.append(f"{case_id}: unsupported implementation kind {kind!r}")
                 continue
