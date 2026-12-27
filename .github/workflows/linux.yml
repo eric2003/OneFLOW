@@ -1,7 +1,7 @@
 # This is a basic workflow to help you get started with Actions
 
 name: "OneFLOW CI - Linux"
-run-name: ${{ inputs.commit_subject || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
+run-name: ${{ github.event.inputs.commit_subject || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
 
 # Controls when the workflow will run
 on:

@@ -1,5 +1,5 @@
 name: "OneFLOW CI - Python Tooling"
-run-name: ${{ inputs.commit_subject || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
+run-name: ${{ github.event.inputs.commit_subject || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
 
 on:
   workflow_dispatch:
