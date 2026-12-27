@@ -483,7 +483,9 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         path = root / "grid/case_catalog.json"
         catalog = json.loads(path.read_text(encoding="utf-8"))
         catalog["cases"][0]["execution"]["implementations"][1] = {
-            "id": "cpp", "kind": "cpp", "status": "Not Applicable",
+            "id": "cpp", "kind": "cpp",
+            "implementation_status": "Not Applicable",
+            "verification_status": "Not Applicable",
             "reason": "This case is a Python-only reference entry.",
         }
         path.write_text(json.dumps(catalog), encoding="utf-8")

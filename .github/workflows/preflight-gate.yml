@@ -55,6 +55,10 @@ jobs:
 
       - name: Run deterministic engineering preflight
         run: python -m tools.verification.preflight
+      - name: Run focused catalog and status contract tests
+        run: |
+          python tools/test_mesh_cases.py
+          python -m unittest tools.verification.test_preflight tools.verification.test_geometry_audit tools.verification.test_geometry_implementation_audit
 
       - name: Run focused tests for changed STL Python slices
         shell: bash

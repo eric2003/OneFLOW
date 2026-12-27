@@ -937,6 +937,8 @@ class MeshCaseCatalogTest(unittest.TestCase):
                     "implementations": [{
                         "id": "cpp_target",
                         "kind": "hybrid",
+                        "implementation_status": "Implemented",
+                        "verification_status": "Not Assessed",
                         "target_kind": "cpp",
                         "workspace_component": "cpp",
                         "migration": {"status": "in_progress"},
@@ -972,6 +974,8 @@ class MeshCaseCatalogTest(unittest.TestCase):
                         {
                             "id": "cpp_native",
                             "kind": "cpp",
+                            "implementation_status": "Implemented",
+                            "verification_status": "Not Assessed",
                             "runner": "native_cli",
                             "command": "sample-native",
                         }
