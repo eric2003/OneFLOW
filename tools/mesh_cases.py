@@ -42,6 +42,12 @@ def load_repository_catalog(
     return catalog
 
 
+def _has_registered_implementations(execution: dict[str, Any]) -> bool:
+    """Return whether the Case declares implementation-specific entry points."""
+    implementations = execution.get("implementations")
+    return isinstance(implementations, list) and bool(implementations)
+
+
 def _is_metadata_only_python_execution(execution: dict[str, Any]) -> bool:
     """Return whether a Python Case is registration-only and has no runnable variants."""
     variants = execution.get("implementations")
@@ -90,13 +96,21 @@ def load_catalog(catalog_path: Path) -> dict[str, Any]:
             raise ValueError(f"Case {case_id} dimension must be 2 or 3 when provided")
         if python_case:
             script = execution.get("script")
+            has_implementations = _has_registered_implementations(execution)
+            if script is not None and (
+                not isinstance(script, str) or not script
+            ):
+                raise ValueError(
+                    f"Python case {case_id} execution.script must be a non-empty path when provided"
+                )
             if (
-                (not isinstance(script, str) or not script)
+                script is None
+                and not has_implementations
                 and not _is_metadata_only_python_execution(execution)
             ):
                 raise ValueError(
-                    f"Python case {case_id} must have execution.script "
-                    "unless every implementation is registration-only"
+                    f"Python case {case_id} must declare execution.script "
+                    "or implementation-specific execution.implementations"
                 )
         elif execution is not None:
             raise ValueError(f"Case {case_id} has an unsupported execution kind")
@@ -258,9 +272,16 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                     errors.append(f"{case_id}: execution implementations must be an array")
                     variants = []
                 metadata_only = _is_metadata_only_python_execution(execution)
-                if not isinstance(script, str) or not script:
-                    if not metadata_only:
-                        errors.append(f"{case_id}: Python execution requires a script")
+                if script is None:
+                    if not variants and not metadata_only:
+                        errors.append(
+                            f"{case_id}: Python execution requires execution.script "
+                            "when no implementation-specific entries are declared"
+                        )
+                elif not isinstance(script, str) or not script:
+                    errors.append(
+                        f"{case_id}: Python execution script must be a non-empty path when provided"
+                    )
                 else:
                     script_path = resolve_case_path(
                         repository_root, script, f"Python execution script for {case_id}"

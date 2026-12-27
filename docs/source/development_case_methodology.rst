@@ -170,10 +170,20 @@ Catalog and GUI registration
 
 Register each runnable implementation in ``grid/case_catalog.json`` with
 a unique ID, descriptive title, source directory, family ``group``, and
-spatial ``dimension`` when known. A Python reference entry also declares
-its execution kind and shared runner script. Keep the conceptual Case name
-and implementation variant visible in the title, but avoid encoding every
-configuration option into the name.
+spatial ``dimension`` when known.
+
+For a legacy single-runner Python Case, declare ``execution.kind`` and
+``execution.script``. For a Case with
+``execution.implementations``, each runnable implementation declares its
+own ``script`` or supported native ``command``. The Case-level
+``execution.script`` is optional for this modern multi-implementation form;
+if retained for compatibility, it must still point to a valid file. Do not
+require developers to duplicate an implementation entry point at the Case
+level. A Case with multiple implementations requires an explicit
+implementation selection; a sole implementation can be selected
+unambiguously. Keep the conceptual Case name and implementation variant
+visible in the title, but avoid encoding every configuration option into
+the name.
 
 The GUI is a selector, not the source of truth. It should read the catalog
 and show:

@@ -96,6 +96,44 @@ class MeshCaseCatalogTest(unittest.TestCase):
                 any("system/legacy_fixture_reference.f90" in item for item in violations)
             )
 
+    def test_multi_implementation_case_does_not_require_top_level_script(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entry = next(
+            case for case in catalog["cases"]
+            if len((case.get("execution") or {}).get("implementations", [])) > 1
+        )
+        entry["execution"].pop("script", None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            catalog_path = Path(directory) / "case_catalog.json"
+            catalog_path.write_text(json.dumps({
+                "schema": "oneflow.case-catalog",
+                "version": 1,
+                "cases": [entry],
+            }), encoding="utf-8")
+            loaded = load_catalog(catalog_path)
+
+        self.assertEqual(validate_case(REPOSITORY_ROOT, loaded["cases"][0]), [])
+
+    def test_legacy_python_case_without_implementations_still_requires_script(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entry = next(
+            case for case in catalog["cases"]
+            if (case.get("execution") or {}).get("kind") == "python"
+            and not (case.get("execution") or {}).get("implementations")
+        )
+        entry["execution"].pop("script", None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            catalog_path = Path(directory) / "case_catalog.json"
+            catalog_path.write_text(json.dumps({
+                "schema": "oneflow.case-catalog",
+                "version": 1,
+                "cases": [entry],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "execution.script"):
+                load_catalog(catalog_path)
+
     def test_multi_implementation_case_rejects_legacy_default(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         entry = next(
