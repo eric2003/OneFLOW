@@ -188,7 +188,7 @@
       "hybrid",
       "cpp"
     ],
-    "status": "partial_python_occ_native_occ_to_stl_generic_planar_cut_manual_stl_runner_added_hybrid_cpp_pending",
-    "note": "Python occ_native is verified with real Gmsh on Linux and Windows. Python occ_to_stl and generic_planar_cut have independent runners and focused tests, with real Gmsh acceptance pending. Python manual_stl now has an independent Cartesian-grid source-STL generator and volume-mesh runner; real Gmsh, source-grid sensitivity, and mesh-quality acceptance remain pending. All Hybrid and Native C++ implementations remain scaffold-only."
+    "status": "python_occ_native_and_occ_to_stl_verified_manual_stl_and_generic_planar_cut_pending_hybrid_cpp_pending",
+    "note": "Python occ_native and occ_to_stl have passed real Gmsh acceptance on Linux and Windows for both dividing and combining configurations. Python manual_stl has an independent Cartesian-grid source-STL generator and runner, but real Gmsh volume-mesh generation timed out at the 60-second limit on both platforms; this route is not selected for the active workflow. Python generic_planar_cut has an independent runner and focused tests, with real Gmsh acceptance pending. All Hybrid and Native C++ implementations remain scaffold-only."
   }
 }

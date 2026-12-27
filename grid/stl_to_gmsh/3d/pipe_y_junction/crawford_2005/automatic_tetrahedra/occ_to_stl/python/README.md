@@ -25,6 +25,8 @@ The default flow configuration is `both`. Dividing maps `leg_3` to inflow and `l
 ## Verification
 
 The focused orchestration and event-contract tests are in
-`grid/tests/python/stl_to_gmsh/test_y_junction_occ_to_stl.py`. The Catalog currently
-marks the Python implementation **Not Verified** until a real Gmsh run validates
-both flow configurations. Hybrid and C++ remain Not Implemented.
+`grid/tests/python/stl_to_gmsh/test_y_junction_occ_to_stl.py`. Real Gmsh acceptance
+has passed on Linux and Windows for both Dividing and Combining configurations,
+including STL reimport, MSH 4.1 output, tetrahedral volume elements, and all five
+required Physical Groups. The Catalog marks Python as Implemented; Hybrid and C++
+remain Not Implemented.

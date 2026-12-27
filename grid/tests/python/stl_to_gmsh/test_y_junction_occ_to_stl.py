@@ -52,13 +52,13 @@ def _fake_surface_regions(_surface_mesh, region_names):
 
 
 class CrawfordYJunctionOccToStlTest(unittest.TestCase):
-    def test_python_option_is_selectable_but_not_claimed_verified(self):
+    def test_python_option_is_selectable_and_catalog_marks_it_implemented(self):
         from tools.oneflow_gui.mesh_validation import mesh_case_implementation_options
 
         options = mesh_case_implementation_options(
             ROOT, "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl"
         )
-        self.assertEqual(options[0], ("python_reference", "Python (Not Verified)", False))
+        self.assertEqual(options[0], ("python_reference", "Python", False))
         self.assertIn(("hybrid", "Hybrid (Not Implemented)", False), options)
         self.assertIn(
             ("native_cpp_geometry", "Native C++ (Not Implemented)", False),

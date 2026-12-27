@@ -4812,8 +4812,7 @@
             "label": "Python",
             "kind": "python",
             "workspace_component": "python",
-            "status": "Not Verified",
-            "reason": "The independent OCC surface export, STL reimport, and region-aware volume-mesh runner is registered; real Gmsh execution and mesh acceptance are pending.",
+            "status": "Implemented",
             "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py",
             "work_languages": [
               "python"
