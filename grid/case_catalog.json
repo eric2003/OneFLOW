@@ -4933,14 +4933,15 @@
         "implementations": [
           {
             "id": "python_reference",
-            "label": "Python (Not Implemented)",
+            "label": "Python (Not Verified)",
             "kind": "python",
             "workspace_component": "python",
-            "status": "Not Implemented",
-            "reason": "The Python reference implementation has not yet implemented an independent Crawford Y-junction source-STL generator and its automatic tetrahedral volume-mesh workflow.",
+            "status": "Not Verified",
+            "reason": "An independent Cartesian-grid source-STL generator and region-aware volume-mesh runner are implemented; real Gmsh execution, source-grid sensitivity, and mesh-quality acceptance for dividing and combining remain pending.",
             "work_languages": [
               "python"
-            ]
+            ],
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/manual_stl/python/run_case.py"
           },
           {
             "id": "hybrid",
@@ -4965,7 +4966,8 @@
               "cpp"
             ]
           }
-        ]
+        ],
+        "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/manual_stl/python/run_case.py"
       },
       "dimension": 3,
       "benchmark_family": "pipe_y_junction",
@@ -4979,7 +4981,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "independent_y_junction_source_stl",
-        "notes": "Scaffold registration only. Must independently generate source STL; it must not alias OCC-to-STL output."
+        "notes": "Independent Python polygonization of the benchmark's finite cylindrical legs and common-bore junction core; no OCC-to-STL source reuse. The faceted source-grid approximation requires real Gmsh and mesh-quality acceptance."
       },
       "port_identities": [
         "leg_1",
