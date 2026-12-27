@@ -156,9 +156,10 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                 for stage in (
                     "source_geometry_generation",
                     "surface_mesh_generation",
+                    "surface_mesh_validation",
                     "surface_export",
                     "volume_mesh_generation",
-                    "surface_validation",
+                    "volume_mesh_validation",
                 ):
                     event_file = workspace / f"events/{stage}.{flow}.events.jsonl"
                     records = [

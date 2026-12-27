@@ -241,6 +241,12 @@ def run_case(
             ) from error
         if not surface_mesh.is_file() or surface_mesh.stat().st_size <= 0:
             raise RuntimeError("Gmsh did not produce the OCC surface MSH file")
+    with ImplementationStageEvent(
+        events / f"surface_mesh_validation.{flow_configuration}.events.jsonl",
+        "surface_mesh_validation",
+        implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_to_gmsh.gmsh_msh",
+    ):
         _nodes, surface_regions, msh_version = read_surface_triangles(
             surface_mesh, required_groups=region_names
         )
@@ -295,8 +301,8 @@ def run_case(
             )
 
     with ImplementationStageEvent(
-        events / f"surface_validation.{flow_configuration}.events.jsonl",
-        "surface_validation",
+        events / f"volume_mesh_validation.{flow_configuration}.events.jsonl",
+        "volume_mesh_validation",
         implementation_id=IMPLEMENTATION_ID,
         module="run_case",
     ):
