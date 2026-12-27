@@ -4825,7 +4825,8 @@
             "status": "Not Implemented",
             "reason": "The native C++ implementation has not yet implemented OCC source-shell export, STL reimport, three-port identity preservation, and volume meshing."
           }
-        ]
+        ],
+        "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py"
       },
       "dimension": 3,
       "benchmark_family": "pipe_y_junction",
