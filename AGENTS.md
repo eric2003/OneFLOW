@@ -134,6 +134,23 @@ this assistant or another coding agent without relying on conversational memory.
    failing hook to publish code. The hook is local opt-in and is not a substitute
    for running the Change Gate or the required technical tests.
 
+9. For GitHub API delivery to `hexin`, use the server-side candidate gate
+   before moving the branch. Create a candidate commit whose sole parent is the
+   inspected `hexin` base SHA, then create a temporary branch named
+   `preflight/<candidate-commit-sha>` at that commit. The repository
+   `.github/workflows/preflight-gate.yml` workflow runs only the read-only
+   engineering preflight for this temporary branch and deletes the branch in
+   an `always()` cleanup step. Poll the Actions run for that exact branch and
+   candidate SHA; do not promote while it is queued/in progress, if it failed,
+   or if its head SHA does not match. Only after a successful run, re-read
+   `hexin` and move it to the candidate commit with a non-force
+   compare-and-swap update using the original base SHA as `expected_sha`.
+   If `hexin` moved, stop and rebuild the candidate on the new base. Do not
+   create the final commit directly on `hexin` before preflight. Do not create
+   a PR or run the full CI as part of this fast gate; the normal workflows run
+   after promotion. If the candidate workflow cannot be observed and verified,
+   do not bypass the gate.
+
 ### B. Choose one high-value mainline
 
 Before editing, identify one concrete mainline and explain briefly:

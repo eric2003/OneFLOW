@@ -87,6 +87,35 @@ python -m unittest tools.verification.test_contract_catalog
 
 See [the staged architecture proposal](../../docs/plans/verification-contract-workbench.md).
 
+## Server-side candidate preflight gate
+
+When an AI coding agent prepares a direct update to `hexin` through the
+GitHub API, it must first create a candidate commit on a temporary branch
+named `preflight/<candidate-commit-sha>`. Creating that branch triggers
+`.github/workflows/preflight-gate.yml`, which runs only:
+
+```bash
+python -m tools.verification.preflight
+```
+
+The workflow does not compile OneFLOW, launch Gmsh/CGNS, generate meshes, or
+run CFD. Its temporary branch is deleted by an `always()` cleanup step,
+including when preflight fails. The AI agent promotes the candidate commit
+to `hexin` only after observing a successful workflow run for the exact
+candidate SHA and confirming that `hexin` still points to the original base
+commit. Promotion is a non-force compare-and-swap ref update; a concurrent
+branch update aborts promotion.
+
+This gate does not create a pull request or require human review. Normal
+GitHub Actions workflows still run after the candidate is promoted to
+`hexin`. Local Git users may also use the opt-in pre-commit hook.
+
+The candidate workflow is an agent submission protocol, not a repository-wide
+server-side write restriction: an actor with direct write permission can still
+bypass it unless GitHub branch protection or a ruleset requires an appropriate
+status check. Do not describe this workflow alone as protection against every
+possible direct push.
+
 ## Combined read-only catalog
 
 `contract_catalog.py` now exposes `load_contract_catalog(repository_root)`,

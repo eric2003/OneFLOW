@@ -1,0 +1,42 @@
+name: OneFLOW Preflight Gate
+
+on:
+  create:
+
+permissions:
+  contents: write
+
+jobs:
+  preflight:
+    if: github.event.ref_type == 'branch' && startsWith(github.event.ref, 'preflight/')
+    name: Engineering contract preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out candidate commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up repository Python toolchain
+        uses: ./.github/actions/setup-python
+        with:
+          profile: tooling
+
+      - name: Run deterministic engineering preflight
+        run: python -m tools.verification.preflight
+
+      - name: Delete temporary candidate branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_BRANCH: ${{ github.event.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CANDIDATE_BRANCH" ]]; then
+            echo "Candidate branch name is empty; refusing cleanup."
+            exit 1
+          fi
+          gh api --method DELETE \
+            "repos/${GITHUB_REPOSITORY}/git/refs/heads/${CANDIDATE_BRANCH}"
