@@ -4624,11 +4624,11 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                         for item in items
                     }
                     self.assertEqual(set(by_implementation), expected_implementations)
-                    if case_id in (*route_ids[:2], route_ids[3]):
+                    if case_id in route_ids:
                         self.assertFalse(by_implementation["python_reference"].isDisabled())
                         self.assertTrue(by_implementation["hybrid"].isDisabled())
                         self.assertTrue(by_implementation["native_cpp_geometry"].isDisabled())
-                        if case_id in (route_ids[1], route_ids[3]):
+                        if case_id in (route_ids[1], route_ids[2], route_ids[3]):
                             self.assertIn("Not Verified", by_implementation["python_reference"].toolTip(0))
                     else:
                         self.assertTrue(all(item.isDisabled() for item in items))
@@ -4786,61 +4786,26 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
 
 
 
-class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
+class CrawfordManualStlCatalogTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(__file__).resolve().parents[2]
         from tools.mesh_cases import load_catalog
 
-        self.catalog_path = self.root / "grid" / "case_catalog.json"
-        self.catalog = load_catalog(self.catalog_path)
-        self.route_ids = (
-            "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl",
-        )
+        self.catalog = load_catalog(self.root / "grid" / "case_catalog.json")
+        self.case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl"
 
-    def _entry(self, case_id):
+    def _entry(self):
         return copy.deepcopy(next(
-            entry for entry in self.catalog["cases"] if entry["id"] == case_id
+            entry for entry in self.catalog["cases"] if entry["id"] == self.case_id
         ))
 
-    def test_scaffold_routes_load_validate_and_remain_non_executable(self):
-        from tools.oneflow_gui.case_repository import (
-            build_case_command, load_cases,
-        )
-        from tools.mesh_cases import validate_case
-
-        cases = {case.case_id: case for case in load_cases(self.root)}
-        for case_id in self.route_ids:
-            with self.subTest(case_id=case_id):
-                entry = self._entry(case_id)
-                self.assertEqual(validate_case(self.root, entry), [])
-                case = cases[case_id]
-                self.assertIsNone(case.execution_script)
-                self.assertEqual(case.implementations, ())
-                with self.assertRaisesRegex(ValueError, "Python execution script is missing"):
-                    build_case_command(
-                        case, case.case_directory,
-                        python_executable=sys.executable,
-                    )
-
-    def test_metadata_only_case_requires_reason_for_every_unimplemented_variant(self):
-        from tools.mesh_cases import validate_case
-
-        entry = self._entry(self.route_ids[0])
-        entry["execution"]["implementations"][0].pop("reason")
-        errors = validate_case(self.root, entry)
-        self.assertTrue(any(
-            "with status 'Not Implemented' requires a non-empty reason" in error
-            for error in errors
-        ))
-
-    def test_generic_planar_cut_python_route_is_executable_but_unverified(self):
+    def test_manual_stl_python_route_is_executable_but_unverified(self):
         from tools.oneflow_gui.case_repository import build_case_command, load_cases
 
-        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut"
-        case = next(item for item in load_cases(self.root) if item.case_id == case_id)
+        case = next(item for item in load_cases(self.root) if item.case_id == self.case_id)
         expected_script = (
             self.root / "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/"
-            "automatic_tetrahedra/generic_planar_cut/python/run_case.py"
+            "automatic_tetrahedra/manual_stl/python/run_case.py"
         )
         self.assertEqual(case.execution_script, expected_script)
         self.assertEqual(
@@ -4856,28 +4821,33 @@ class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
         self.assertEqual(command[0], sys.executable)
         self.assertEqual(Path(command[1]), expected_script)
         self.assertIn("--gmsh", command)
+        self.assertIn("--flow-configuration", command)
 
-    def test_implemented_multi_implementation_case_does_not_require_top_level_script(self):
-        from tools.mesh_cases import load_catalog, validate_case
+    def test_metadata_only_case_still_requires_reason_for_unimplemented_variants(self):
+        from tools.mesh_cases import validate_case
 
-        entry = self._entry("stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native")
-        entry["execution"].pop("script", None)
-        self.assertEqual(validate_case(self.root, entry), [])
-
-        minimal_catalog = {
-            "schema": self.catalog["schema"],
-            "version": self.catalog["version"],
-            "cases": [{key: value for key, value in entry.items()
-                       if key != "lifecycle_contract"}],
-        }
-        with tempfile.TemporaryDirectory() as temporary:
-            catalog_path = Path(temporary) / "case_catalog.json"
-            catalog_path.write_text(json.dumps(minimal_catalog), encoding="utf-8")
-            loaded = load_catalog(catalog_path)
-        self.assertEqual(
-            loaded["cases"][0]["id"],
-            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
+        entry = self._entry()
+        hybrid = next(
+            item for item in entry["execution"]["implementations"]
+            if item["id"] == "hybrid"
         )
+        hybrid.pop("reason")
+        errors = validate_case(self.root, entry)
+        self.assertTrue(any(
+            "with status 'Not Implemented' requires a non-empty reason" in error
+            for error in errors
+        ))
+
+    def test_manual_stl_catalog_declares_independent_source_generation(self):
+        from tools.mesh_cases import validate_case
+
+        entry = self._entry()
+        self.assertEqual(validate_case(self.root, entry), [])
+        implementation = entry["execution"]["implementations"][0]
+        self.assertEqual(implementation["status"], "Not Verified")
+        self.assertTrue((self.root / implementation["script"]).is_file())
+        self.assertIn("independent", entry["geometry_provenance"]["notes"].lower())
+        self.assertIn("OCC-to-STL", entry["geometry_provenance"]["notes"])
 
 
 if __name__ == "__main__":
