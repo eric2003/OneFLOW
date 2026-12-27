@@ -13,11 +13,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check out candidate commit
+      - name: Check out the exact candidate branch
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          # On a create event, github.sha refers to the default-branch commit.
+          # github.ref identifies the branch whose creation triggered this run.
+          ref: ${{ github.ref }}
           fetch-depth: 2
+
+      - name: Verify candidate revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Candidate ref: ${GITHUB_REF}"
+          echo "Candidate commit: $(git rev-parse HEAD)"
+          test "$(git symbolic-ref --short HEAD)" = "${GITHUB_REF#refs/heads/}"
 
       - name: Configure runner-local OneFLOW runtime directories
         shell: pwsh
@@ -37,6 +47,7 @@ jobs:
 
       - name: Run deterministic engineering preflight
         run: python -m tools.verification.preflight
+
       - name: Run focused tests for changed STL Python slices
         shell: bash
         run: |
@@ -80,7 +91,7 @@ jobs:
           )
           PY
 
-      - name: Delete temporary candidate branch
+      - name: Delete this temporary candidate branch
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,25 +99,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$CANDIDATE_BRANCH" ]]; then
-            echo "Candidate branch name is empty; refusing cleanup."
-            exit 1
-          fi
-          ref="repos/${GITHUB_REPOSITORY}/git/ref/heads/${CANDIDATE_BRANCH}"
-          if gh api "$ref" >/dev/null 2>&1; then
+          case "$CANDIDATE_BRANCH" in
+            preflight/*) ;;
+            *)
+              echo "Refusing to delete non-preflight branch: $CANDIDATE_BRANCH"
+              exit 1
+              ;;
+          esac
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${CANDIDATE_BRANCH}" >/dev/null 2>&1; then
             gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${CANDIDATE_BRANCH}"
+            echo "Deleted temporary candidate branch: ${CANDIDATE_BRANCH}"
           else
-            echo "Temporary preflight branch is already absent."
+            echo "Temporary candidate branch is already absent."
           fi
-
-          candidate_refs="repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/candidate/"
-          while IFS= read -r candidate_ref; do
-            [[ -z "$candidate_ref" ]] && continue
-            if [[ "$candidate_ref" == "refs/heads/"* ]]; then
-              candidate_path="${candidate_ref#refs/}"
-              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/${candidate_path}"
-              echo "Deleted candidate branch at validated commit: ${candidate_ref}"
-            fi
-          done < <(
-            gh api "$candidate_refs" --jq ".[] | select(.object.sha == \"$GITHUB_SHA\") | .ref"
-          )

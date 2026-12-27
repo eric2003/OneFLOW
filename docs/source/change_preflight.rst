@@ -129,3 +129,30 @@ Recommended functional-slice workflow
 The tools deliberately reuse existing catalogs and registries. Do not add
 parallel hand-maintained contract lists, Python test inventories, or evidence
 counts.
+
+
+Immutable candidate-branch preflight
+------------------------------------
+
+The GitHub Preflight Gate is triggered by creation of a temporary
+`preflight/*` branch. A candidate branch represents one immutable commit:
+create a new candidate branch at the exact commit to be evaluated rather than
+creating an empty branch and pushing later changes to it.
+
+The workflow checks out `github.ref`, because for the GitHub `create` event
+`github.sha` identifies the default-branch commit, not necessarily the newly
+created candidate commit. It reports the checked-out candidate revision before
+running the checks.
+
+Cleanup is scoped to the exact temporary branch created for that run. It must
+never delete other candidate branches merely because they point to the same
+commit. The candidate branch is deleted after the run, whether the checks pass
+or fail. A failed candidate is not promoted; a passing candidate may be
+fast-forwarded to `hexin` only after confirming that the branch head is the
+same commit that was checked.
+
+This workflow is a candidate-validation mechanism, not by itself a GitHub
+branch-protection rule. Repository-level enforcement still requires a
+`hexin` ruleset or branch protection policy that prevents unvalidated direct
+updates. Until that policy is configured, direct repository writes remain a
+possible bypass and must not be treated as protected by this workflow.
