@@ -411,6 +411,11 @@ class MeshValidationDialog(QDialog):
                                 self._repository_root, case_id
                             )
                             tooltip = title
+                            if "(not verified)" in implementation_label.lower():
+                                tooltip += (
+                                    "\\nStatus: Not Verified. This option is selectable for "
+                                    "validation, but runtime acceptance is pending."
+                                )
                             if unavailable:
                                 tooltip += (
                                     "\nThis implementation is declared for catalog completeness "
