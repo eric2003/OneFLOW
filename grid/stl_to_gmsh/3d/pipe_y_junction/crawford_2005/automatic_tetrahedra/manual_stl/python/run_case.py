@@ -138,6 +138,11 @@ def run_case(
             physical_subregions=region_names,
             gmsh_timeout_seconds=timeout_seconds,
             surface_organization="partitioned",
+            # The independent source is voxel-polygonized: adjacent facets
+            # meet at right angles. Keep those connected facets in one
+            # discrete wall patch instead of creating thousands of tiny
+            # Gmsh entities at the default 40-degree feature threshold.
+            surface_angle_degrees=90.0,
             region_surface_topology="preserve",
         )
         if mesh_report.get("validated") is not True:
