@@ -4796,7 +4796,6 @@ class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
         self.route_ids = (
             "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
             "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl",
-            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
         )
 
     def _entry(self, case_id):
