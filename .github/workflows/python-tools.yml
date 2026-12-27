@@ -228,6 +228,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_occ_native
       - name: Test Crawford 2005 Y-junction Python OCC-to-STL route
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_occ_to_stl
+      - name: Test Crawford 2005 Y-junction Python Manual STL generator
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_crawford_manual_stl
       - name: Install Apple Clang OpenMP runtime
         if: runner.os == 'macOS'
         shell: bash
@@ -986,6 +988,60 @@ jobs:
               "surface_export", "volume_mesh_generation", "volume_mesh_validation",
           }, implementation
           print("PASS: both Crawford Y-junction OCC-to-STL flows and Python CORE evidence verified.")
+          PY
+      - name: Run Crawford 2005 Y-junction Manual STL dividing and combining Gmsh integrations
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/manual_stl/python/run_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_manual_stl_dividing" --gmsh gmsh --flow-configuration dividing --source-grid-mm 2.54 --volume-mesh-mm 5.08 --timeout-seconds 60
+          python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/manual_stl/python/run_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_manual_stl_combining" --gmsh gmsh --flow-configuration combining --source-grid-mm 2.54 --volume-mesh-mm 5.08 --timeout-seconds 60
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from tools.verification.implementation_detection import scan_implementation_logs
+
+          expected = {
+              "dividing": {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
+              "combining": {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
+          }
+          for flow, expected_roles in expected.items():
+              workspace = Path(os.environ["RUNNER_TEMP"]) / f"crawford_y_junction_manual_stl_{flow}"
+              report_path = workspace / "results" / f"crawford_2005_y_junction_{flow}.manual_stl.report.json"
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              assert report["validated"] is True, report
+              assert report["route"] == "manual_stl", report
+              assert report["implementation"] == "python", report
+              assert report["port_boundary_roles"] == expected_roles, report
+              assert report["source_topology"]["closed"] is True, report
+              assert report["source_topology"]["edge_manifold"] is True, report
+              assert report["mesh_summary"]["tetrahedron_elements"] > 0, report
+              assert report["mesh_summary"]["format"].startswith("4.1"), report
+              physical_groups = {
+                  (int(item["dimension"]), item["name"])
+                  for item in report["mesh_summary"]["physical_groups"]
+              }
+              expected_groups = {(2, "wall"), (2, "leg_1_" + expected_roles["leg_1"]),
+                                 (2, "leg_2_" + expected_roles["leg_2"]),
+                                 (2, "leg_3_" + expected_roles["leg_3"]),
+                                 (3, "fluid_domain")}
+              assert physical_groups == expected_groups, (physical_groups, expected_groups)
+              evidence = scan_implementation_logs(workspace)
+              assert evidence["status"] == "PASS", evidence
+              assert len(evidence["implementations"]) == 1, evidence
+              implementation = evidence["implementations"][0]
+              assert implementation["classification"] == "Python", implementation
+              assert implementation["status"] == "Python", implementation
+              assert implementation["languages"] == ["python"], implementation
+              assert set(implementation["observed_stages"]) == {
+                  "source_stl_generation", "source_stl_validation",
+                  "volume_mesh_generation", "volume_mesh_validation",
+              }, implementation
+              print(f"PASS: Crawford {flow} Manual STL MSH 4.1 and Python CORE evidence verified.")
           PY
       - name: Report OECD/NEA runtime integration selection
         if: always()
