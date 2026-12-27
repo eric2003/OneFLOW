@@ -188,7 +188,7 @@
       "hybrid",
       "cpp"
     ],
-    "status": "partial_python_occ_native_not_catalog_registered",
-    "note": "Python occ_native now has an independent OCC geometry model, MSH 4.1 volume-mesh runner and focused contract tests. It is not yet registered as runnable in the Case Catalog; the other 11 route/language slots remain scaffold-only. Computational leg lengths are grounded in Crawford (2005), Chapter 4, Section 4.6: 50D upstream and 70D downstream."
+    "status": "partial_python_occ_native_occ_to_stl_generic_planar_cut_manual_stl_pending_hybrid_cpp_pending",
+    "note": "Python occ_native is registered and verified with real Gmsh on Linux and Windows. Python occ_to_stl and generic_planar_cut have independent runners and focused tests, with real Gmsh acceptance pending. Python manual_stl and all Hybrid/Native C++ implementations remain scaffold-only. Computational leg lengths are grounded in Crawford (2005), Chapter 4, Section 4.6: 50D upstream and 70D downstream."
   }
 }

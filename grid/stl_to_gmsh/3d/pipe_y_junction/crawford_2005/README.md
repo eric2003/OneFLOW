@@ -15,6 +15,9 @@ Naomi Crawford (Queen's University Belfast, 2005).
 
 The implementation layout is route-first, with sibling `python/`,
 `hybrid/`, and `cpp/` directories under each route. The four Python route slots and their Hybrid/C++ counterparts are tracked separately.
-Python OCC Native is implemented, verified with real Gmsh on Linux and Windows, and registered
-in `grid/case_catalog.json`; the other three Python routes and all Hybrid/C++ slots
-remain scaffold-only.
+Python OCC Native is implemented and verified with real Gmsh on Linux and
+Windows. Python OCC-to-STL and Generic Planar Cut have independent runners and
+focused tests, but still need real Gmsh acceptance. Python Manual STL has no
+independent runner yet. All Hybrid and Native C++ slots remain scaffold-only.
+All four routes are registered in `grid/case_catalog.json`, with unverified
+and unimplemented variants kept disabled in the GUI.
