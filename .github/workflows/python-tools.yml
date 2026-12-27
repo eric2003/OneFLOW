@@ -925,6 +925,46 @@ jobs:
               }, implementation
               print(f"PASS: {flow} Y-junction mesh and Python CORE event evidence verified.")
           PY
+      - name: Run Crawford 2005 Y-junction OCC-to-STL dividing and combining integrations
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_to_stl/python/run_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_occ_to_stl" --gmsh gmsh --flow-configuration both --timeout-seconds 60
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from tools.verification.implementation_detection import scan_implementation_logs
+
+          workspace = Path(os.environ["RUNNER_TEMP"]) / "crawford_y_junction_occ_to_stl"
+          for flow, expected_roles in (
+              ("dividing", {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"}),
+              ("combining", {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"}),
+          ):
+              report_path = workspace / "results" / f"crawford_2005_y_junction_{flow}.occ_to_stl.report.json"
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              assert report["validated"] is True, report
+              assert report["route"] == "occ_to_stl", report
+              assert report["port_boundary_roles"] == expected_roles, report
+              assert report["mesh_summary"]["tetrahedron_elements"] > 0, report
+              assert report["mesh_summary"]["format"].startswith("4.1"), report
+
+          evidence = scan_implementation_logs(workspace)
+          assert len(evidence["implementations"]) == 1, evidence
+          implementation = evidence["implementations"][0]
+          assert implementation["classification"] == "Python", implementation
+          assert implementation["status"] == "Python", implementation
+          assert implementation["languages"] == ["python"], implementation
+          assert set(implementation["observed_stages"]) == {
+              "source_geometry_generation", "surface_mesh_generation",
+              "surface_export", "volume_mesh_generation", "surface_validation",
+          }, implementation
+          print("PASS: both Crawford Y-junction OCC-to-STL flows and Python CORE evidence verified.")
+          PY
       - name: Report OECD/NEA runtime integration selection
         if: always()
         env:
