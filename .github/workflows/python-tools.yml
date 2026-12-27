@@ -204,6 +204,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct
       - name: Test Crawford 2005 Y-junction Python OCC-native route
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_occ_native
+      - name: Test Crawford 2005 Y-junction Python OCC-to-STL route
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_occ_to_stl
       - name: Install Apple Clang OpenMP runtime
         if: runner.os == 'macOS'
         shell: bash
