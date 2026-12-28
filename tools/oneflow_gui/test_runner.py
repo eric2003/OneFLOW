@@ -270,6 +270,7 @@ _PYTHON_UNIT_TESTS = (
     ("Oblique cylinder cutting Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_oblique_cylinder_cut_dialog")),
     ("Preflight dialog tests", ("-m", "unittest", "tools.oneflow_gui.test_preflight_dialog")),
     ("Native and Python STL-to-Gmsh Case tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases")),
+    ("Mesh-to-CFD workflow contract tests", ("-m", "unittest", "tools.verification.test_mesh_workflow_contracts")),
     ("Mesh-to-CFD Validation tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_validation")),
     ("MeshSnapshot contract tests", ("-m", "unittest", "tools.mesh_contracts.test_snapshot")),
     ("Pipe geometry family contract tests", ("-m", "unittest", "tools.mesh_contracts.test_pipe_geometry")),
