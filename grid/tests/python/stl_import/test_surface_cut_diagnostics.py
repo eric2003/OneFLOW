@@ -78,6 +78,27 @@ class SurfaceCutDiagnosticsTest(unittest.TestCase):
             abs(pair["distance"] - pair["source_pair_distance"]), 1.0e-8
         )
 
+    def test_exact_source_vertices_remain_authoritative_provenance(self):
+        source = [
+            ((0.0, 0.0, 0.0), (0.0, 1.0e-5, 0.0), (1.0, 0.0, 0.0)),
+            ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0)),
+        ]
+        cut = [source[0]]
+        report = build_cut_surface_diagnostics(
+            source, cut, [],
+            relative_near_tolerance=1.0e-4,
+            intersection_tolerance=1.0e-6,
+        )
+
+        pair = report["near_coincident_pair_classification"][0]
+        self.assertEqual(pair["classification"], "pre_existing_source_pair")
+        self.assertEqual(pair["source_provenance"]["status"], "resolved")
+        self.assertEqual(
+            set(pair["source_provenance"]["node_statuses"].values()),
+            {"exact_source_vertex"},
+        )
+        self.assertEqual(pair["source_node_ids"], pair["node_ids"])
+
     def test_ambiguous_source_vertex_provenance_is_not_used_for_pair_classification(self):
         source = [
             ((0.0, 0.0, 0.0), (0.0, 1.0e-7, 0.0), (1.0, 0.0, 0.0)),
