@@ -80,8 +80,21 @@ def _clip_polygon(polygon: list[Point], origin: Point, normal: Point,
             if abs(denominator) <= 1.0e-30:
                 raise StlGeometryError("unstable triangle-plane intersection")
             fraction = previous_distance / denominator
+            # Evaluate a shared mesh-edge intersection in a canonical
+            # endpoint order. Adjacent STL facets traverse their common edge
+            # in opposite directions; evaluating the interpolation in each
+            # facet's local order can produce slightly different floating-
+            # point coordinates for what must be one topological vertex.
+            edge_start, edge_end = sorted((previous, current))
+            start_distance = signed(edge_start)
+            end_distance = signed(edge_end)
+            edge_denominator = start_distance - end_distance
+            if abs(edge_denominator) <= 1.0e-30:
+                raise StlGeometryError("unstable triangle-plane intersection")
+            edge_fraction = start_distance / edge_denominator
             intersection = tuple(
-                previous[axis] + fraction*(current[axis]-previous[axis])
+                edge_start[axis]
+                + edge_fraction * (edge_end[axis] - edge_start[axis])
                 for axis in range(3)
             )
             result.append(_project(intersection, origin, normal))
