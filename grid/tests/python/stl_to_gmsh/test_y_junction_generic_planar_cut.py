@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
@@ -120,6 +123,53 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("generate_volume_mesh(", source)
         self.assertIn('"surface_validation"', source)
         self.assertIn('"volume_mesh_generation"', source)
+
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+        "set ONEFLOW_RUN_GMSH_TESTS=1 to run the Gmsh integration route",
+    )
+    def test_gmsh_generates_dividing_and_combining_generic_planar_cut_meshes(self) -> None:
+        diagnostics = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+        if diagnostics:
+            workspace_root = Path(diagnostics) / "crawford_y_junction_generic_planar_cut"
+            workspace_root.mkdir(parents=True, exist_ok=True)
+            self._run_generic_gmsh_modes(workspace_root)
+        else:
+            with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-generic-") as directory:
+                self._run_generic_gmsh_modes(Path(directory))
+
+    def _run_generic_gmsh_modes(self, workspace_root: Path) -> None:
+        for configuration in ("dividing", "combining"):
+            case_workspace = workspace_root / configuration
+            mesh = MODULE.run_case(
+                case_workspace,
+                gmsh="gmsh",
+                flow_configuration=configuration,
+                timeout_seconds=120.0,
+            )
+            self.assertTrue(mesh.is_file(), f"{configuration} MSH output is missing")
+            stem = f"crawford_2005_y_junction_{configuration}.generic_planar_cut"
+            report_path = case_workspace / "results" / f"{stem}.route-report.json"
+            self.assertTrue(report_path.is_file(), f"{configuration} route report is missing")
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertIs(report.get("validated"), True)
+            self.assertGreater(
+                int(report["mesh_summary"].get("tetrahedron_elements", 0)), 0
+            )
+            expected_groups = {
+                "wall",
+                "fluid_domain",
+                *(
+                    f"{port}_{role}"
+                    for port, role in report["port_boundary_roles"].items()
+                ),
+            }
+            actual_groups = {
+                item["name"] for item in report["mesh_summary"]["physical_groups"]
+            }
+            self.assertEqual(actual_groups, expected_groups)
+
 
 
 if __name__ == "__main__":
