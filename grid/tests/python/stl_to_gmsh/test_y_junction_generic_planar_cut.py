@@ -189,134 +189,135 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         if not gmsh:
             self.skipTest("Gmsh executable is unavailable")
 
-        with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-single-plane-") as directory:
-            work = Path(directory)
-            _domain, mapping, planes = self._build("dividing", inset_diameter_factor=0.0)
-            region_names = (
-                "wall",
-                *(f"{port}_{mapping['port_boundary_roles'][port]}" for port in MODULE.LEG_IDS),
-            )
-            geo = work / "y_junction_source.geo"
-            msh = work / "y_junction_source.msh"
-            stl = work / "y_junction_source.stl"
-            geo.write_text(
-                MODULE.build_geo_text(self.benchmark, "dividing", MODULE.DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM),
-                encoding="ascii",
-            )
-            completed = subprocess.run(
-                [gmsh, str(geo), "-2", "-format", "msh4", "-o", str(msh)],
-                cwd=work, check=False, capture_output=True, text=True, timeout=120.0,
-            )
-            self.assertEqual(
-                completed.returncode, 0,
-                f"Y-junction source surface meshing failed: {completed.stderr[-4000:]}",
-            )
-            nodes, grouped_faces, version = read_surface_triangles(
-                msh, required_groups=region_names,
-            )
-            self.assertEqual(version, "4.1")
-            self.assertTrue(all(grouped_faces.get(name) for name in region_names))
-            all_faces = [face for name in region_names for face in grouped_faces[name]]
-            write_binary_stl(stl, nodes, all_faces, "y-junction-single-plane-test")
-            source_shell = read_stl(stl)
-
-            multi = cut_closed_surface_by_planes(
-                source_shell, planes, tolerance=MODULE.CUT_TOLERANCE_MM,
-                generate_caps=True, force_regenerate_coincident_caps=True,
-            )
-            self.assertTrue(multi["closed_surface_is_closed"])
-
-            def triangle_area(triangles):
-                total = 0.0
-                for a, b, c in triangles:
-                    ab = tuple(b[i] - a[i] for i in range(3))
-                    ac = tuple(c[i] - a[i] for i in range(3))
-                    cross = (
-                        ab[1] * ac[2] - ab[2] * ac[1],
-                        ab[2] * ac[0] - ab[0] * ac[2],
-                        ab[0] * ac[1] - ab[1] * ac[0],
-                    )
-                    total += 0.5 * math.sqrt(sum(value * value for value in cross))
-                return total
-
-            def boundary_vertices(triangles):
-                edge_uses = {}
-                for triangle in triangles:
-                    for index in range(3):
-                        edge = tuple(sorted((triangle[index], triangle[(index + 1) % 3])))
-                        edge_uses[edge] = edge_uses.get(edge, 0) + 1
-                return {
-                    point for edge, count in edge_uses.items() if count == 1
-                    for point in edge
-                }
-
-            for plane in planes:
-                name = plane["name"]
-                single = cut_closed_surface_by_plane(
-                    source_shell, plane, tolerance=MODULE.CUT_TOLERANCE_MM,
+        for configuration in ("dividing", "combining"):
+            with tempfile.TemporaryDirectory(prefix=f"oneflow-y-junction-single-plane-{configuration}-") as directory:
+                work = Path(directory)
+                _domain, mapping, planes = self._build(configuration, inset_diameter_factor=0.0)
+                region_names = (
+                    "wall",
+                    *(f"{port}_{mapping['port_boundary_roles'][port]}" for port in MODULE.LEG_IDS),
+                )
+                geo = work / "y_junction_source.geo"
+                msh = work / "y_junction_source.msh"
+                stl = work / "y_junction_source.stl"
+                geo.write_text(
+                    MODULE.build_geo_text(self.benchmark, configuration, MODULE.DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM),
+                    encoding="ascii",
+                )
+                completed = subprocess.run(
+                    [gmsh, str(geo), "-2", "-format", "msh4", "-o", str(msh)],
+                    cwd=work, check=False, capture_output=True, text=True, timeout=120.0,
+                )
+                self.assertEqual(
+                    completed.returncode, 0,
+                    f"Y-junction source surface meshing failed: {completed.stderr[-4000:]}",
+                )
+                nodes, grouped_faces, version = read_surface_triangles(
+                    msh, required_groups=region_names,
+                )
+                self.assertEqual(version, "4.1")
+                self.assertTrue(all(grouped_faces.get(name) for name in region_names))
+                all_faces = [face for name in region_names for face in grouped_faces[name]]
+                write_binary_stl(stl, nodes, all_faces, "y-junction-single-plane-test")
+                source_shell = read_stl(stl)
+    
+                multi = cut_closed_surface_by_planes(
+                    source_shell, planes, tolerance=MODULE.CUT_TOLERANCE_MM,
                     generate_caps=True, force_regenerate_coincident_caps=True,
                 )
-                self.assertTrue(single["closed_surface_is_closed"], name)
-                self.assertTrue(single["planes"][name]["cap_generated"], name)
-                self.assertFalse(single["planes"][name]["cap_reused"], name)
-                self.assertTrue(multi["planes"][name]["cap_generated"], name)
-                single_cap = single["cap_triangles"][name]
-                multi_cap = multi["cap_triangles"][name]
-                scale = max(triangle_area(multi_cap), 1.0)
-                self.assertLessEqual(
-                    abs(triangle_area(single_cap) - triangle_area(multi_cap)),
-                    scale * 2.0e-5, f"{name}: single/multi cap areas differ",
-                )
-                single_boundary = boundary_vertices(single_cap)
-                multi_boundary = boundary_vertices(multi_cap)
-                boundary_tolerance = max(
-                    MODULE.CUT_TOLERANCE_MM * 2.0, 1.0e-5
-                )
-                for point in single_boundary:
-                    self.assertLessEqual(
-                        min(math.dist(point, other) for other in multi_boundary),
-                        boundary_tolerance, f"{name}: single boundary differs from multi",
+                self.assertTrue(multi["closed_surface_is_closed"])
+    
+                def triangle_area(triangles):
+                    total = 0.0
+                    for a, b, c in triangles:
+                        ab = tuple(b[i] - a[i] for i in range(3))
+                        ac = tuple(c[i] - a[i] for i in range(3))
+                        cross = (
+                            ab[1] * ac[2] - ab[2] * ac[1],
+                            ab[2] * ac[0] - ab[0] * ac[2],
+                            ab[0] * ac[1] - ab[1] * ac[0],
+                        )
+                        total += 0.5 * math.sqrt(sum(value * value for value in cross))
+                    return total
+    
+                def boundary_vertices(triangles):
+                    edge_uses = {}
+                    for triangle in triangles:
+                        for index in range(3):
+                            edge = tuple(sorted((triangle[index], triangle[(index + 1) % 3])))
+                            edge_uses[edge] = edge_uses.get(edge, 0) + 1
+                    return {
+                        point for edge, count in edge_uses.items() if count == 1
+                        for point in edge
+                    }
+    
+                for plane in planes:
+                    name = plane["name"]
+                    single = cut_closed_surface_by_plane(
+                        source_shell, plane, tolerance=MODULE.CUT_TOLERANCE_MM,
+                        generate_caps=True, force_regenerate_coincident_caps=True,
                     )
-                for point in multi_boundary:
+                    self.assertTrue(single["closed_surface_is_closed"], name)
+                    self.assertTrue(single["planes"][name]["cap_generated"], name)
+                    self.assertFalse(single["planes"][name]["cap_reused"], name)
+                    self.assertTrue(multi["planes"][name]["cap_generated"], name)
+                    single_cap = single["cap_triangles"][name]
+                    multi_cap = multi["cap_triangles"][name]
+                    scale = max(triangle_area(multi_cap), 1.0)
                     self.assertLessEqual(
-                        min(math.dist(point, other) for other in single_boundary),
-                        boundary_tolerance, f"{name}: multi boundary differs from single",
+                        abs(triangle_area(single_cap) - triangle_area(multi_cap)),
+                        scale * 2.0e-5, f"{name}: single/multi cap areas differ",
                     )
-
-                source_patch = [
-                    tuple(nodes[node_id] for node_id in face)
-                    for face in grouped_faces[f"{name}_{mapping['port_boundary_roles'][name]}"]
-                ]
-                source_patch_area = triangle_area(source_patch)
-                single_cap_area = triangle_area(single_cap)
-                self.assertLessEqual(
-                    abs(source_patch_area - single_cap_area),
-                    max(source_patch_area, 1.0) * 2.0e-5,
-                    f"{name}: regenerated cap area differs from its original Physical Surface",
-                )
-                source_boundary = boundary_vertices(source_patch)
-                for point in source_boundary:
+                    single_boundary = boundary_vertices(single_cap)
+                    multi_boundary = boundary_vertices(multi_cap)
+                    boundary_tolerance = max(
+                        MODULE.CUT_TOLERANCE_MM * 2.0, 1.0e-5
+                    )
+                    for point in single_boundary:
+                        self.assertLessEqual(
+                            min(math.dist(point, other) for other in multi_boundary),
+                            boundary_tolerance, f"{name}: single boundary differs from multi",
+                        )
+                    for point in multi_boundary:
+                        self.assertLessEqual(
+                            min(math.dist(point, other) for other in single_boundary),
+                            boundary_tolerance, f"{name}: multi boundary differs from single",
+                        )
+    
+                    source_patch = [
+                        tuple(nodes[node_id] for node_id in face)
+                        for face in grouped_faces[f"{name}_{mapping['port_boundary_roles'][name]}"]
+                    ]
+                    source_patch_area = triangle_area(source_patch)
+                    single_cap_area = triangle_area(single_cap)
                     self.assertLessEqual(
-                        abs(sum(
-                            (point[axis] - plane["point"][axis]) * plane["normal"][axis]
-                            for axis in range(3)
-                        )),
-                        MODULE.CUT_TOLERANCE_MM * 2.0,
-                        f"{name}: source Physical Surface is not on its declared cut plane",
+                        abs(source_patch_area - single_cap_area),
+                        max(source_patch_area, 1.0) * 2.0e-5,
+                        f"{name}: regenerated cap area differs from its original Physical Surface",
                     )
-                for point in source_boundary:
-                    self.assertLessEqual(
-                        min(math.dist(point, other) for other in single_boundary),
-                        boundary_tolerance,
-                        f"{name}: regenerated cap boundary differs from source Physical Surface",
-                    )
-                for point in single_boundary:
-                    self.assertLessEqual(
-                        min(math.dist(point, other) for other in source_boundary),
-                        boundary_tolerance,
-                        f"{name}: regenerated cap boundary extends beyond source Physical Surface",
-                    )
-
+                    source_boundary = boundary_vertices(source_patch)
+                    for point in source_boundary:
+                        self.assertLessEqual(
+                            abs(sum(
+                                (point[axis] - plane["point"][axis]) * plane["normal"][axis]
+                                for axis in range(3)
+                            )),
+                            MODULE.CUT_TOLERANCE_MM * 2.0,
+                            f"{name}: source Physical Surface is not on its declared cut plane",
+                        )
+                    for point in source_boundary:
+                        self.assertLessEqual(
+                            min(math.dist(point, other) for other in single_boundary),
+                            boundary_tolerance,
+                            f"{name}: regenerated cap boundary differs from source Physical Surface",
+                        )
+                    for point in single_boundary:
+                        self.assertLessEqual(
+                            min(math.dist(point, other) for other in source_boundary),
+                            boundary_tolerance,
+                            f"{name}: regenerated cap boundary extends beyond source Physical Surface",
+                        )
+    
     def _run_generic_gmsh_modes(self, workspace_root: Path) -> None:
         for configuration in ("dividing", "combining"):
             case_workspace = workspace_root / configuration
