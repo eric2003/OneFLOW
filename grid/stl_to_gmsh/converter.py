@@ -68,6 +68,55 @@ def _geometry_coordinate_tolerance(
     return max(1.0e-9, coordinate_scale * 1.0e-8, quantization_tolerance)
 
 
+def _planar_patch_selector(
+    triangles: list[Triangle], tolerance: float, label: str,
+) -> tuple[tuple[float, ...], Point, float]:
+    """Return an axis-aligned selector box for a planar patch of any orientation.
+
+    The selector box is only an entity lookup aid. Planarity is established
+    independently from the patch's fitted triangle plane, so oblique port
+    caps are accepted without pretending that they are axis-aligned.
+    """
+    points = [point for triangle in triangles for point in triangle]
+    if len(points) < 3:
+        raise Stl2DError(f"{label} planar port patch contains too few vertices")
+    origin = points[0]
+    normal = None
+    for triangle in triangles:
+        a, b, c = triangle
+        ab = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        ac = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
+        cross = (
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        )
+        length = math.sqrt(sum(value * value for value in cross))
+        if length > tolerance * tolerance:
+            normal = tuple(value / length for value in cross)
+            origin = a
+            break
+    if normal is None:
+        raise Stl2DError(f"{label} planar port patch contains only degenerate triangles")
+    maximum_deviation = max(
+        abs(sum((point[axis] - origin[axis]) * normal[axis] for axis in range(3)))
+        for point in points
+    )
+    if maximum_deviation > tolerance:
+        raise Stl2DError(
+            f"{label} port patch is not planar "
+            f"(maximum deviation={maximum_deviation:.9g} m, "
+            f"tolerance={tolerance:.9g} m)"
+        )
+    lower = tuple(min(point[axis] for point in points) for axis in range(3))
+    upper = tuple(max(point[axis] for point in points) for axis in range(3))
+    bbox = (
+        lower[0] - tolerance, lower[1] - tolerance, lower[2] - tolerance,
+        upper[0] + tolerance, upper[1] + tolerance, upper[2] + tolerance,
+    )
+    return bbox, normal, maximum_deviation
+
+
 def _classification_angles(config: dict) -> tuple[float, float, float, float]:
     """Return validated surface/curve classification angles in degrees and radians."""
     surface_degrees = float(config.get("surface_angle_degrees", 40.0))
@@ -780,25 +829,11 @@ def _region_aware_closed_surface_volume_geo(
                 )
             for patch_name, patch_path in subregion_paths[parent]:
                 patch_triangles = read_stl(patch_path)
-                points = [point for triangle in patch_triangles for point in triangle]
-                lower = tuple(min(point[axis] for point in points) for axis in range(3))
-                upper = tuple(max(point[axis] for point in points) for axis in range(3))
-                extents = tuple(upper[axis] - lower[axis] for axis in range(3))
-                plane_axis = min(range(3), key=lambda axis: extents[axis])
-                if extents[plane_axis] > cap_tolerance:
-                    raise Stl2DError(
-                        f"{patch_name} is not an axis-aligned planar port patch "
-                        f"(smallest extent={extents[plane_axis]:.9g} m, "
-                        f"tolerance={cap_tolerance:.9g} m)"
-                    )
-                # Gmsh expects xmin,ymin,zmin,xmax,ymax,zmax.
-                bbox = (
-                    lower[0] - cap_tolerance,
-                    lower[1] - cap_tolerance,
-                    lower[2] - cap_tolerance,
-                    upper[0] + cap_tolerance,
-                    upper[1] + cap_tolerance,
-                    upper[2] + cap_tolerance,
+                # Validate the cap plane in its own orientation. The resulting
+                # axis-aligned box is used only to find the corresponding
+                # classified Gmsh surface entity; it is not a plane test.
+                bbox, _plane_normal, _maximum_deviation = _planar_patch_selector(
+                    patch_triangles, cap_tolerance, patch_name,
                 )
                 cap_selectors[parent].append((patch_name, bbox))
 
