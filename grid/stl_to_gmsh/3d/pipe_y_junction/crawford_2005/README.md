@@ -15,9 +15,9 @@ Naomi Crawford (Queen's University Belfast, 2005).
 
 The implementation layout is route-first, with sibling `python/`,
 `hybrid/`, and `cpp/` directories under each route. Python `manual_stl`
-now has an independent Cartesian-grid source-STL generator and shared
-region-aware volume-mesh runner. It is selectable as Not Verified pending
-real Gmsh acceptance and source-grid/mesh-quality checks. Python OCC Native is
+temporarily aliases the OCC-to-STL exporter and shared region-aware
+volume-mesh runner. It is selectable as Not Verified pending real Gmsh
+acceptance of the Manual STL route in both flow configurations. Python OCC Native is
 verified on Linux and Windows; Python OCC-to-STL and Generic Planar Cut have
 independent runners but still need real Gmsh acceptance. All Hybrid and
 Native C++ slots remain scaffold-only.
