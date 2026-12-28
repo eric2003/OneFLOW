@@ -290,7 +290,7 @@ def run_case(
     with ImplementationStageEvent(
         events / f"surface_mesh_generation.{flow_configuration}.events.jsonl",
         "surface_mesh_generation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="gmsh",
     ):
         try:
@@ -319,7 +319,7 @@ def run_case(
     with ImplementationStageEvent(
         events / f"surface_mesh_validation.{flow_configuration}.events.jsonl",
         "surface_mesh_validation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="grid.stl_to_gmsh.gmsh_msh",
     ):
         _nodes, surface_regions, msh_version = read_surface_triangles(
@@ -338,7 +338,7 @@ def run_case(
     with ImplementationStageEvent(
         events / f"surface_export.{flow_configuration}.events.jsonl",
         "surface_export",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="grid.stl_to_gmsh.surface_mesh_export",
     ):
         geometry_manifest = _export_occ_surface(
@@ -358,7 +358,7 @@ def run_case(
     with ImplementationStageEvent(
         events / f"volume_mesh_generation.{flow_configuration}.events.jsonl",
         "volume_mesh_generation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="grid.stl_to_gmsh.generate_volume_mesh",
     ):
         mesh_report = generate_volume_mesh(
@@ -380,7 +380,7 @@ def run_case(
     with ImplementationStageEvent(
         events / f"volume_mesh_validation.{flow_configuration}.events.jsonl",
         "volume_mesh_validation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="run_case",
     ):
         summary = _validate_mesh(mesh_file, boundary_mapping)
