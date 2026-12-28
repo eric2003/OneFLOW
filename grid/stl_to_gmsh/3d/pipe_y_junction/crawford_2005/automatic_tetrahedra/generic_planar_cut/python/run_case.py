@@ -49,6 +49,7 @@ IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.generic_planar_cut.python"
 DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM = 5.08
 DEFAULT_VOLUME_MESH_SIZE_MM = 5.08
 DEFAULT_CUT_INSET_DIAMETER_FACTOR = 0.5
+VOLUME_SURFACE_TOPOLOGY = "classify_reparametrize"
 CUT_TOLERANCE_MM = 1.0e-3
 DEFAULT_TIMEOUT_SECONDS = 120.0
 
@@ -344,7 +345,7 @@ def run_case(
             ],
             gmsh_timeout_seconds=timeout_seconds,
             surface_organization="partitioned",
-            region_surface_topology="reparametrize_uniform",
+            region_surface_topology=VOLUME_SURFACE_TOPOLOGY,
             gmsh_algorithm_3d=10,
         )
         if volume_report.get("validated") is not True:

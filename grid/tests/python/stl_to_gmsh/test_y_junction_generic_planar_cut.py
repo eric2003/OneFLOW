@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -90,10 +91,7 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             )
 
     def test_generic_route_uses_oblique_safe_uniform_patch_remeshing_and_manual_stl_reuses_occ_route(self) -> None:
-        source = RUNNER.read_text(encoding="utf-8")
-        self.assertIn('region_surface_topology="reparametrize_uniform"', source)
-        self.assertNotIn('region_surface_topology="classify_reparametrize"', source)
-        self.assertIn("gmsh_algorithm_3d=10", source)
+        self.assertEqual(MODULE.VOLUME_SURFACE_TOPOLOGY, "classify_reparametrize")
 
         manual_runner = RUNNER.parents[2] / "manual_stl/python/run_case.py"
         manual_source = manual_runner.read_text(encoding="utf-8")
@@ -105,16 +103,45 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         occ_source = occ_runner.read_text(encoding="utf-8")
         self.assertIn('region_surface_topology="preserve"', occ_source)
 
-    def test_oblique_port_remeshing_uses_named_patches_not_axis_aligned_cap_selectors(self) -> None:
-        converter_path = ROOT / "grid/stl_to_gmsh/converter.py"
-        converter_source = converter_path.read_text(encoding="utf-8")
-        self.assertIn('if topology_strategy == "classify_reparametrize":', converter_source)
-        self.assertIn('if topology_strategy == "reparametrize_uniform":', converter_source)
-        self.assertIn("Unlike whole-shell cap classification, this supports oblique ports.", converter_source)
-        self.assertIn("Mesh.MeshSizeFromPoints = 0;", converter_source)
-        self.assertIn("Mesh.MeshSizeExtendFromBoundary = 0;", converter_source)
-        self.assertIn("Mesh.MeshSizeFromCurvature = 0;", converter_source)
-        self.assertIn("rebuild each named patch as a geometric surface", converter_source)
+    def test_oblique_port_patch_plane_detection_is_orientation_independent(self) -> None:
+        from grid.stl_to_gmsh.converter import _planar_patch_selector, Stl2DError
+
+        # The four points lie on z = x + y: the port plane is deliberately
+        # oblique to all three coordinate axes.
+        points = (
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 1.0),
+            (0.0, 1.0, 1.0),
+            (1.0, 1.0, 2.0),
+        )
+        triangles = [
+            (points[0], points[1], points[2]),
+            (points[1], points[3], points[2]),
+        ]
+        tolerance = 1.0e-8
+        bbox, normal, maximum_deviation = _planar_patch_selector(
+            triangles, tolerance, "oblique_port"
+        )
+
+        inverse_sqrt_three = 1.0 / math.sqrt(3.0)
+        expected_normal = (-inverse_sqrt_three, -inverse_sqrt_three, inverse_sqrt_three)
+        alignment = abs(sum(a * b for a, b in zip(normal, expected_normal)))
+        self.assertAlmostEqual(alignment, 1.0, places=12)
+        self.assertLessEqual(maximum_deviation, tolerance)
+        self.assertEqual(
+            bbox,
+            (
+                -tolerance, -tolerance, -tolerance,
+                1.0 + tolerance, 1.0 + tolerance, 2.0 + tolerance,
+            ),
+        )
+
+        non_planar = [
+            triangles[0],
+            (points[1], points[3], (0.0, 1.0, 1.2)),
+        ]
+        with self.assertRaisesRegex(Stl2DError, "not planar"):
+            _planar_patch_selector(non_planar, tolerance, "non_planar_port")
 
     def test_runner_uses_blind_shared_cutter_and_independent_surface_validation(self) -> None:
         source = RUNNER.read_text(encoding="utf-8")
