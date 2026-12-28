@@ -13,7 +13,7 @@
       "depends_on": [],
       "implementations": [
         {
-          "id": "python_manual_stl_source",
+          "id": "python_occ_to_stl_alias",
           "kind": "python",
           "status": "implemented",
           "entrypoint": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/manual_stl/python/run_case.py"
@@ -27,7 +27,7 @@
       ],
       "outputs": [
         {
-          "id": "manual_source_stl",
+          "id": "occ_derived_manual_alias_stl",
           "format": "stl",
           "dimension": 3,
           "topology": "closed_triangulated_shell"
@@ -37,7 +37,7 @@
         {
           "id": "manual_stl.source",
           "kind": "integration",
-          "description": "A standalone source STL is generated from the Crawford pipe dimensions and flow-domain configuration, without invoking OCC or consuming OCC-to-STL output."
+          "description": "The Manual STL route exports the same OCC-derived closed STL and named port patches as OCC-to-STL through the shared route implementation."
         }
       ]
     },
@@ -77,7 +77,7 @@
         {
           "id": "manual_stl.msh4",
           "kind": "integration",
-          "description": "Dividing and combining STL inputs produce valid MSH 4.1 tetrahedral volume meshes with non-empty wall, three port-role Physical Groups, and fluid_domain."
+          "description": "Dividing and combining OCC-derived STL aliases produce valid MSH 4.1 tetrahedral volume meshes with non-empty wall, three port-role Physical Groups, and fluid_domain."
         }
       ]
     },
