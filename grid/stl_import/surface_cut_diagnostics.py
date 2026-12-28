@@ -288,11 +288,6 @@ def build_cut_surface_diagnostics(
             and vertex_candidates[0]["distance"] <= intersection_tolerance
             else None
         )
-        intersection_candidates = provenance["candidate_plane_intersections"]
-        nearest_intersection = (
-            intersection_candidates[0] if intersection_candidates else None
-        )
-
         # A plane/edge intersection is useful provenance, but it is not an
         # original source vertex. It must not by itself prove that a near pair
         # already existed in the source mesh. Only source-vertex matches are
