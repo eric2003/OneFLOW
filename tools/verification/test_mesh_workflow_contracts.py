@@ -114,7 +114,7 @@ class MeshWorkflowContractTest(unittest.TestCase):
                     implementation_status_issues(
                         implementation, f'{route["id"]}/{implementation["id"]}'
                     ),
-                    [],
+                    (),
                 )
             self.assertEqual(by_id["python_reference"]["implementation_status"], "Implemented")
             self.assertIn(
