@@ -365,12 +365,13 @@ def cut_closed_surface_between_planes(
     }
 
 
-def cut_closed_surface_by_planes(
+def _cut_closed_surface(
     triangles: Iterable[Triangle],
     planes: list[dict],
     tolerance: float = 1.0e-8,
     generate_caps: bool = True,
     force_regenerate_coincident_caps: bool = False,
+    minimum_plane_count: int = 2,
 ) -> dict:
     """Clip one closed shell by any number of named planes and cap each port.
 
@@ -382,8 +383,10 @@ def cut_closed_surface_by_planes(
     source = list(triangles)
     if not math.isfinite(tolerance) or tolerance <= 0.0:
         raise StlGeometryError("tolerance must be positive and finite")
-    if not isinstance(planes, list) or len(planes) < 2:
-        raise StlGeometryError("generic multi-plane cutting requires at least two planes")
+    if not isinstance(planes, list) or len(planes) < minimum_plane_count:
+        raise StlGeometryError(
+            "generic cutting requires at least " + str(minimum_plane_count) + " plane(s)"
+        )
     normalized = []
     names = set()
     for index, record in enumerate(planes):
@@ -558,3 +561,49 @@ def cut_closed_surface_by_planes(
         "welded_vertex_count": len(points),
         "planes": plane_reports,
     }
+
+
+
+def cut_closed_surface_by_plane(
+    triangles: Iterable[Triangle],
+    plane: dict,
+    tolerance: float = 1.0e-8,
+    generate_caps: bool = True,
+    force_regenerate_coincident_caps: bool = False,
+) -> dict:
+    """Cut one closed shell with exactly one named plane and reconstruct its cap.
+
+    This is the single-port diagnostic API. It shares the same clipping,
+    coincident-cap handling, loop extraction and topology validation as the
+    multi-plane API; only the number of supplied planes differs.
+    """
+    return _cut_closed_surface(
+        triangles,
+        [plane],
+        tolerance=tolerance,
+        generate_caps=generate_caps,
+        force_regenerate_coincident_caps=force_regenerate_coincident_caps,
+        minimum_plane_count=1,
+    )
+
+
+def cut_closed_surface_by_planes(
+    triangles: Iterable[Triangle],
+    planes: list[dict],
+    tolerance: float = 1.0e-8,
+    generate_caps: bool = True,
+    force_regenerate_coincident_caps: bool = False,
+) -> dict:
+    """Clip one closed shell by two or more named planes and cap each port.
+
+    The multi-plane contract is intentionally retained. Single-plane
+    diagnostics should use :func:`cut_closed_surface_by_plane`.
+    """
+    return _cut_closed_surface(
+        triangles,
+        planes,
+        tolerance=tolerance,
+        generate_caps=generate_caps,
+        force_regenerate_coincident_caps=force_regenerate_coincident_caps,
+        minimum_plane_count=2,
+    )
