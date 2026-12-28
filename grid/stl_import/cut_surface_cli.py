@@ -37,6 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--outlet-keep", choices=("positive", "negative"), default="negative")
     parser.add_argument("--tolerance", type=float, default=None)
     parser.add_argument("--generate-caps", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--regenerate-coincident-caps", action="store_true",
+                        help="remove coincident source caps and triangulate their cut loops anew")
     parser.add_argument("--events-file", type=Path)
     parser.add_argument("--implementation-id", default="generic_planar_cut")
     parser.add_argument("--stage-id", default="surface_cut")
@@ -71,8 +73,15 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         if args.generate_caps is not None
         else document.get("generate_caps", True)
     )
+    regenerate_coincident_caps = (
+        args.regenerate_coincident_caps
+        or document.get("regenerate_coincident_caps", False)
+    )
+    if not isinstance(regenerate_coincident_caps, bool):
+        raise ValueError("regenerate_coincident_caps must be boolean")
     result = cut_closed_surface_by_planes(
         source, planes, tolerance=tolerance, generate_caps=generate_caps,
+        force_regenerate_coincident_caps=regenerate_coincident_caps,
     )
     if not result["closed_surface_is_closed"]:
         raise ValueError(
@@ -161,6 +170,7 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         "analytic_geometry_metadata_read": False,
         "source_region_manifest_read": False,
         "generate_caps": generate_caps,
+        "regenerate_coincident_caps": regenerate_coincident_caps,
         "closed_surface_is_closed": result["closed_surface_is_closed"],
         "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": result["planes"],
