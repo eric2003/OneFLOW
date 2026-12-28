@@ -46,7 +46,6 @@ from tools.verification.implementation_events import (  # noqa: E402
     refresh_implementation_event_directory,
 )
 
-IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.occ_to_stl"
 DEFAULT_TIMEOUT_SECONDS = 60.0
 
 
@@ -194,7 +193,8 @@ def _export_occ_surface(
         "generator": {
             "name": "gmsh_opencascade_surface_export",
             "version": "1.0",
-            "source": f"{route}/python/run_case.py",
+            "source": "occ_to_stl/python/run_case.py",
+            "route_entrypoint": f"{route}/python/run_case.py",
         },
         "surface_mesh": {
             "file": surface_mesh.name,
