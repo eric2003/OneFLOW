@@ -1038,7 +1038,8 @@ jobs:
               assert implementation["status"] == "Python", implementation
               assert implementation["languages"] == ["python"], implementation
               assert set(implementation["observed_stages"]) == {
-                  "source_stl_generation", "source_stl_validation",
+                  "source_geometry_generation", "surface_mesh_generation",
+                  "surface_mesh_validation", "surface_export",
                   "volume_mesh_generation", "volume_mesh_validation",
               }, implementation
               print(f"PASS: Crawford {flow} Manual STL MSH 4.1 and Python CORE evidence verified.")
