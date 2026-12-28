@@ -344,7 +344,7 @@ def run_case(
             ],
             gmsh_timeout_seconds=timeout_seconds,
             surface_organization="partitioned",
-            region_surface_topology="classify_reparametrize",
+            region_surface_topology="reparametrize_uniform",
             gmsh_algorithm_3d=10,
         )
         if volume_report.get("validated") is not True:
