@@ -40,6 +40,8 @@ def run_case(
     source_grid_mm: float = 2.54,
     volume_mesh_mm: float = DEFAULT_MESH_SIZE_MM,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    *,
+    refresh_events: bool = True,
 ) -> Path:
     """Run the OCC-derived STL export under the temporary Manual STL route identity."""
     # The former Cartesian voxel source-grid parameter is retained for CLI
@@ -51,6 +53,7 @@ def run_case(
         volume_mesh_mm,
         flow_configuration,
         timeout_seconds,
+        refresh_events=refresh_events,
         route="manual_stl",
     )
 
@@ -76,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
             run_case(
                 args.case_directory, args.gmsh, configuration,
                 args.source_grid_mm, args.volume_mesh_mm, args.timeout_seconds,
+                refresh_events=(index == 0),
             )
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(2, f"Y-junction Manual STL alias failed: {error}\\n")
