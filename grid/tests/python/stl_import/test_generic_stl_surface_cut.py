@@ -12,7 +12,10 @@ import unittest
 from pathlib import Path
 
 from grid.stl_import.reader import read_stl
-from grid.stl_import.surface_cut import cut_closed_surface_between_planes
+from grid.stl_import.surface_cut import (
+    cut_closed_surface_between_planes,
+    cut_closed_surface_by_planes,
+)
 from grid.stl_import.surface_regions import write_ascii_stl
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_to_gmsh.converter import (
@@ -50,6 +53,69 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
         topology = validate_closed_genus_zero_surface(result["closed_triangles"], 1.0e-8)
         self.assertEqual(topology["euler_characteristic"], 2)
         self.assertGreater(topology["signed_volume"], 0.0)
+
+    def test_coincident_source_caps_are_cut_and_regenerated_when_requested(self):
+        """A zero-inset cut must rebuild coincident caps, not silently reuse them."""
+        xs = [point[0] for triangle in self.source for point in triangle]
+        x_min, x_max = min(xs), max(xs)
+        tolerance = 1.0e-8
+        planes = [
+            {
+                "name": "left_end",
+                "point": [x_min, 0.0, 0.0],
+                "normal": [1.0, 0.0, 0.0],
+                "keep_positive": True,
+            },
+            {
+                "name": "right_end",
+                "point": [x_max, 0.0, 0.0],
+                "normal": [1.0, 0.0, 0.0],
+                "keep_positive": False,
+            },
+        ]
+        result = cut_closed_surface_by_planes(
+            self.source,
+            planes,
+            tolerance=tolerance,
+            generate_caps=True,
+            force_regenerate_coincident_caps=True,
+        )
+
+        def area(triangles):
+            total = 0.0
+            for a, b, c in triangles:
+                ab = tuple(b[i] - a[i] for i in range(3))
+                ac = tuple(c[i] - a[i] for i in range(3))
+                cross = (
+                    ab[1] * ac[2] - ab[2] * ac[1],
+                    ab[2] * ac[0] - ab[0] * ac[2],
+                    ab[0] * ac[1] - ab[1] * ac[0],
+                )
+                total += 0.5 * math.sqrt(sum(value * value for value in cross))
+            return total
+
+        for plane in planes:
+            name = plane["name"]
+            source_cap = [
+                triangle for triangle in self.source
+                if all(abs(point[0] - plane["point"][0]) <= tolerance for point in triangle)
+            ]
+            rebuilt_cap = result["cap_triangles"][name]
+            self.assertTrue(source_cap, f"source fixture has no {name} cap")
+            self.assertTrue(rebuilt_cap, f"cut did not reconstruct {name}")
+            self.assertFalse(result["planes"][name]["cap_reused"])
+            self.assertTrue(result["planes"][name]["cap_generated"])
+            self.assertAlmostEqual(
+                area(source_cap), area(rebuilt_cap),
+                delta=max(area(source_cap), 1.0) * 2.0e-5,
+            )
+            self.assertEqual(
+                result["planes"][name]["loop_vertex_count"],
+                len(result["boundary_loops"][name]),
+            )
+
+        self.assertTrue(result["closed_surface_is_closed"])
+        validate_closed_genus_zero_surface(result["closed_triangles"], tolerance)
 
     def test_nested_plane_boundary_json_drives_multi_region_export(self):
         planes = [
