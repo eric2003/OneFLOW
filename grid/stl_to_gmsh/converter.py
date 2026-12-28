@@ -80,6 +80,18 @@ def _planar_patch_selector(
     points = [point for triangle in triangles for point in triangle]
     if len(points) < 3:
         raise Stl2DError(f"{label} planar port patch contains too few vertices")
+    lower = tuple(min(point[axis] for point in points) for axis in range(3))
+    upper = tuple(max(point[axis] for point in points) for axis in range(3))
+    patch_diagonal = math.sqrt(sum(
+        (upper[axis] - lower[axis]) ** 2 for axis in range(3)
+    ))
+    # Imported STL port patches may retain small source-tessellation/float32
+    # deviations from their nominal analytic plane. Accept a bounded,
+    # scale-aware deviation without moving any source vertices. Keep the
+    # entity-selection box tolerance separate and tight.
+    planarity_tolerance = max(
+        tolerance, min(1.0e-3 * patch_diagonal, 1.0e-4)
+    )
     origin = points[0]
     normal = None
     for triangle in triangles:
@@ -102,14 +114,12 @@ def _planar_patch_selector(
         abs(sum((point[axis] - origin[axis]) * normal[axis] for axis in range(3)))
         for point in points
     )
-    if maximum_deviation > tolerance:
+    if maximum_deviation > planarity_tolerance:
         raise Stl2DError(
             f"{label} port patch is not planar "
             f"(maximum deviation={maximum_deviation:.9g} m, "
-            f"tolerance={tolerance:.9g} m)"
+            f"tolerance={planarity_tolerance:.9g} m)"
         )
-    lower = tuple(min(point[axis] for point in points) for axis in range(3))
-    upper = tuple(max(point[axis] for point in points) for axis in range(3))
     bbox = (
         lower[0] - tolerance, lower[1] - tolerance, lower[2] - tolerance,
         upper[0] + tolerance, upper[1] + tolerance, upper[2] + tolerance,
