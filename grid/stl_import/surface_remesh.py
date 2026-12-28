@@ -262,6 +262,17 @@ def rebuild_planar_caps(
         curve_loop = gmsh.model.geo.addCurveLoop(line_tags)
         surfaces[name] = gmsh.model.geo.addPlaneSurface([curve_loop])
     gmsh.model.geo.synchronize()
+    # Each input wall edge is represented by one explicit CAD curve. Keep
+    # exactly its two endpoint nodes so the cap seam cannot drift or gain
+    # unmatched subdivisions relative to the remeshed wall.
+    for surface_tag in surfaces.values():
+        for dimension, curve_tag in gmsh.model.getBoundary(
+            [(2, surface_tag)], combined=False, oriented=False, recursive=False
+        ):
+            if int(dimension) == 1:
+                gmsh.model.mesh.setTransfiniteCurve(int(curve_tag), 2)
+    gmsh.option.setNumber("Mesh.Algorithm", 6)
+    gmsh.option.setNumber("Mesh.Optimize", 1)
     gmsh.model.mesh.generate(2)
 
     node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
