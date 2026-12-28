@@ -209,9 +209,15 @@ def build_cut_surface_diagnostics(
     source_index = {point: index for index, point in enumerate(source_points)}
     scale = max(source_report["bbox"]["diagonal"], cut_report["bbox"]["diagonal"])
     source_match_tolerance = max(scale * 1.0e-12, 1.0e-14)
+    source_vertex_match_tolerance = max(
+        intersection_tolerance, source_match_tolerance
+    )
     source_buckets: dict[tuple[int, int, int], list[int]] = defaultdict(list)
     for source_id, source_point in enumerate(source_points):
-        cell = tuple(math.floor(value / source_match_tolerance) for value in source_point)
+        cell = tuple(
+            math.floor(value / source_vertex_match_tolerance)
+            for value in source_point
+        )
         source_buckets[cell].append(source_id)
     pair_threshold = cut_report["near_coincident_threshold"]
     suspicious = {
@@ -222,7 +228,9 @@ def build_cut_surface_diagnostics(
     for node_id in sorted(suspicious):
         point = cut_points[node_id]
         exact_match = source_index.get(point)
-        cell = tuple(math.floor(value / source_match_tolerance) for value in point)
+        cell = tuple(
+            math.floor(value / source_vertex_match_tolerance) for value in point
+        )
         candidate_source_ids = []
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1):
@@ -280,24 +288,13 @@ def build_cut_surface_diagnostics(
             and vertex_candidates[0]["distance"] <= intersection_tolerance
             else None
         )
-        intersection_candidates = provenance["candidate_plane_intersections"]
-        nearest_intersection = (
-            intersection_candidates[0] if intersection_candidates else None
-        )
-
-        # A cut node can correspond to a source edge/plane intersection rather
-        # than an original STL vertex. Keep that geometric reference as well:
-        # clipping may move the intersection while preserving a pre-existing
-        # near-coincident pair in the source surface.
-        if nearest_vertex is not None and (
-            nearest_intersection is None
-            or nearest_vertex["distance"]
-            <= nearest_intersection["distance_to_output_node"]
-        ):
+        # A plane/edge intersection is useful provenance, but it is not an
+        # original source vertex. It must not by itself prove that a near pair
+        # already existed in the source mesh. Only source-vertex matches are
+        # used to classify a pair as pre-existing.
+        if nearest_vertex is not None:
             source_id = nearest_vertex["source_node_id"]
             return source_id, source_points[source_id]
-        if nearest_intersection is not None:
-            return None, tuple(nearest_intersection["intersection_xyz"])
         return None, None
 
     introduced_pairs = []
