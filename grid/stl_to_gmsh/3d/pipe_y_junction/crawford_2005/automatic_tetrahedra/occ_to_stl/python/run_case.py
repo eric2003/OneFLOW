@@ -226,7 +226,11 @@ def run_case(
     """Build an OCC shell, export/reimport STL, and tetrahedralize the STL domain."""
     if route not in {"occ_to_stl", "manual_stl"}:
         raise ValueError(f"Unsupported Y-junction STL route alias: {route!r}")
-    implementation_id = f"pipe_y_junction.crawford_2005.{route}.python"
+    implementation_id = (
+        "pipe_y_junction.crawford_2005.occ_to_stl"
+        if route == "occ_to_stl"
+        else "pipe_y_junction.crawford_2005.manual_stl"
+    )
     if not math.isfinite(mesh_size_mm) or mesh_size_mm <= 0.0:
         raise ValueError("mesh_size_mm must be positive and finite")
     if not math.isfinite(timeout_seconds) or timeout_seconds <= 0.0:
