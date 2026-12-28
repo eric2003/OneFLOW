@@ -1,0 +1,115 @@
+"""Tests for scale-aware, non-mutating source/cut surface diagnostics."""
+from __future__ import annotations
+
+import unittest
+
+from grid.stl_import.surface_cut_diagnostics import (
+    build_cut_surface_diagnostics,
+    build_surface_quality_report,
+)
+
+
+class SurfaceCutDiagnosticsTest(unittest.TestCase):
+    def test_near_nodes_retain_ids_coordinates_and_adjacent_triangle_ids(self):
+        triangles = [
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            ((0.0, 1.0e-8, 0.0), (1.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        ]
+        report = build_surface_quality_report(
+            triangles, relative_near_tolerance=1.0e-6
+        )
+        self.assertEqual(report["triangle_count"], 2)
+        self.assertEqual(report["unique_exact_node_count"], 6)
+        pair = report["near_coincident_node_pairs"][0]
+        self.assertEqual(pair["node_ids"], [0, 3])
+        self.assertEqual(pair["coordinates"], [
+            [0.0, 0.0, 0.0], [0.0, 1.0e-8, 0.0]
+        ])
+        self.assertEqual(
+            [node["adjacent_triangle_ids"] for node in pair["nodes"]],
+            [[0], [1]],
+        )
+
+    def test_near_threshold_scales_with_surface_bbox_not_absolute_units(self):
+        base = [
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            ((0.0, 1.0e-7, 0.0), (1.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        ]
+        scaled = [
+            tuple(tuple(value * 1000.0 for value in point) for point in triangle)
+            for triangle in base
+        ]
+        first = build_surface_quality_report(base, relative_near_tolerance=1.0e-6)
+        second = build_surface_quality_report(scaled, relative_near_tolerance=1.0e-6)
+        self.assertAlmostEqual(
+            second["near_coincident_threshold"],
+            first["near_coincident_threshold"] * 1000.0,
+        )
+        self.assertEqual(
+            len(first["near_coincident_node_pairs"]),
+            len(second["near_coincident_node_pairs"]),
+        )
+
+    def test_cut_report_detects_pre_existing_pairs_whose_spacing_changed(self):
+        source = [
+            ((0.0, 0.0, 0.0), (0.0, 1.0e-5, 0.0), (1.0, 0.0, 0.0)),
+            ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0)),
+        ]
+        cut = [
+            ((0.0, 1.0e-7, 0.0), (0.0, 1.03e-5, 0.0), (0.0, 0.0, 1.0)),
+        ]
+        planes = [{
+            "name": "existing_port_plane",
+            "point": (0.0, 0.0, 0.0),
+            "normal": (1.0, 0.0, 0.0),
+            "keep_positive": True,
+        }]
+        report = build_cut_surface_diagnostics(
+            source, cut, planes,
+            relative_near_tolerance=1.0e-4,
+            intersection_tolerance=1.0e-6,
+        )
+        pair = report["near_coincident_pair_classification"][0]
+        self.assertEqual(
+            pair["classification"], "pre_existing_but_changed_by_cut"
+        )
+        self.assertIsNotNone(pair["source_pair_distance"])
+        self.assertGreater(
+            abs(pair["distance"] - pair["source_pair_distance"]), 1.0e-8
+        )
+
+    def test_cut_report_classifies_new_pairs_and_traces_intersection_edges(self):
+        source = [
+            ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, -1.0, 0.0)),
+            ((-1.0, 1.0e-8, 0.0), (1.0, 1.0e-8, 0.0), (0.0, 1.0, 0.0)),
+        ]
+        cut = [
+            ((0.0, 0.0, 0.0), (0.0, 1.0e-8, 0.0), (0.0, 0.0, 1.0)),
+        ]
+        planes = [{
+            "name": "test_port",
+            "point": (0.0, 0.0, 0.0),
+            "normal": (1.0, 0.0, 0.0),
+            "keep_positive": True,
+        }]
+        report = build_cut_surface_diagnostics(
+            source, cut, planes,
+            relative_near_tolerance=1.0e-6,
+            intersection_tolerance=1.0e-7,
+        )
+        pair = report["near_coincident_pair_classification"][0]
+        self.assertEqual(pair["classification"], "introduced_or_changed_by_cut")
+        self.assertEqual(len(report["suspicious_cut_nodes_with_provenance"]), 2)
+        for node in report["suspicious_cut_nodes_with_provenance"]:
+            self.assertEqual(node["provenance"]["kind"], "generated_or_modified")
+            self.assertTrue(
+                any(
+                    item["plane_name"] == "test_port"
+                    and item["source_triangle_ids"]
+                    for item in node["provenance"]["candidate_plane_intersections"]
+                )
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

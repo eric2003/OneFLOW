@@ -669,3 +669,39 @@ array. This keeps geometric plane data and its associated boundary identity
 together through request serialization and validation. The C++ JSON reader
 retains legacy input compatibility, but new case adapters, tests, and generated
 request files must use the nested form.
+
+
+Source-to-cut surface diagnostics
+----------------------------------
+
+The Python reference cutter has a non-mutating diagnostic layer in
+``grid/stl_import/surface_cut_diagnostics.py``. It deliberately assigns node
+IDs by exact coordinate identity and does not weld near-coincident points.
+The near-point threshold is scale-aware: the default is ``1e-6`` times the
+surface bounding-box diagonal (an optional absolute floor can be supplied for
+targeted investigations). This threshold is diagnostic only; it does not
+change the cutter's geometric or welding tolerance.
+
+The report separates the original source surface from the cut surface. For
+each near-coincident output node it retains its coordinate, deterministic node
+ID, adjacent cut-triangle IDs, source-vertex candidates, and candidate source
+edge/plane intersections with their source triangle IDs. Near-pair records are
+classified as pre-existing in the source, pre-existing but changed in spacing, or introduced/changed by cutting.
+The diagnostic does not automatically merge or repair any point.
+
+The unit tests are run with:
+
+.. code-block:: console
+
+   python -m unittest grid.tests.python.stl_import.test_surface_cut_diagnostics
+
+The Y-Junction single-port regression also records source and cut quality
+reports for each port in both dividing and combining configurations. In
+GitHub Actions they are retained under the ``oneflow-gmsh-diagnostics``
+artifact, in ``y_junction_single_plane_diagnostics``. Each configuration has a
+``source_surface_quality_report.json``; each port has a separate
+``cut_surface_quality_report/<port>.json`` and a combined ``<port>.json``
+containing the source-versus-cut provenance and geometric comparison. The
+regression compares the regenerated cap with the original Physical Surface by
+area and bidirectional boundary distance, and compares each independent
+single-plane result with the corresponding three-plane cap.

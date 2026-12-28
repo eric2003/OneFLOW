@@ -178,6 +178,11 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         import subprocess
 
         from grid.stl_import.reader import read_stl
+        from grid.stl_import.surface_cut_diagnostics import (
+            build_cut_surface_diagnostics,
+            build_surface_quality_report,
+            write_cut_surface_diagnostics,
+        )
         from grid.stl_import.surface_cut import (
             cut_closed_surface_by_plane,
             cut_closed_surface_by_planes,
@@ -220,6 +225,17 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                 all_faces = [face for name in region_names for face in grouped_faces[name]]
                 write_binary_stl(stl, nodes, all_faces, "y-junction-single-plane-test")
                 source_shell = read_stl(stl)
+                source_surface_quality = build_surface_quality_report(
+                    source_shell, relative_near_tolerance=1.0e-6
+                )
+                diagnostics_base = (
+                    Path(diagnostics) / "y_junction_single_plane_diagnostics"
+                    if diagnostics else work / "diagnostics"
+                )
+                write_cut_surface_diagnostics(
+                    diagnostics_base / configuration / "source_surface_quality_report.json",
+                    source_surface_quality,
+                )
     
                 multi = cut_closed_surface_by_planes(
                     source_shell, planes, tolerance=MODULE.CUT_TOLERANCE_MM,
@@ -263,6 +279,38 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                     self.assertTrue(multi["planes"][name]["cap_generated"], name)
                     single_cap = single["cap_triangles"][name]
                     multi_cap = multi["cap_triangles"][name]
+                    cut_diagnostics = build_cut_surface_diagnostics(
+                        source_shell,
+                        single["closed_triangles"],
+                        [plane],
+                        relative_near_tolerance=1.0e-6,
+                        intersection_tolerance=MODULE.CUT_TOLERANCE_MM * 2.0,
+                    )
+                    cut_diagnostics["configuration"] = configuration
+                    cut_diagnostics["port"] = name
+                    cut_diagnostics["source_full_surface_quality"] = source_surface_quality
+                    cut_diagnostics["source_port_patch_quality"] = (
+                        build_surface_quality_report(
+                            [
+                                tuple(nodes[node_id] for node_id in face)
+                                for face in grouped_faces[
+                                    f"{name}_{mapping['port_boundary_roles'][name]}"
+                                ]
+                            ],
+                            relative_near_tolerance=1.0e-6,
+                        )
+                    )
+                    cut_diagnostics["single_cut_cap_quality"] = (
+                        build_surface_quality_report(
+                            single_cap, relative_near_tolerance=1.0e-6
+                        )
+                    )
+                    cut_diagnostics["three_plane_cut_surface_quality"] = (
+                        build_surface_quality_report(
+                            multi["closed_triangles"],
+                            relative_near_tolerance=1.0e-6,
+                        )
+                    )
                     scale = max(triangle_area(multi_cap), 1.0)
                     self.assertLessEqual(
                         abs(triangle_area(single_cap) - triangle_area(multi_cap)),
@@ -317,6 +365,48 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                             boundary_tolerance,
                             f"{name}: regenerated cap boundary extends beyond source Physical Surface",
                         )
+
+                    def symmetric_vertex_distance(first, second):
+                        return max(
+                            max(min(math.dist(point, other) for other in second) for point in first),
+                            max(min(math.dist(point, other) for other in first) for point in second),
+                        )
+
+                    cut_diagnostics["port_geometry_comparison"] = {
+                        "source_patch_triangle_area": source_patch_area,
+                        "regenerated_cap_triangle_area": single_cap_area,
+                        "source_to_cap_relative_area_error": (
+                            abs(source_patch_area - single_cap_area)
+                            / max(source_patch_area, 1.0e-30)
+                        ),
+                        "source_to_cap_boundary_hausdorff": symmetric_vertex_distance(
+                            source_boundary, single_boundary
+                        ),
+                        "single_to_three_plane_cap_boundary_hausdorff": symmetric_vertex_distance(
+                            single_boundary, multi_boundary
+                        ),
+                        "boundary_tolerance": boundary_tolerance,
+                    }
+                    write_cut_surface_diagnostics(
+                        diagnostics_base / configuration / "cut_surface_quality_report" / f"{name}.json",
+                        {
+                            "schema": "oneflow.stl-cut-surface-quality-report",
+                            "version": 1,
+                            "configuration": configuration,
+                            "port": name,
+                            "surface_quality": cut_diagnostics["cut_surface_quality"],
+                            "near_coincident_pair_classification": (
+                                cut_diagnostics["near_coincident_pair_classification"]
+                            ),
+                            "suspicious_cut_nodes_with_provenance": (
+                                cut_diagnostics["suspicious_cut_nodes_with_provenance"]
+                            ),
+                        },
+                    )
+                    write_cut_surface_diagnostics(
+                        diagnostics_base / configuration / f"{name}.json",
+                        cut_diagnostics,
+                    )
     
     def _run_generic_gmsh_modes(self, workspace_root: Path) -> None:
         for configuration in ("dividing", "combining"):

@@ -180,6 +180,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut
       - name: Test generic STL cut topology coincidence cases
         run: python -m unittest grid.tests.python.stl_import.test_surface_cut_topology_cases
+      - name: Test source-to-cut surface diagnostics
+        run: python -m unittest grid.tests.python.stl_import.test_surface_cut_diagnostics
       - name: Test analytic cylinder volume mesh generation
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_cylinder_volume_mesh
       - name: Test cylinder cutting Workbench integration
@@ -636,6 +638,8 @@ jobs:
       - name: Test independent Y-junction port cuts against three-plane caps
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 5
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut.YJunctionGenericPlanarCutTest.test_each_single_port_cut_matches_its_three_plane_cap
       - name: Test Crawford Y-junction Generic Planar Cut dividing and combining
         if: steps.gmsh_setup.outputs.available == 'true'
