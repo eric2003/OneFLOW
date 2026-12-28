@@ -32,6 +32,7 @@ from y_junction_occ import (  # noqa: E402
     load_benchmark,
 )
 from grid.stl_import.reader import read_stl  # noqa: E402
+from grid.stl_import.port_topology import compare_port_boundary_topology  # noqa: E402
 from grid.stl_import.surface_validation import validate_surface_cut_artifacts  # noqa: E402
 from grid.stl_import.validation import analyze_surface  # noqa: E402
 from grid.stl_to_gmsh.converter import inspect_msh4  # noqa: E402
@@ -360,6 +361,39 @@ def run_case(
         timings["volume_mesh_generation"] = time.perf_counter() - started
 
     cut_summary = json.loads(cut_report.read_text(encoding="utf-8"))
+
+    # Verify the actual perimeter of every cut port against the corresponding
+    # OCC->STL source end face. The source face is translated along its leg by
+    # the requested inset; no vertex welding or forced point-count correction
+    # is performed by this check.
+    port_topology_reports = {}
+    inset_mm = junction["diameter_mm"] * cut_inset_diameter_factor
+    for port in LEG_IDS:
+        subregion = f"{port}_{boundary['port_boundary_roles'][port]}"
+        direction = tuple(
+            float(value) for value in domain["legs"][port]["direction"]
+        )
+        source_port_triangles = [
+            tuple(
+                tuple(float(nodes[node_id][axis]) - direction[axis] * inset_mm
+                      for axis in range(3))
+                for node_id in face
+            )
+            for face in grouped_faces[subregion]
+        ]
+        cut_port_triangles = read_stl(cut_directory / f"{subregion}.stl")
+        topology_report = compare_port_boundary_topology(
+            source_port_triangles,
+            cut_port_triangles,
+            expected_vertex_count=16,
+            relative_tolerance=2.0e-5,
+        )
+        port_topology_reports[port] = topology_report
+        if not topology_report["passed"]:
+            raise RuntimeError(
+                f"Y-junction cut port {port} changed its expected 16-vertex "
+                f"source perimeter: {json.dumps(topology_report, sort_keys=True)}"
+            )
     if cut_inset_diameter_factor == 0.0:
         caps = cut_summary.get("caps", {})
         missing_regeneration = [
@@ -479,6 +513,7 @@ def run_case(
         "cut_execution": cut_execution,
         "cut_counts": cut_summary.get("counts", {}),
         "cut_caps": cut_summary.get("caps", {}),
+        "port_boundary_topology": port_topology_reports,
         "cut_report": str(cut_report),
         "surface_validation_report": str(validation_report_path),
         "surface_validation": validation_report,
