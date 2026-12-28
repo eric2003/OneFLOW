@@ -128,8 +128,10 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         self.assertGreater(bbox[4] - bbox[1], 1.0)
 
         warped = [
-            ((-1.0, 0.0, 0.0), (0.0, 1.7320508075688772, 1.01),
+            ((-1.0, 0.0, 0.0), (0.0, 1.7320508075688772, 1.0),
              (1.0, 0.0, 0.0)),
+            ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0),
+             (0.0, -1.7320508075688772, -0.98)),
         ]
         with self.assertRaisesRegex(ValueError, "not planar"):
             converter._planar_patch_selector(warped, 1.0e-6, "warped_port")
