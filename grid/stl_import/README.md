@@ -44,6 +44,34 @@ edge-manifold, consistently oriented component with positive signed volume.
 Genus is reported, not restricted to zero. Self-intersection testing is not
 performed in this stage. No repair or CFD boundary inference is performed.
 
+
+## Shared open-surface remeshing primitives
+
+`surface_remesh.py` contains geometry-neutral operations for workflows that
+remesh an open wall surface before rebuilding its planar cut caps:
+
+- `extract_boundary_loops` welds triangle vertices with an explicit,
+  scale-aware tolerance and rejects branched or non-manifold boundaries.
+- `match_boundary_loops_to_planes` assigns each remeshed boundary loop to
+  exactly one original plane using point-to-plane residuals. It supports
+  oblique planes and does not infer a plane from axis-aligned bounding boxes.
+- `validate_planar_loop` checks planarity and non-zero projected area in a
+  local basis derived from the supplied plane normal.
+- `rebuild_planar_caps` uses Gmsh's 2-D surface mesher to triangulate each
+  cap while retaining every remeshed wall-boundary vertex as a seam vertex.
+  The caller owns Gmsh initialization, wall remeshing, cap/wall orientation,
+  artifact serialization and final closed-shell validation.
+
+These are deliberately lower-level shared primitives, not a case-specific
+pipeline. A complete cut-surface remeshing workflow must also preserve the
+original plane request and named subregion mapping, orient each cap opposite
+to its wall seam, verify exact seam-edge coverage, rewrite all STL manifests
+and hashes, and independently validate the resulting closed shell before
+volume meshing. The Circular Tee route now uses the shared boundary-loop
+extractor; subsequent integration will move its cap reconstruction and the
+Y-Junction route onto the same generic pipeline after their plane metadata and
+artifact contracts are aligned.
+
 ## Stage A: inspect the canonical cylinder without patch metadata
 
 The generic inspector is also used as a deliberately blind baseline for the
