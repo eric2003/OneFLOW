@@ -337,31 +337,6 @@ def run_case(
             encoding="utf-8",
         )
 
-    with ImplementationStageEvent(
-        events / "volume_mesh_generation.events.jsonl",
-        "volume_mesh_generation",
-        implementation_id=IMPLEMENTATION_ID,
-        module="grid.stl_to_gmsh.generate_volume_mesh",
-    ):
-        started = time.perf_counter()
-        volume_report = generate_volume_mesh(
-            cut_stl, mesh, executable,
-            volume_mesh_size_mm, volume_mesh_size_mm,
-            physical_subregions=[
-                f"{port}_{boundary['port_boundary_roles'][port]}" for port in LEG_IDS
-            ],
-            gmsh_timeout_seconds=timeout_seconds,
-            surface_organization="partitioned",
-            region_surface_topology=VOLUME_SURFACE_TOPOLOGY,
-            gmsh_algorithm_3d=10,
-        )
-        if volume_report.get("validated") is not True:
-            raise RuntimeError("Y-junction generic cut failed shared region-aware volume meshing")
-        mesh_summary = _validate_mesh(mesh, boundary)
-        timings["volume_mesh_generation"] = time.perf_counter() - started
-
-    cut_summary = json.loads(cut_report.read_text(encoding="utf-8"))
-
     # Verify the actual perimeter of every cut port against the corresponding
     # OCC->STL source end face. The source face is translated along its leg by
     # the requested inset; no vertex welding or forced point-count correction
@@ -394,6 +369,31 @@ def run_case(
                 f"Y-junction cut port {port} changed its expected 16-vertex "
                 f"source perimeter: {json.dumps(topology_report, sort_keys=True)}"
             )
+    with ImplementationStageEvent(
+        events / "volume_mesh_generation.events.jsonl",
+        "volume_mesh_generation",
+        implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_to_gmsh.generate_volume_mesh",
+    ):
+        started = time.perf_counter()
+        volume_report = generate_volume_mesh(
+            cut_stl, mesh, executable,
+            volume_mesh_size_mm, volume_mesh_size_mm,
+            physical_subregions=[
+                f"{port}_{boundary['port_boundary_roles'][port]}" for port in LEG_IDS
+            ],
+            gmsh_timeout_seconds=timeout_seconds,
+            surface_organization="partitioned",
+            region_surface_topology=VOLUME_SURFACE_TOPOLOGY,
+            gmsh_algorithm_3d=10,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("Y-junction generic cut failed shared region-aware volume meshing")
+        mesh_summary = _validate_mesh(mesh, boundary)
+        timings["volume_mesh_generation"] = time.perf_counter() - started
+
+    cut_summary = json.loads(cut_report.read_text(encoding="utf-8"))
+
     if cut_inset_diameter_factor == 0.0:
         caps = cut_summary.get("caps", {})
         missing_regeneration = [
