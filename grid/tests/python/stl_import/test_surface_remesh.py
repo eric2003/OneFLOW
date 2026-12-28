@@ -45,7 +45,6 @@ class SurfaceRemeshTopologyTest(unittest.TestCase):
     def test_rejects_branched_boundary(self):
         triangles = [
             ((0., 0., 0.), (1., 0., 0.), (0., 1., 0.)),
-            ((0., 0., 0.), (0., 1., 0.), (-1., 0., 0.)),
             ((0., 0., 0.), (-1., 0., 0.), (0., -1., 0.)),
         ]
         with self.assertRaisesRegex(SurfaceRemeshError, "branched"):
@@ -57,8 +56,8 @@ class SurfaceRemeshTopologyTest(unittest.TestCase):
             {"name": "first", "point": [0., 0., 0.], "normal": [0., 0., 1.]},
             {"name": "second", "point": [0., 0., 0.], "normal": [0., 0., 2.]},
         ]
-        with self.assertRaisesRegex(SurfaceRemeshError, "matches 1 boundary loops"):
-            match_boundary_loops_to_planes([loop], planes, 1.0e-8)
+        with self.assertRaisesRegex(SurfaceRemeshError, "matches 2 boundary loops"):
+            match_boundary_loops_to_planes([loop, loop], planes, 1.0e-8)
 
 
 if __name__ == "__main__":
