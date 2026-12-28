@@ -58,7 +58,16 @@ jobs:
       - name: Run focused catalog and status contract tests
         run: |
           python tools/test_mesh_cases.py
-          python -m unittest tools.verification.test_preflight tools.verification.test_geometry_audit tools.verification.test_geometry_implementation_audit
+          python -m unittest tools.verification.test_preflight tools.verification.test_case_implementation_audit tools.verification.test_geometry_audit tools.verification.test_geometry_implementation_audit
+
+      - name: Verify Mesh-to-CFD workflow contracts
+        run: |
+          python -m unittest \
+            tools.oneflow_gui.test_mesh_validation.MeshValidationCatalogTest.test_selected_case_builds_conversion_chain_and_real_cfd_consumer \
+            tools.oneflow_gui.test_mesh_validation.MeshValidationCatalogTest.test_workflow_graph_maps_to_common_report_states \
+            tools.oneflow_gui.test_mesh_validation.YJunctionMeshValidationRegistrationTest.test_crawford_routes_are_registered_for_all_languages_in_route_order \
+            tools.oneflow_gui.test_mesh_validation.CrawfordManualStlCatalogTest.test_manual_stl_uses_shared_mesh_to_cfd_graph_for_both_flow_roles \
+            tools.oneflow_gui.test_mesh_validation.CrawfordManualStlCatalogTest.test_occ_to_stl_declares_route_specific_mesh_artifact_for_both_flow_modes
 
       - name: Run focused tests for changed STL Python slices
         shell: bash
