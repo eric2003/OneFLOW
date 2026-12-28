@@ -1,21 +1,21 @@
 # manual_stl — python
 
-Independent source-STL generation for the Crawford (2005) 60-degree Y-junction.
+Temporary Manual STL alias for the Crawford (2005) 60-degree Y-junction.
 
 Implementation language: `python`.
 
-Status: implemented; real Gmsh acceptance and mesh-quality validation are pending.
+Status: implementation delegates to the validated OCC-to-STL exporter; the
+Manual STL route's dividing and combining runtime acceptance is pending.
 
-The source shell is polygonized directly from the benchmark's three finite
-cylindrical legs and the common intersection of the three full-bore junction
-cylinders. It does not invoke OCC or reuse OCC-to-STL output. The current
-Cartesian source grid defaults to 2.54 mm; it is a geometric approximation,
-so source-grid sensitivity and mesh quality must be checked before treating
-the route as benchmark-validated.
+The route intentionally reuses the exact OCC-derived closed STL and named port
+patches produced by the shared Y-junction OCC-to-STL pipeline. It does not
+maintain an independent Cartesian/voxel source-shell generator. The exported
+STL is then imported by the same region-aware Gmsh volume-mesh workflow, with
+the same surface topology preservation and mesh-quality contract.
 
 Stable geometric port identities are `leg_1`, `leg_2`, and `leg_3`.
-Flow roles are applied separately: dividing uses leg 3 as inflow and legs 1/2
-as outflow; combining uses legs 1/2 as inflow and leg 3 as outflow.
+Flow roles remain separate: dividing uses leg 3 as inflow and legs 1/2 as
+outflow; combining uses legs 1/2 as inflow and leg 3 as outflow.
 
 Run outside the source tree:
 
@@ -24,8 +24,6 @@ python grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/ma
 python grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/manual_stl/python/run_case.py --case-directory <workspace> --flow-configuration combining
 ```
 
-The runner validates the closed source shell, creates a region manifest with
-`wall` and independently addressable port subregions, invokes shared
-region-aware volume meshing, and requires MSH 4.1 groups for `wall`,
-`fluid_domain`, and all three role-qualified ports. Generated data and stage
-events stay in the supplied external workspace.
+The alias writes route-specific geometry, STL, MSH, report, and implementation
+events into the supplied external workspace. It preserves the required
+`wall`, `fluid_domain`, and three role-qualified port Physical Groups.
