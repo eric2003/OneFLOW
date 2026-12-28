@@ -278,11 +278,19 @@ def build_cut_surface_diagnostics(
         if provenance["candidate_plane_intersections"]:
             return None
         candidates = provenance["near_source_vertex_candidates"]
-        return (
-            candidates[0]["source_node_id"]
-            if candidates and candidates[0]["distance"] <= intersection_tolerance
-            else None
+        if not candidates or candidates[0]["distance"] > intersection_tolerance:
+            return None
+        nearest_vertex = candidates[0]
+        intersections = provenance["candidate_plane_intersections"]
+        nearest_intersection_distance = (
+            intersections[0]["distance_to_output_node"] if intersections else math.inf
         )
+        # Prefer a source vertex when it is at least as close as any candidate
+        # edge/plane intersection. This preserves provenance for vertices that
+        # were only slightly displaced during clipping.
+        if nearest_vertex["distance"] <= nearest_intersection_distance:
+            return nearest_vertex["source_node_id"]
+        return None
 
     introduced_pairs = []
     for pair in cut_report["near_coincident_node_pairs"]:

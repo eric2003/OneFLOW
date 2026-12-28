@@ -193,6 +193,7 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         gmsh = shutil.which("gmsh")
         if not gmsh:
             self.skipTest("Gmsh executable is unavailable")
+        diagnostics = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
 
         for configuration in ("dividing", "combining"):
             with tempfile.TemporaryDirectory(prefix=f"oneflow-y-junction-single-plane-{configuration}-") as directory:
