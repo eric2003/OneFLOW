@@ -8,6 +8,7 @@ junction shell while preserving a distinct route entry point and report.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -27,7 +28,16 @@ OCC_PYTHON = (
 if str(OCC_PYTHON) not in sys.path:
     sys.path.insert(0, str(OCC_PYTHON))
 
-from run_case import run_case as run_occ_to_stl  # noqa: E402
+OCC_RUNNER = OCC_PYTHON / "run_case.py"
+OCC_SPEC = importlib.util.spec_from_file_location(
+    "oneflow_crawford_y_junction_occ_to_stl_runner", OCC_RUNNER
+)
+if OCC_SPEC is None or OCC_SPEC.loader is None:
+    raise RuntimeError(f"Cannot load shared OCC-to-STL runner: {OCC_RUNNER}")
+OCC_MODULE = importlib.util.module_from_spec(OCC_SPEC)
+sys.modules[OCC_SPEC.name] = OCC_MODULE
+OCC_SPEC.loader.exec_module(OCC_MODULE)
+run_occ_to_stl = OCC_MODULE.run_case
 
 DEFAULT_MESH_SIZE_MM = 5.08
 DEFAULT_TIMEOUT_SECONDS = 60.0
