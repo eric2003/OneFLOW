@@ -633,6 +633,10 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
+      - name: Test independent Y-junction port cuts against three-plane caps
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 5
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut.YJunctionGenericPlanarCutTest.test_each_single_port_cut_matches_its_three_plane_cap
       - name: Test Crawford Y-junction Generic Planar Cut dividing and combining
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
