@@ -1,12 +1,13 @@
 """Indexed triangle-surface representation for deterministic STL topology.
 
 STL stores independent facet coordinates rather than vertex indices.  This
-module reconstructs shared vertex identities using exact coordinate equality;
-it deliberately does not use a geometric tolerance to merge nearby points.
+module reconstructs vertex identity from exact coordinates and shared-edge
+connectivity; it never uses a geometric tolerance to merge nearby points.
 """
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -26,10 +27,12 @@ def _validated_point(point: Point) -> Point:
 class IndexedSurface:
     """Triangle surface whose faces reference one canonical vertex registry.
 
-    Exact coordinate equality is the only implicit identity rule.  In
-    particular, near-coincident points remain distinct regardless of mesh
-    scale or a later clipping tolerance.  Coincident but topologically
-    separate sheets still require an explicit topology-splitting step.
+    Exact coordinate equality identifies geometric candidates, but two
+    disconnected face fans that only touch at a point receive separate IDs.
+    Nearby coordinates remain distinct regardless of mesh scale or a later
+    clipping tolerance.  Coincident overlapping edges remain an inherently
+    ambiguous polygon-soup input and are reported by downstream topology
+    validation rather than silently repaired here.
     """
 
     vertices: list[Point]
@@ -37,28 +40,65 @@ class IndexedSurface:
 
     @classmethod
     def from_triangles(cls, triangles: Iterable[Triangle]) -> "IndexedSurface":
-        vertices: list[Point] = []
-        faces: list[Face] = []
-        vertex_ids: dict[Point, int] = {}
+        raw_faces: list[tuple[Point, Point, Point]] = []
+        point_order: dict[Point, None] = {}
+        incident_faces: dict[Point, set[int]] = defaultdict(set)
+        edge_faces: dict[tuple[Point, Point], set[int]] = defaultdict(set)
 
-        for triangle_index, triangle in enumerate(triangles):
+        for face_id, triangle in enumerate(triangles):
             if len(triangle) != 3:
                 raise ValueError(
-                    f"triangle {triangle_index} must contain exactly three vertices"
+                    f"triangle {face_id} must contain exactly three vertices"
                 )
-            ids: list[int] = []
-            for raw_point in triangle:
-                point = _validated_point(raw_point)
-                vertex_id = vertex_ids.get(point)
-                if vertex_id is None:
-                    vertex_id = len(vertices)
-                    vertices.append(point)
-                    vertex_ids[point] = vertex_id
-                ids.append(vertex_id)
-            faces.append((ids[0], ids[1], ids[2]))
+            face = tuple(_validated_point(point) for point in triangle)
+            raw_faces.append(face)
+            for point in face:
+                point_order.setdefault(point, None)
+                incident_faces[point].add(face_id)
+            for index in range(3):
+                a, b = face[index], face[(index + 1) % 3]
+                edge_faces[tuple(sorted((a, b)))].add(face_id)
 
-        if not faces:
+        if not raw_faces:
             raise ValueError("surface contains no triangles")
+
+        # Build face adjacency independently around each geometric point.
+        # This separates bow-tie vertices / components that merely touch at
+        # one coordinate while retaining vertices shared along real edges.
+        fan_adjacency: dict[Point, dict[int, set[int]]] = {
+            point: {face_id: set() for face_id in face_ids}
+            for point, face_ids in incident_faces.items()
+        }
+        for edge, face_ids in edge_faces.items():
+            if len(face_ids) < 2:
+                continue
+            for point in edge:
+                for face_id in face_ids:
+                    fan_adjacency[point][face_id].update(face_ids - {face_id})
+
+        vertices: list[Point] = []
+        face_vertex_ids: dict[tuple[Point, int], int] = {}
+        for point in point_order:
+            pending = set(incident_faces[point])
+            while pending:
+                start = min(pending)
+                pending.remove(start)
+                component, stack = [], [start]
+                while stack:
+                    face_id = stack.pop()
+                    component.append(face_id)
+                    connected = fan_adjacency[point][face_id] & pending
+                    pending.difference_update(connected)
+                    stack.extend(sorted(connected, reverse=True))
+                vertex_id = len(vertices)
+                vertices.append(point)
+                for face_id in component:
+                    face_vertex_ids[(point, face_id)] = vertex_id
+
+        faces = [
+            tuple(face_vertex_ids[(point, face_id)] for point in face)
+            for face_id, face in enumerate(raw_faces)
+        ]
         return cls(vertices=vertices, faces=faces)
 
     def set_vertex(self, vertex_id: int, point: Point) -> None:
