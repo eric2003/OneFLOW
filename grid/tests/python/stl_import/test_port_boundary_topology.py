@@ -50,6 +50,23 @@ class PortBoundaryTopologyTest(unittest.TestCase):
         self.assertEqual(report["additional_boundary_vertex_count"], 16)
         self.assertEqual(report["edge_subdivision_vertex_count"], 16)
         self.assertEqual(report["off_perimeter_vertex_count"], 0)
+        self.assertEqual(
+            report["additional_boundary_vertices"],
+            report["edge_subdivision_vertices"],
+        )
+        self.assertEqual(report["off_perimeter_vertices"], [])
+        self.assertEqual(
+            report["additional_boundary_vertex_count"],
+            len(report["additional_boundary_vertices"]),
+        )
+        self.assertEqual(
+            report["edge_subdivision_vertex_count"],
+            len(report["edge_subdivision_vertices"]),
+        )
+        self.assertEqual(
+            report["off_perimeter_vertex_count"],
+            len(report["off_perimeter_vertices"]),
+        )
         self.assertEqual(len(report["split_source_boundary_segments"]), 16)
         self.assertEqual(report["unexplained_cut_boundary_edges"], [])
 
