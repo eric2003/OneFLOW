@@ -117,8 +117,8 @@ def _planar_patch_selector(
     if maximum_deviation > planarity_tolerance:
         raise Stl2DError(
             f"{label} port patch is not planar "
-            f"(maximum deviation={maximum_deviation:.9g} m, "
-            f"tolerance={planarity_tolerance:.9g} m)"
+            f"(maximum deviation={maximum_deviation:.9g} coordinate units, "
+            f"tolerance={planarity_tolerance:.9g} coordinate units)"
         )
     bbox = (
         lower[0] - tolerance, lower[1] - tolerance, lower[2] - tolerance,
