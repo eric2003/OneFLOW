@@ -1017,8 +1017,12 @@ jobs:
               assert report["route"] == "manual_stl", report
               assert report["implementation"] == "python", report
               assert report["port_boundary_roles"] == expected_roles, report
+              assert report["source_topology"]["status"] == "valid", report
               assert report["source_topology"]["closed"] is True, report
               assert report["source_topology"]["edge_manifold"] is True, report
+              assert report["source_topology"]["consistently_oriented"] is True, report
+              assert report["source_topology"]["connected_component_count"] == 1, report
+              assert report["source_topology"]["volume_mesh_ready"] is True, report
               assert report["mesh_summary"]["tetrahedron_elements"] > 0, report
               assert report["mesh_summary"]["format"].startswith("4.1"), report
               physical_groups = {
