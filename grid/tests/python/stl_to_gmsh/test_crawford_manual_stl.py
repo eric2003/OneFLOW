@@ -33,6 +33,7 @@ class CrawfordManualStlAliasTests(unittest.TestCase):
             4.0,
             "dividing",
             45.0,
+            refresh_events=True,
             route="manual_stl",
         )
 
@@ -46,6 +47,7 @@ class CrawfordManualStlAliasTests(unittest.TestCase):
             6.0,
             "combining",
             60.0,
+            refresh_events=True,
             route="manual_stl",
         )
 
