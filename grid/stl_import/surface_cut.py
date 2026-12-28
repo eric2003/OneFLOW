@@ -256,8 +256,21 @@ def _find_existing_cap(
         )
     }
     if boundary_edges != shared_boundary:
+        cap_only = sorted(boundary_edges - shared_boundary)
+        side_only = sorted(shared_boundary - boundary_edges)
+
+        def describe_edges(edges):
+            return [
+                [list(points[a]), list(points[b])]
+                for a, b in edges[:8]
+            ]
+
         raise StlGeometryError(
-            f"{label} coplanar triangles do not form a complete reusable cap"
+            f"{label} coplanar triangles do not form a complete reusable cap: "
+            f"cap_boundary_edges={len(boundary_edges)}, "
+            f"shared_side_boundary_edges={len(shared_boundary)}, "
+            f"cap_only_edges={len(cap_only)} {describe_edges(cap_only)}, "
+            f"side_only_edges={len(side_only)} {describe_edges(side_only)}"
         )
 
     for index in candidates:
