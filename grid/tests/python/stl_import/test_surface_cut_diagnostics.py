@@ -198,5 +198,59 @@ class SurfaceCutDiagnosticsTest(unittest.TestCase):
             )
 
 
+    def test_source_vertex_claimed_by_nodes_in_different_pairs_is_globally_ambiguous(self):
+        source = [
+            (
+                (0.0, 0.0, 0.0),
+                (0.0, 5.0e-5, 0.0),
+                (1.0, 0.0, 0.0),
+            ),
+            (
+                (0.0, -5.0e-5, 0.0),
+                (1.0, 1.0, 0.0),
+                (0.0, 1.0, 1.0),
+            ),
+        ]
+        first_near = (2.0e-7, 0.0, 0.0)
+        second_near = (-2.0e-7, 0.0, 0.0)
+        first_exact = (0.0, 5.0e-5, 0.0)
+        second_exact = (0.0, -5.0e-5, 0.0)
+        cut = [
+            (first_near, first_exact, (0.0, 0.0, 1.0)),
+            (second_near, second_exact, (0.0, 0.0, -1.0)),
+        ]
+        report = build_cut_surface_diagnostics(
+            source, cut, [],
+            relative_near_tolerance=1.0e-4,
+            intersection_tolerance=1.0e-6,
+        )
+
+        nodes = {
+            tuple(node["xyz"]): node
+            for node in report["suspicious_cut_nodes_with_provenance"]
+        }
+        for point in (first_near, second_near):
+            provenance = nodes[point]["provenance"]
+            self.assertEqual(
+                provenance["source_vertex_matches"][0]["source_node_id"],
+                0,
+            )
+        pair_reports = report["near_coincident_pair_classification"]
+        self.assertTrue(pair_reports)
+        for point in (first_near, second_near):
+            node_id = nodes[point]["node_id"]
+            self.assertTrue(any(
+                pair["source_provenance"]["node_statuses"].get(str(node_id))
+                == "ambiguous_shared_source_vertex"
+                for pair in pair_reports
+            ))
+        for pair in pair_reports:
+            if (
+                nodes[first_near]["node_id"] in pair["node_ids"]
+                or nodes[second_near]["node_id"] in pair["node_ids"]
+            ):
+                self.assertIsNone(pair["source_pair_distance"])
+
+
 if __name__ == "__main__":
     unittest.main()
