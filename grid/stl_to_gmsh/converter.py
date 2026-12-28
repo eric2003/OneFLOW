@@ -837,6 +837,24 @@ def _region_aware_closed_surface_volume_geo(
                 )
                 cap_selectors[parent].append((patch_name, bbox))
 
+        named_subregions = [
+            str(name) for name in (config.get("physical_subregions") or [])
+        ]
+        available_subregions = {
+            patch_name
+            for patches in cap_selectors.values()
+            for patch_name, _bbox in patches
+        }
+        if named_subregions and (
+            len(named_subregions) != len(set(named_subregions))
+            or set(named_subregions) != available_subregions
+        ):
+            raise Stl2DError(
+                "classified whole-shell named port groups must exactly match "
+                f"the manifest subregions (requested={sorted(named_subregions)}, "
+                f"available={sorted(available_subregions)})"
+            )
+
         source_path = stl.as_posix()
         if '"' in source_path:
             raise Stl2DError("closed STL source path must not contain a quote character")
@@ -868,6 +886,14 @@ def _region_aware_closed_surface_volume_geo(
                     f"{variable}[] = Surface In BoundingBox{{{values}}};",
                     f"{parent}[] += {variable}[];",
                 ))
+                if named_subregions:
+                    if '"' in patch_name:
+                        raise Stl2DError(
+                            f"physical subregion name contains a quote character: {patch_name}"
+                        )
+                    lines.append(
+                        f'Physical Surface("{patch_name}") = {{{variable}[]}};'
+                    )
         lines.extend((
             "wall[] = surfaceEntities[];",
             "wall[] -= inflow[];",
@@ -888,8 +914,10 @@ def _region_aware_closed_surface_volume_geo(
             "Mesh.Optimize = 1;",
             "Mesh.OptimizeNetgen = 1;",
             'Physical Surface("wall") = {wall[]};',
-            'Physical Surface("inflow") = {inflow[]};',
-            'Physical Surface("outflow") = {outflow[]};',
+            *([] if named_subregions else [
+                'Physical Surface("inflow") = {inflow[]};',
+                'Physical Surface("outflow") = {outflow[]};',
+            ]),
             'Physical Volume("fluid_domain") = {1};',
             "",
         ))
