@@ -42,6 +42,16 @@ def _mesh_summary(flow: str) -> dict:
     }
 
 
+FAKE_SOURCE_TOPOLOGY = {
+    "status": "valid",
+    "closed": True,
+    "edge_manifold": True,
+    "consistently_oriented": True,
+    "connected_component_count": 1,
+    "volume_mesh_ready": True,
+}
+
+
 def _fake_surface_regions(_surface_mesh, region_names):
     nodes = {
         1: (0.0, 0.0, 0.0),
@@ -125,6 +135,10 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                         "4.1",
                     ),
                 ),
+                patch.object(
+                    RUNNER_MODULE, "_validate_source_stl",
+                    return_value=FAKE_SOURCE_TOPOLOGY,
+                ),
                 patch.object(RUNNER_MODULE, "inspect_msh4", side_effect=[
                     _mesh_summary("dividing"), _mesh_summary("combining")
                 ]),
@@ -161,6 +175,7 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                 )
                 report = json.loads(report_path.read_text(encoding="utf-8"))
                 self.assertTrue(report["validated"])
+                self.assertEqual(report["source_topology"], FAKE_SOURCE_TOPOLOGY)
                 self.assertEqual(report["route"], "occ_to_stl")
                 self.assertEqual(report["port_boundary_roles"], expected_roles)
                 self.assertEqual(report["mesh_summary"]["tetrahedron_elements"], 120)
@@ -231,6 +246,10 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                         {name: [(1, 2, 3)] for name in required_groups},
                         "4.1",
                     ),
+                ),
+                patch.object(
+                    RUNNER_MODULE, "_validate_source_stl",
+                    return_value=FAKE_SOURCE_TOPOLOGY,
                 ),
                 patch.object(RUNNER_MODULE, "inspect_msh4", return_value=_mesh_summary("dividing")),
                 patch("grid.stl_to_gmsh.generate_volume_mesh.generate", side_effect=fake_volume),
