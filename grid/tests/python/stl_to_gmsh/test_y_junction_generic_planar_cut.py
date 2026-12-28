@@ -32,7 +32,7 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         cls.benchmark = MODULE.load_benchmark()
         cls.geometry = MODULE.build_junction_geometry_model(cls.benchmark)
 
-    def _build(self, configuration: str):
+    def _build(self, configuration: str, inset_diameter_factor: float = MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR):
         domain = MODULE.build_flow_domain_model(
             self.benchmark, configuration, self.geometry
         )
@@ -40,7 +40,7 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             self.benchmark, configuration, domain
         )
         planes = MODULE.build_cut_planes(
-            domain, mapping, self.geometry["diameter_mm"]
+            domain, mapping, self.geometry["diameter_mm"], inset_diameter_factor
         )
         return domain, mapping, planes
 
@@ -67,10 +67,10 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             ["inflow", "inflow", "outflow"],
         )
 
-    def test_cut_planes_coincide_with_benchmark_end_planes(self) -> None:
-        self.assertEqual(MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR, 0.0)
+    def test_zero_inset_degenerate_cut_planes_coincide_with_benchmark_end_planes(self) -> None:
+        self.assertEqual(MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR, 0.5)
         for configuration in ("dividing", "combining"):
-            domain, _mapping, planes = self._build(configuration)
+            domain, _mapping, planes = self._build(configuration, inset_diameter_factor=0.0)
             for plane in planes:
                 leg = domain["legs"][plane["name"]]
                 expected_endpoint = leg["endpoint_mm"]
@@ -175,6 +175,7 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                 case_workspace,
                 gmsh="gmsh",
                 flow_configuration=configuration,
+                cut_inset_diameter_factor=0.0,  # Explicit degenerate geometry test only.
                 timeout_seconds=120.0,
             )
             self.assertTrue(mesh.is_file(), f"{configuration} MSH output is missing")
