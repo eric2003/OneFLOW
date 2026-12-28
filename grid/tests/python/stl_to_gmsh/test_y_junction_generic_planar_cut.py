@@ -88,7 +88,7 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
 
     def test_generic_route_preserves_discrete_surfaces_and_manual_stl_reuses_occ_route(self) -> None:
         source = RUNNER.read_text(encoding="utf-8")
-        self.assertIn('region_surface_topology="preserve"', source)
+        self.assertIn('region_surface_topology="classify_reparametrize"', source)
         self.assertNotIn('region_surface_topology="reparametrize_uniform"', source)
         self.assertIn("gmsh_algorithm_3d=10", source)
 
@@ -101,6 +101,38 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         occ_runner = RUNNER.parents[2] / "occ_to_stl/python/run_case.py"
         occ_source = occ_runner.read_text(encoding="utf-8")
         self.assertIn('region_surface_topology="preserve"', occ_source)
+
+    def test_oblique_port_caps_are_accepted_by_classified_whole_shell_selector(self) -> None:
+        converter_path = ROOT / "grid/stl_to_gmsh/converter.py"
+        converter_spec = importlib.util.spec_from_file_location(
+            "oneflow_converter_for_oblique_cap_test", converter_path
+        )
+        if converter_spec is None or converter_spec.loader is None:
+            raise RuntimeError(f"Cannot load STL converter: {converter_path}")
+        converter = importlib.util.module_from_spec(converter_spec)
+        converter_spec.loader.exec_module(converter)
+
+        # A triangular patch on a plane tilted 30 degrees around Z. Its
+        # axis-aligned bounding box has non-zero extent in both X and Y;
+        # planarity must be checked against the fitted plane, not an AABB axis.
+        triangles = [
+            ((-1.0, 0.0, 0.0), (0.0, 1.7320508075688772, 1.0),
+             (1.0, 0.0, 0.0)),
+        ]
+        bbox, normal, deviation = converter._planar_patch_selector(
+            triangles, 1.0e-6, "oblique_port"
+        )
+        self.assertAlmostEqual(abs(normal[2]), 0.8660254038, places=6)
+        self.assertLessEqual(deviation, 1.0e-6)
+        self.assertGreater(bbox[3] - bbox[0], 1.0)
+        self.assertGreater(bbox[4] - bbox[1], 1.0)
+
+        warped = [
+            ((-1.0, 0.0, 0.0), (0.0, 1.7320508075688772, 1.01),
+             (1.0, 0.0, 0.0)),
+        ]
+        with self.assertRaisesRegex(ValueError, "not planar"):
+            converter._planar_patch_selector(warped, 1.0e-6, "warped_port")
 
     def test_runner_uses_blind_shared_cutter_and_independent_surface_validation(self) -> None:
         source = RUNNER.read_text(encoding="utf-8")
