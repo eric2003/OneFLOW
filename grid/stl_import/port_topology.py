@@ -110,7 +110,7 @@ def compare_port_boundary_topology(
     relative_tolerance: float = 2.0e-5,
     absolute_tolerance: float = 1.0e-9,
 ) -> dict:
-    """Allow collinear edge subdivision while preserving the source perimeter."""
+    """Require the regenerated boundary to retain exactly the source vertices and edges."""
     source = list(source_triangles)
     cut = list(cut_triangles)
     if not source or not cut:
@@ -168,17 +168,24 @@ def compare_port_boundary_topology(
                 "nearest_source_segment_distance": best_distance,
             })
 
-    # Every original endpoint must still occur in the cut boundary. This is
-    # the preservation test for the expected 16 source feature vertices.
+    # Match each source boundary vertex to a distinct cut boundary vertex.
+    # Any remaining cut vertex is an addition and is rejected, even when it
+    # lies exactly on an original segment (that is an edge subdivision, not
+    # preservation of the original 16-vertex boundary mesh).
     preserved_features = []
     missing_features = []
+    matched_cut_ids: set[int] = set()
     for source_id in source_boundary_ids:
         source_point = source_points[source_id]
-        nearest_id, distance = min(
-            ((cut_id, math.dist(source_point, cut_points[cut_id]))
-             for cut_id in cut_boundary_ids),
-            key=lambda item: item[1],
+        candidates = sorted(
+            (math.dist(source_point, cut_points[cut_id]), cut_id)
+            for cut_id in cut_boundary_ids
+            if cut_id not in matched_cut_ids
         )
+        if candidates:
+            distance, nearest_id = candidates[0]
+        else:
+            distance, nearest_id = math.inf, None
         record = {
             "source_vertex_id": source_id,
             "xyz": list(source_point),
@@ -187,8 +194,38 @@ def compare_port_boundary_topology(
         }
         if distance <= tolerance:
             preserved_features.append(record)
+            matched_cut_ids.add(nearest_id)
         else:
             missing_features.append(record)
+
+    additional_boundary_vertices = []
+    edge_subdivision_vertices = []
+    off_perimeter_vertices = []
+    for cut_id in cut_boundary_ids:
+        if cut_id in matched_cut_ids:
+            continue
+        point = cut_points[cut_id]
+        nearest_segment_index = min(
+            range(len(source_segments)),
+            key=lambda index: _distance_to_segment(
+                point, source_segments[index][2], source_segments[index][3]
+            )[0],
+        )
+        _, _, start, end = source_segments[nearest_segment_index]
+        distance, parameter = _distance_to_segment(point, start, end)
+        segment_length = math.dist(start, end)
+        record = {
+            "cut_vertex_id": cut_id,
+            "xyz": list(point),
+            "nearest_source_edge": [list(start), list(end)],
+            "distance_to_source_edge": distance,
+            "projected_position": parameter,
+        }
+        additional_boundary_vertices.append(record)
+        if distance <= tolerance and tolerance / segment_length < parameter < 1.0 - tolerance / segment_length:
+            edge_subdivision_vertices.append(record)
+        else:
+            off_perimeter_vertices.append(record)
 
     unexplained_edges = []
     split_counts = Counter()
@@ -223,8 +260,10 @@ def compare_port_boundary_topology(
     cut_vertex_count = len(cut_boundary_ids)
     passed = (
         source_vertex_count == expected_vertex_count
+        and cut_vertex_count == source_vertex_count
         and len(preserved_features) == expected_vertex_count
         and not missing_features
+        and not additional_boundary_vertices
         and not unmatched_points
         and not unexplained_edges
     )
