@@ -287,11 +287,35 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                     tuple(nodes[node_id] for node_id in face)
                     for face in grouped_faces[f"{name}_{mapping['port_boundary_roles'][name]}"]
                 ]
+                source_patch_area = triangle_area(source_patch)
+                single_cap_area = triangle_area(single_cap)
                 self.assertLessEqual(
-                    abs(triangle_area(source_patch) - triangle_area(single_cap)),
-                    max(triangle_area(source_patch), 1.0) * 2.0e-5,
+                    abs(source_patch_area - single_cap_area),
+                    max(source_patch_area, 1.0) * 2.0e-5,
                     f"{name}: regenerated cap area differs from its original Physical Surface",
                 )
+                source_boundary = boundary_vertices(source_patch)
+                for point in source_boundary:
+                    self.assertLessEqual(
+                        abs(sum(
+                            (point[axis] - plane["point"][axis]) * plane["normal"][axis]
+                            for axis in range(3)
+                        )),
+                        MODULE.CUT_TOLERANCE_MM * 2.0,
+                        f"{name}: source Physical Surface is not on its declared cut plane",
+                    )
+                for point in source_boundary:
+                    self.assertLessEqual(
+                        min(math.dist(point, other) for other in single_boundary),
+                        boundary_tolerance,
+                        f"{name}: regenerated cap boundary differs from source Physical Surface",
+                    )
+                for point in single_boundary:
+                    self.assertLessEqual(
+                        min(math.dist(point, other) for other in source_boundary),
+                        boundary_tolerance,
+                        f"{name}: regenerated cap boundary extends beyond source Physical Surface",
+                    )
 
     def _run_generic_gmsh_modes(self, workspace_root: Path) -> None:
         for configuration in ("dividing", "combining"):
