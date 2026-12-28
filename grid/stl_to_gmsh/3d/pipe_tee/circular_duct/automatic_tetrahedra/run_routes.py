@@ -14,6 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from grid.stl_import.cut_request import write_multi_plane_cut_request
+from grid.stl_import.surface_remesh import extract_boundary_loops as _extract_shared_boundary_loops
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
 from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
@@ -94,7 +95,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def _extract_boundary_loops(stl_path: Path) -> list[list[tuple[float, float, float]]]:
-    """Return ordered boundary loops from a triangle STL using the shared weld tolerance."""
+    """Return ordered open-wall boundary loops through the shared STL helper."""
     triangles = _read_stl_triangles(stl_path)
     points = [point for triangle in triangles for point in triangle]
     spans = [
@@ -103,57 +104,7 @@ def _extract_boundary_loops(stl_path: Path) -> list[list[tuple[float, float, flo
     ]
     diagonal = math.sqrt(sum(value * value for value in spans))
     tolerance = max(diagonal * 1.0e-8, 1.0e-10)
-    vertex_ids: dict[tuple[int, int, int], int] = {}
-    vertices: list[tuple[float, float, float]] = []
-    edge_uses: dict[tuple[int, int], int] = {}
-    for triangle in triangles:
-        ids = []
-        for point in triangle:
-            key = tuple(int(round(value / tolerance)) for value in point)
-            if key not in vertex_ids:
-                vertex_ids[key] = len(vertices)
-                vertices.append(point)
-            ids.append(vertex_ids[key])
-        for first, second in ((ids[0], ids[1]), (ids[1], ids[2]), (ids[2], ids[0])):
-            edge = tuple(sorted((first, second)))
-            edge_uses[edge] = edge_uses.get(edge, 0) + 1
-
-    adjacency: dict[int, set[int]] = {}
-    for (first, second), count in edge_uses.items():
-        if count == 1:
-            adjacency.setdefault(first, set()).add(second)
-            adjacency.setdefault(second, set()).add(first)
-        elif count != 2:
-            raise ValueError(f"Remeshed wall has an edge used by {count} triangles")
-
-    if not adjacency or any(len(neighbors) != 2 for neighbors in adjacency.values()):
-        raise ValueError("Remeshed wall boundary is not a collection of closed loops")
-
-    loops = []
-    visited: set[int] = set()
-    for start in adjacency:
-        if start in visited:
-            continue
-        loop = [start]
-        visited.add(start)
-        previous = None
-        current = start
-        while True:
-            candidates = [item for item in adjacency[current] if item != previous]
-            if not candidates:
-                raise ValueError("Remeshed wall boundary contains an open chain")
-            following = candidates[0]
-            if following == start:
-                break
-            if following in visited:
-                raise ValueError("Remeshed wall boundary loops intersect or repeat vertices")
-            loop.append(following)
-            visited.add(following)
-            previous, current = current, following
-        if len(loop) < 3:
-            raise ValueError("Remeshed wall boundary loop has fewer than three vertices")
-        loops.append([vertices[index] for index in loop])
-    return loops
+    return _extract_shared_boundary_loops(triangles, tolerance)
 
 
 def _rebuild_port_caps(
