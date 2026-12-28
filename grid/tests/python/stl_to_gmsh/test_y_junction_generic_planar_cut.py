@@ -372,6 +372,9 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                             max(min(math.dist(point, other) for other in first) for point in second),
                         )
 
+                    source_boundary_points = sorted(source_boundary)
+                    regenerated_boundary_points = sorted(single_boundary)
+                    multi_plane_boundary_points = sorted(multi_boundary)
                     cut_diagnostics["port_geometry_comparison"] = {
                         "source_patch_triangle_area": source_patch_area,
                         "regenerated_cap_triangle_area": single_cap_area,
@@ -379,6 +382,12 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                             abs(source_patch_area - single_cap_area)
                             / max(source_patch_area, 1.0e-30)
                         ),
+                        "source_boundary_point_count": len(source_boundary_points),
+                        "source_boundary_points_xyz": source_boundary_points,
+                        "regenerated_cap_boundary_point_count": len(regenerated_boundary_points),
+                        "regenerated_cap_boundary_points_xyz": regenerated_boundary_points,
+                        "three_plane_cap_boundary_point_count": len(multi_plane_boundary_points),
+                        "three_plane_cap_boundary_points_xyz": multi_plane_boundary_points,
                         "source_to_cap_boundary_hausdorff": symmetric_vertex_distance(
                             source_boundary, single_boundary
                         ),
