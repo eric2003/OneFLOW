@@ -22,6 +22,7 @@ from grid.stl_import.reader import read_stl
 from grid.stl_import.stl_cut_contracts import StlCutPlane, StlCutRequest
 from grid.stl_import.stl_cutters import PlaneSetStlCutter
 from grid.stl_import.surface_cut import (
+    _clip_polygon,
     cut_closed_surface_between_planes,
     cut_closed_surface_by_planes,
 )
@@ -113,6 +114,25 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
                 2.0 * TOLERANCE,
                 vertex,
             )
+
+    def test_adjacent_facets_reuse_identical_shared_edge_intersection(self):
+        # The same shared edge is traversed in opposite directions by the two
+        # facets. Its intersection must be bit-for-bit identical, not merely
+        # close enough for a later tolerance-based weld.
+        first = ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+        second = ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0))
+        clipped = [
+            _clip_polygon(list(triangle), (0.0, 0.0, 0.0),
+                          (1.0, 0.0, 0.0), True, TOLERANCE)
+            for triangle in (first, second)
+        ]
+        shared = set(clipped[0]).intersection(clipped[1])
+        self.assertIn((0.0, 0.0, 0.0), shared)
+        self.assertEqual(
+            sum(point == (0.0, 0.0, 0.0) for polygon in clipped for point in polygon),
+            2,
+            "Both facets must reference the same canonical intersection coordinate",
+        )
 
     def test_plane_through_triangle_interiors(self):
         result, topology = self.cut((0.5, 0.0, 0.0), (1.0, 0.0, 0.0))
