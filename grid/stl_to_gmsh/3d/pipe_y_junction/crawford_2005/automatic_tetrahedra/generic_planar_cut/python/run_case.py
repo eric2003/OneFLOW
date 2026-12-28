@@ -283,6 +283,9 @@ def run_case(
         "planes": planes,
         "tolerance": CUT_TOLERANCE_MM,
         "generate_caps": True,
+        # Zero inset is a real three-plane cut: remove coincident source caps
+        # and reconstruct all three from the cut boundary loops.
+        "regenerate_coincident_caps": cut_inset_diameter_factor == 0.0,
     }
     planes_file.write_text(
         json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
@@ -305,6 +308,7 @@ def run_case(
                 "--events-file", str(events / "surface_cut_cli.events.jsonl"),
                 "--implementation-id", IMPLEMENTATION_ID,
                 "--stage-id", "surface_cut",
+                *(["--regenerate-coincident-caps"] if cut_inset_diameter_factor == 0.0 else []),
             ],
             "Generic three-plane STL cutting", ROOT, timeout_seconds,
         )
@@ -356,16 +360,46 @@ def run_case(
     cut_summary = json.loads(cut_report.read_text(encoding="utf-8"))
     if cut_inset_diameter_factor == 0.0:
         caps = cut_summary.get("caps", {})
-        missing_reuse = [
+        missing_regeneration = [
             plane["boundary"]["subregion_name"]
             for plane in planes
-            if caps.get(plane["boundary"]["subregion_name"], {}).get("reused_from_source") is not True
-        ]
-        if missing_reuse:
-            raise RuntimeError(
-                "Coincident Y-junction port planes must reuse the original OCC end-cap "
-                f"triangles; failed ports: {missing_reuse}"
+            if (
+                caps.get(plane["boundary"]["subregion_name"], {}).get("generated") is not True
+                or caps.get(plane["boundary"]["subregion_name"], {}).get("reused_from_source") is not False
             )
+        ]
+        if missing_regeneration:
+            raise RuntimeError(
+                "Zero-inset Y-junction test must truly cut and regenerate all three "
+                f"coincident port caps; failed ports: {missing_regeneration}"
+            )
+
+        def triangle_area(triangles):
+            total = 0.0
+            for a, b, c in triangles:
+                ab = tuple(b[axis] - a[axis] for axis in range(3))
+                ac = tuple(c[axis] - a[axis] for axis in range(3))
+                cross = (
+                    ab[1] * ac[2] - ab[2] * ac[1],
+                    ab[2] * ac[0] - ab[0] * ac[2],
+                    ab[0] * ac[1] - ab[1] * ac[0],
+                )
+                total += 0.5 * math.sqrt(sum(value * value for value in cross))
+            return total
+
+        # The source port patches and reconstructed cut caps are independently
+        # triangulated. Compare their geometric area, not triangle connectivity.
+        for port in LEG_IDS:
+            subregion = f"{port}_{boundary['port_boundary_roles'][port]}"
+            source_area = triangle_area(grouped_faces[subregion])
+            reconstructed_area = triangle_area(read_stl(cut_directory / f"{subregion}.stl"))
+            scale = max(source_area, 1.0)
+            if abs(source_area - reconstructed_area) > scale * 2.0e-5:
+                raise RuntimeError(
+                    f"Zero-inset reconstructed cap {subregion} does not match its "
+                    f"source end-face area: source={source_area:.12g}, "
+                    f"reconstructed={reconstructed_area:.12g}"
+                )
     report = {
         "schema": "oneflow.y-junction.route-validation",
         "version": 1,
