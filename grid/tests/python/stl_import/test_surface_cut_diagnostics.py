@@ -78,6 +78,62 @@ class SurfaceCutDiagnosticsTest(unittest.TestCase):
             abs(pair["distance"] - pair["source_pair_distance"]), 1.0e-8
         )
 
+    def test_ambiguous_source_vertex_provenance_is_not_used_for_pair_classification(self):
+        source = [
+            ((0.0, 0.0, 0.0), (0.0, 1.0e-7, 0.0), (1.0, 0.0, 0.0)),
+            ((0.0, 1.0e-5, 0.0), (1.0, 1.0e-5, 0.0), (0.0, 1.0, 0.0)),
+        ]
+        cut = [
+            ((0.0, 5.0e-8, 0.0), (0.0, 1.0e-5, 0.0), (0.0, 0.0, 1.0)),
+        ]
+        planes = [{
+            "name": "test_port",
+            "point": (0.0, 0.0, 0.0),
+            "normal": (1.0, 0.0, 0.0),
+            "keep_positive": True,
+        }]
+        report = build_cut_surface_diagnostics(
+            source, cut, planes,
+            relative_near_tolerance=1.0e-4,
+            intersection_tolerance=1.0e-6,
+        )
+
+        pair = report["near_coincident_pair_classification"][0]
+        self.assertEqual(pair["classification"], "introduced_or_changed_by_cut")
+        self.assertIsNone(pair["source_node_ids"])
+        first_node = next(
+            node for node in report["suspicious_cut_nodes_with_provenance"]
+            if node["xyz"] == [0.0, 5.0e-8, 0.0]
+        )
+        self.assertEqual(
+            len(first_node["provenance"]["near_source_vertex_candidates"]), 2
+        )
+
+    def test_two_cut_nodes_cannot_claim_the_same_source_vertex(self):
+        source = [
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0)),
+        ]
+        cut = [
+            ((0.0, 1.0e-7, 0.0), (0.0, 2.0e-7, 0.0), (0.0, 0.0, 1.0)),
+        ]
+        planes = [{
+            "name": "test_port",
+            "point": (0.0, 0.0, 0.0),
+            "normal": (1.0, 0.0, 0.0),
+            "keep_positive": True,
+        }]
+        report = build_cut_surface_diagnostics(
+            source, cut, planes,
+            relative_near_tolerance=1.0e-4,
+            intersection_tolerance=1.0e-6,
+        )
+
+        pair = report["near_coincident_pair_classification"][0]
+        self.assertEqual(pair["classification"], "introduced_or_changed_by_cut")
+        self.assertIsNone(pair["source_node_ids"])
+        self.assertIsNone(pair["source_pair_distance"])
+
     def test_cut_report_classifies_new_pairs_and_traces_intersection_edges(self):
         source = [
             ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, -1.0, 0.0)),
