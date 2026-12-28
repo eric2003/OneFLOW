@@ -21,6 +21,25 @@ SPEC.loader.exec_module(MODULE)
 
 
 class PipeTeeGeometryTest(unittest.TestCase):
+    def test_port_patch_accepts_bounded_source_tessellation_deviation(self):
+        from grid.stl_to_gmsh.converter import Stl2DError, _planar_patch_selector
+
+        deviation = 4.8828125e-5
+        triangles = [
+            ((0.0, 0.0, 0.0), (0.1, 0.0, 0.0), (0.1, 0.1, deviation)),
+            ((0.0, 0.0, 0.0), (0.1, 0.1, deviation), (0.0, 0.1, 0.0)),
+        ]
+        # A small non-planarity inherited from the source STL is accepted;
+        # the vertices are inspected as-is and are never projected.
+        _planar_patch_selector(triangles, 1.0e-6, "source_port")
+
+        excessive = [
+            ((0.0, 0.0, 0.0), (0.1, 0.0, 0.0), (0.1, 0.1, 2.0e-4)),
+            ((0.0, 0.0, 0.0), (0.1, 0.1, 2.0e-4), (0.0, 0.1, 0.0)),
+        ]
+        with self.assertRaisesRegex(Stl2DError, "maximum deviation"):
+            _planar_patch_selector(excessive, 1.0e-6, "source_port")
+
     def test_containment_tolerance_accounts_for_binary_stl_float32_rounding(self):
         from grid.stl_to_gmsh.converter import (
             _geometry_coordinate_tolerance,
