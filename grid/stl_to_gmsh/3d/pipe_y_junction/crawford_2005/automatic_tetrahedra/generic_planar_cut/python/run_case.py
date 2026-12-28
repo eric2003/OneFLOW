@@ -284,6 +284,7 @@ def run_case(
         "planes": planes,
         "tolerance": CUT_TOLERANCE_MM,
         "generate_caps": True,
+        "source_vertex_policy": "preserve",
         # Zero inset is a real three-plane cut: remove coincident source caps
         # and reconstruct all three from the cut boundary loops.
         "regenerate_coincident_caps": cut_inset_diameter_factor == 0.0,

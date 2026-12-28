@@ -59,8 +59,14 @@ def _clean(points: list[Point], tolerance: float) -> list[Point]:
     return result
 
 
-def _clip_polygon(polygon: list[Point], origin: Point, normal: Point,
-                  keep_positive: bool, tolerance: float) -> list[Point]:
+def _clip_polygon(
+    polygon: list[Point],
+    origin: Point,
+    normal: Point,
+    keep_positive: bool,
+    tolerance: float,
+    source_vertices: set[Point] | None = None,
+) -> list[Point]:
     if not polygon:
         return []
     def signed(point):
@@ -95,9 +101,20 @@ def _clip_polygon(polygon: list[Point], origin: Point, normal: Point,
             )
             result.append(_project(intersection, origin, normal))
         if current_inside:
+            # Original STL vertices are immutable in preserve mode. A vertex
+            # created by an earlier clipping plane is not in this registry and
+            # may still be projected when it falls within the next plane's
+            # tolerance band.
+            is_source_vertex = (
+                source_vertices is None or current in source_vertices
+            )
             result.append(
-                _project(current, origin, normal)
-                if abs(current_distance) <= tolerance else current
+                current
+                if is_source_vertex
+                else (
+                    _project(current, origin, normal)
+                    if abs(current_distance) <= tolerance else current
+                )
             )
         previous, previous_distance, previous_inside = (
             current, current_distance, current_inside
@@ -320,6 +337,7 @@ def cut_closed_surface_between_planes(
     inlet_keep_positive: bool = True,
     outlet_keep_positive: bool = False,
     generate_caps: bool = True,
+    source_vertex_policy: str = "preserve",
 ) -> dict:
     """Compatibility adapter for the generic named-plane cutter.
 
@@ -345,6 +363,7 @@ def cut_closed_surface_between_planes(
         ],
         tolerance=tolerance,
         generate_caps=generate_caps,
+        source_vertex_policy=source_vertex_policy,
     )
     inlet = result["planes"]["inlet"]
     outlet = result["planes"]["outlet"]
@@ -381,6 +400,7 @@ def _cut_closed_surface(
     generate_caps: bool = True,
     force_regenerate_coincident_caps: bool = False,
     minimum_plane_count: int = 2,
+    source_vertex_policy: str = "preserve",
 ) -> dict:
     """Clip one closed shell by any number of named planes and cap each port.
 
@@ -390,6 +410,14 @@ def _cut_closed_surface(
     accepted. Plane intersections at shared cut edges are rejected explicitly.
     """
     source = list(triangles)
+    if source_vertex_policy not in ("preserve", "snap"):
+        raise StlGeometryError(
+            "source_vertex_policy must be 'preserve' or 'snap'"
+        )
+    source_vertices = (
+        {point for triangle in source for point in triangle}
+        if source_vertex_policy == "preserve" else set()
+    )
     if not math.isfinite(tolerance) or tolerance <= 0.0:
         raise StlGeometryError("tolerance must be positive and finite")
     if not isinstance(planes, list) or len(planes) < minimum_plane_count:
@@ -430,7 +458,7 @@ def _cut_closed_surface(
         for plane in normalized:
             polygon = _clip_polygon(
                 polygon, plane["point"], plane["normal"],
-                plane["keep_positive"], tolerance,
+                plane["keep_positive"], tolerance, source_vertices,
             )
             if not polygon:
                 break
@@ -568,6 +596,7 @@ def _cut_closed_surface(
         "side_triangle_count": len(side_triangles),
         "removed_degenerate_triangle_count": removed_degenerate,
         "welded_vertex_count": len(points),
+        "source_vertex_policy": source_vertex_policy,
         "planes": plane_reports,
     }
 
@@ -579,6 +608,7 @@ def cut_closed_surface_by_plane(
     tolerance: float = 1.0e-8,
     generate_caps: bool = True,
     force_regenerate_coincident_caps: bool = False,
+    source_vertex_policy: str = "preserve",
 ) -> dict:
     """Cut one closed shell with exactly one named plane and reconstruct its cap.
 
@@ -593,6 +623,7 @@ def cut_closed_surface_by_plane(
         generate_caps=generate_caps,
         force_regenerate_coincident_caps=force_regenerate_coincident_caps,
         minimum_plane_count=1,
+        source_vertex_policy=source_vertex_policy,
     )
 
 
@@ -602,6 +633,7 @@ def cut_closed_surface_by_planes(
     tolerance: float = 1.0e-8,
     generate_caps: bool = True,
     force_regenerate_coincident_caps: bool = False,
+    source_vertex_policy: str = "preserve",
 ) -> dict:
     """Clip one closed shell by two or more named planes and cap each port.
 
@@ -615,4 +647,5 @@ def cut_closed_surface_by_planes(
         generate_caps=generate_caps,
         force_regenerate_coincident_caps=force_regenerate_coincident_caps,
         minimum_plane_count=2,
+        source_vertex_policy=source_vertex_policy,
     )

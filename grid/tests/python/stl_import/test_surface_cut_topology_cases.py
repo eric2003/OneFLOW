@@ -274,7 +274,7 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             for triangle in result["outlet_cap_triangles"] for point in triangle
         ))
 
-    def test_float32_quantized_terminal_cap_is_snapped_to_nominal_cut_plane(self):
+    def test_float32_quantized_terminal_cap_can_be_snapped_explicitly(self):
         # Binary STL stores coordinates as float32. The exact benchmark plane
         # x=-1.22 is therefore represented by the nearest float32 coordinate,
         # -1.2200000286..., which must be treated as the same terminal plane.
@@ -298,6 +298,7 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             tolerance=1.0e-7,
             inlet_keep_positive=True,
             outlet_keep_positive=False,
+            source_vertex_policy="snap",
         )
         topology = validate_closed_genus_zero_surface(
             result["closed_triangles"], 1.0e-7
@@ -316,6 +317,46 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             1.0e-12,
         )
         self.assertAlmostEqual(topology["signed_volume"], 5.44, delta=1.0e-6)
+
+    def test_float32_quantized_terminal_cap_preserves_original_source_vertices(self):
+        source = [
+            tuple(
+                (
+                    struct.unpack("<f", struct.pack("<f", point[0] - 1.22))[0],
+                    point[1],
+                    point[2],
+                )
+                for point in triangle
+            )
+            for triangle in self.source
+        ]
+        result = cut_closed_surface_between_planes(
+            source,
+            (-1.22, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (1.5, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            tolerance=1.0e-7,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+            source_vertex_policy="preserve",
+        )
+        source_cap_vertices = {
+            point for triangle in source for point in triangle
+            if abs(point[0] + 1.22) <= 1.0e-7
+        }
+        output_cap_vertices = {
+            point for triangle in result["inlet_cap_triangles"] for point in triangle
+        }
+        self.assertTrue(result["inlet_cap_reused"])
+        self.assertEqual(output_cap_vertices, source_cap_vertices)
+        self.assertTrue(any(abs(point[0] + 1.22) > 1.0e-12
+                            for point in output_cap_vertices))
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], 1.0e-7
+        )
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertGreater(topology["signed_volume"], 0.0)
 
     def test_cut_plane_inside_source_is_not_moved_to_port_end(self):
         # The original inlet is at x=0, but this case deliberately cuts at x=1.

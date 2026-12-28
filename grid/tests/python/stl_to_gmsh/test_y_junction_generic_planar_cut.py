@@ -243,6 +243,41 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                     generate_caps=True, force_regenerate_coincident_caps=True,
                 )
                 self.assertTrue(multi["closed_surface_is_closed"])
+
+                # Preserve-mode counterpart: at zero inset, the cut planes
+                # coincide with the source port patches. Reuse those patches
+                # and retain their original STL coordinates and triangulation.
+                preserved = cut_closed_surface_by_planes(
+                    source_shell, planes, tolerance=MODULE.CUT_TOLERANCE_MM,
+                    generate_caps=True, force_regenerate_coincident_caps=False,
+                    source_vertex_policy="preserve",
+                )
+                self.assertTrue(preserved["closed_surface_is_closed"])
+                for plane in planes:
+                    name = plane["name"]
+                    self.assertTrue(preserved["planes"][name]["cap_reused"], name)
+                    self.assertFalse(preserved["planes"][name]["cap_generated"], name)
+                    source_cap = [
+                        triangle for triangle in source_shell
+                        if all(
+                            abs(sum(
+                                (point[axis] - plane["point"][axis]) * plane["normal"][axis]
+                                for axis in range(3)
+                            )) <= MODULE.CUT_TOLERANCE_MM
+                            for point in triangle
+                        )
+                    ]
+                    self.assertEqual(
+                        len(preserved["cap_triangles"][name]), len(source_cap), name
+                    )
+                    source_cap_vertices = {
+                        point for triangle in source_cap for point in triangle
+                    }
+                    output_cap_vertices = {
+                        point for triangle in preserved["cap_triangles"][name]
+                        for point in triangle
+                    }
+                    self.assertEqual(output_cap_vertices, source_cap_vertices, name)
     
                 def triangle_area(triangles):
                     total = 0.0
