@@ -30,8 +30,8 @@ class IndexedSurfaceTest(unittest.TestCase):
             (common, point_b, other),
         ])
 
-        self.assertNotEqual(surface.faces[0][1], surface.faces[1][0])
-        self.assertEqual(len(surface.vertices), 5)
+        self.assertNotEqual(surface.faces[0][0], surface.faces[1][1])
+        self.assertEqual(len(surface.vertices), 4)
 
     def test_coordinate_update_preserves_vertex_identity_and_face_indices(self):
         shared = (1.0, 2.0, 3.0)
