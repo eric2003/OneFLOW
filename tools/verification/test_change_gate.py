@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from tools.verification.change_gate import _changed_files_from_base, select_test_commands
+from tools.oneflow_gui.test_runner import _PYTHON_UNIT_TESTS
 
 
 class ChangeGateSelectionTest(unittest.TestCase):
@@ -71,6 +72,19 @@ class ChangeGateSelectionTest(unittest.TestCase):
             (root / "tracked.txt").write_text("after\n", encoding="utf-8")
             self._git(root, "commit", "-qam", "change")
             self.assertEqual(_changed_files_from_base(root, base), ("tracked.txt",))
+
+    def test_port_boundary_topology_test_is_registered_and_selected(self):
+        module = "grid.tests.python.stl_import.test_port_boundary_topology"
+        self.assertTrue(any(
+            len(arguments) >= 3 and arguments[:2] == ("-m", "unittest")
+            and arguments[2] == module
+            for _, arguments in _PYTHON_UNIT_TESTS
+        ))
+        selected = select_test_commands(("grid/stl_import/port_topology.py",))
+        self.assertIn(module, tuple(
+            arguments[2] for _, arguments in selected
+            if len(arguments) >= 3 and arguments[:2] == ("-m", "unittest")
+        ))
 
     def test_stl_to_gmsh_selects_mesh_and_surface_dependents(self):
         selected = select_test_commands(("grid/stl_to_gmsh/converter.py",), self.registry)
