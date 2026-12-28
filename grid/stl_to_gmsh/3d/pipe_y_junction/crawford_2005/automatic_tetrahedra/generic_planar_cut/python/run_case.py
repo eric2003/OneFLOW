@@ -31,6 +31,7 @@ from y_junction_occ import (  # noqa: E402
     build_junction_geometry_model,
     load_benchmark,
 )
+from grid.stl_import.reader import read_stl  # noqa: E402
 from grid.stl_import.surface_validation import validate_surface_cut_artifacts  # noqa: E402
 from grid.stl_import.validation import analyze_surface  # noqa: E402
 from grid.stl_to_gmsh.converter import inspect_msh4  # noqa: E402
@@ -391,15 +392,62 @@ def run_case(
         # triangulated. Compare their geometric area, not triangle connectivity.
         for port in LEG_IDS:
             subregion = f"{port}_{boundary['port_boundary_roles'][port]}"
-            source_area = triangle_area(grouped_faces[subregion])
-            reconstructed_area = triangle_area(read_stl(cut_directory / f"{subregion}.stl"))
-            scale = max(source_area, 1.0)
-            if abs(source_area - reconstructed_area) > scale * 2.0e-5:
+            source_triangles = [
+                tuple(nodes[node_id] for node_id in face)
+                for face in grouped_faces[subregion]
+            ]
+            reconstructed_triangles = read_stl(cut_directory / f"{subregion}.stl")
+            source_area = triangle_area(source_triangles)
+            reconstructed_area = triangle_area(reconstructed_triangles)
+            area_scale = max(source_area, 1.0)
+            if abs(source_area - reconstructed_area) > area_scale * 2.0e-5:
                 raise RuntimeError(
                     f"Zero-inset reconstructed cap {subregion} does not match its "
                     f"source end-face area: source={source_area:.12g}, "
                     f"reconstructed={reconstructed_area:.12g}"
                 )
+
+            def boundary_vertices(triangles):
+                edge_uses = {}
+                for triangle in triangles:
+                    for index in range(3):
+                        a, b = triangle[index], triangle[(index + 1) % 3]
+                        edge = tuple(sorted((a, b)))
+                        edge_uses[edge] = edge_uses.get(edge, 0) + 1
+                return {
+                    point
+                    for edge, count in edge_uses.items()
+                    if count == 1
+                    for point in edge
+                }
+
+            source_boundary = boundary_vertices(source_triangles)
+            reconstructed_boundary = boundary_vertices(reconstructed_triangles)
+            boundary_scale = max(
+                max((math.dist(a, b) for a in source_boundary for b in source_boundary), default=0.0),
+                1.0,
+            )
+            boundary_tolerance = boundary_scale * 2.0e-5
+            for source_point in source_boundary:
+                distance = min(
+                    (math.dist(source_point, point) for point in reconstructed_boundary),
+                    default=math.inf,
+                )
+                if distance > boundary_tolerance:
+                    raise RuntimeError(
+                        f"Zero-inset reconstructed cap {subregion} boundary differs "
+                        f"from its source end face by {distance:.12g} mm"
+                    )
+            for reconstructed_point in reconstructed_boundary:
+                distance = min(
+                    (math.dist(reconstructed_point, point) for point in source_boundary),
+                    default=math.inf,
+                )
+                if distance > boundary_tolerance:
+                    raise RuntimeError(
+                        f"Zero-inset reconstructed cap {subregion} has boundary vertices "
+                        f"outside its source end face by {distance:.12g} mm"
+                    )
     report = {
         "schema": "oneflow.y-junction.route-validation",
         "version": 1,
