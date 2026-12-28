@@ -86,9 +86,10 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                 domain, incomplete, self.geometry["diameter_mm"]
             )
 
-    def test_generic_route_remeshes_uniformly_and_manual_stl_reuses_occ_route(self) -> None:
+    def test_generic_route_preserves_discrete_surfaces_and_manual_stl_reuses_occ_route(self) -> None:
         source = RUNNER.read_text(encoding="utf-8")
-        self.assertIn('region_surface_topology="reparametrize_uniform"', source)
+        self.assertIn('region_surface_topology="preserve"', source)
+        self.assertNotIn('region_surface_topology="reparametrize_uniform"', source)
         self.assertIn("gmsh_algorithm_3d=10", source)
 
         manual_runner = RUNNER.parents[2] / "manual_stl/python/run_case.py"
