@@ -267,46 +267,59 @@ def build_cut_surface_diagnostics(
         })
     traced_by_id = {item["node_id"]: item for item in traced_nodes}
 
-    def matched_source_node(node_id: int):
+    def matched_source_reference(node_id: int):
         provenance = traced_by_id[node_id]["provenance"]
         exact = provenance["exact_source_node_id"]
         if exact is not None:
-            return exact
-        # A point projected from a source vertex may move by a few floating
-        # point units. Do not confuse a genuine edge/plane intersection with
-        # such a moved source vertex.
-        if provenance["candidate_plane_intersections"]:
-            return None
-        candidates = provenance["near_source_vertex_candidates"]
-        if not candidates or candidates[0]["distance"] > intersection_tolerance:
-            return None
-        nearest_vertex = candidates[0]
-        intersections = provenance["candidate_plane_intersections"]
-        nearest_intersection_distance = (
-            intersections[0]["distance_to_output_node"] if intersections else math.inf
+            return exact, source_points[exact]
+
+        vertex_candidates = provenance["near_source_vertex_candidates"]
+        nearest_vertex = (
+            vertex_candidates[0]
+            if vertex_candidates
+            and vertex_candidates[0]["distance"] <= intersection_tolerance
+            else None
         )
-        # Prefer a source vertex when it is at least as close as any candidate
-        # edge/plane intersection. This preserves provenance for vertices that
-        # were only slightly displaced during clipping.
-        if nearest_vertex["distance"] <= nearest_intersection_distance:
-            return nearest_vertex["source_node_id"]
-        return None
+        intersection_candidates = provenance["candidate_plane_intersections"]
+        nearest_intersection = (
+            intersection_candidates[0] if intersection_candidates else None
+        )
+
+        # A cut node can correspond to a source edge/plane intersection rather
+        # than an original STL vertex. Keep that geometric reference as well:
+        # clipping may move the intersection while preserving a pre-existing
+        # near-coincident pair in the source surface.
+        if nearest_vertex is not None and (
+            nearest_intersection is None
+            or nearest_vertex["distance"]
+            <= nearest_intersection["distance_to_output_node"]
+        ):
+            source_id = nearest_vertex["source_node_id"]
+            return source_id, source_points[source_id]
+        if nearest_intersection is not None:
+            return None, tuple(nearest_intersection["intersection_xyz"])
+        return None, None
 
     introduced_pairs = []
     for pair in cut_report["near_coincident_node_pairs"]:
         first_id, second_id = pair["node_ids"]
-        first_source = matched_source_node(first_id)
-        second_source = matched_source_node(second_id)
+        first_source_id, first_reference = matched_source_reference(first_id)
+        second_source_id, second_reference = matched_source_reference(second_id)
         source_node_ids = (
-            [first_source, second_source]
-            if first_source is not None and second_source is not None else None
+            [first_source_id, second_source_id]
+            if first_reference is not None and second_reference is not None
+            and first_source_id is not None and second_source_id is not None
+            else None
+        )
+        source_reference_points = (
+            [list(first_reference), list(second_reference)]
+            if first_reference is not None and second_reference is not None
+            else None
         )
         source_pair_distance = (
-            math.dist(
-                source_points[source_node_ids[0]],
-                source_points[source_node_ids[1]],
-            )
-            if source_node_ids is not None else None
+            math.dist(first_reference, second_reference)
+            if first_reference is not None and second_reference is not None
+            else None
         )
         if source_pair_distance is None or source_pair_distance > pair_threshold:
             classification = "introduced_or_changed_by_cut"
@@ -318,6 +331,7 @@ def build_cut_surface_diagnostics(
             **pair,
             "classification": classification,
             "source_node_ids": source_node_ids,
+            "source_reference_points_xyz": source_reference_points,
             "source_pair_distance": source_pair_distance,
         })
     return {
