@@ -2,7 +2,7 @@
   "schema": "oneflow.mesh-case-expected",
   "version": 1,
   "artifact": {
-    "mesh_file": "crawford_2005_y_junction_dividing.msh",
+    "mesh_file": "crawford_2005_y_junction_dividing.occ_to_stl.msh",
     "format": "gmsh_msh4",
     "dimension": 3
   },
@@ -64,10 +64,10 @@
   ],
   "artifacts_by_flow_configuration": {
     "dividing": {
-      "mesh_file": "crawford_2005_y_junction_dividing.msh"
+      "mesh_file": "crawford_2005_y_junction_dividing.occ_to_stl.msh"
     },
     "combining": {
-      "mesh_file": "crawford_2005_y_junction_combining.msh"
+      "mesh_file": "crawford_2005_y_junction_combining.occ_to_stl.msh"
     }
   }
 }

@@ -4920,5 +4920,28 @@ class CrawfordManualStlCatalogTest(unittest.TestCase):
         )
 
 
+    def test_occ_to_stl_declares_route_specific_mesh_artifact_for_both_flow_modes(self):
+        from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases
+
+        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl"
+        expected_meshes = {
+            "dividing": "results/crawford_2005_y_junction_dividing.occ_to_stl.msh",
+            "combining": "results/crawford_2005_y_junction_combining.occ_to_stl.msh",
+        }
+        for configuration, mesh_path in expected_meshes.items():
+            with self.subTest(configuration=configuration):
+                steps = build_mesh_validation_cases(
+                    self.root,
+                    case_id,
+                    "laminar_flat_plate",
+                    implementation_id="python_reference",
+                    flow_configuration=configuration,
+                )
+                self.assertEqual(steps[0]["outputs"][0]["path"], mesh_path)
+                self.assertEqual(
+                    steps[1]["inputs"][0]["artifact"], "gmsh_mesh"
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
