@@ -41,12 +41,37 @@ from grid.stl_to_gmsh.surface_mesh_export import (  # noqa: E402
     sha256_file,
     write_binary_stl,
 )
+from grid.stl_import.reader import read_stl  # noqa: E402
+from grid.stl_import.validation import analyze_surface  # noqa: E402
 from tools.verification.implementation_events import (  # noqa: E402
     ImplementationStageEvent,
     refresh_implementation_event_directory,
 )
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
+
+
+def _validate_source_stl(stl: Path) -> dict[str, Any]:
+    """Require the exported OCC surface to remain a valid closed, oriented shell."""
+    if not stl.is_file() or stl.stat().st_size <= 84:
+        raise RuntimeError(f"OCC-derived STL is missing or empty: {stl}")
+    topology = analyze_surface(read_stl(stl))
+    required = {
+        "status": "valid",
+        "closed": True,
+        "edge_manifold": True,
+        "consistently_oriented": True,
+        "connected_component_count": 1,
+        "volume_mesh_ready": True,
+    }
+    failures = {
+        key: (topology.get(key), expected)
+        for key, expected in required.items()
+        if topology.get(key) != expected
+    }
+    if failures:
+        raise RuntimeError(f"OCC-derived STL failed closed-shell validation: {failures}")
+    return topology
 
 
 def _validate_mesh(mesh: Path, boundary_mapping: dict[str, Any]) -> dict[str, Any]:
@@ -162,6 +187,7 @@ def _export_occ_surface(
         stl, nodes, closed_faces, "closed-fluid-domain",
         header_prefix="OneFLOW Crawford Y-junction OCC-to-STL",
     )
+    source_topology = _validate_source_stl(stl)
     region_manifest = {
         "schema": "oneflow.stl-surface-regions",
         "version": 1,
@@ -202,6 +228,7 @@ def _export_occ_surface(
         },
         "stl_file": stl.name,
         "stl_sha256": sha256_file(stl),
+        "source_topology": source_topology,
         "region_manifest": "region_manifest.json",
         "region_triangle_counts": region_triangle_counts,
     }
@@ -229,7 +256,7 @@ def run_case(
     implementation_id = (
         "pipe_y_junction.crawford_2005.occ_to_stl"
         if route == "occ_to_stl"
-        else "pipe_y_junction.crawford_2005.manual_stl"
+        else "pipe_y_junction.crawford_2005.manual_stl.python"
     )
     if not math.isfinite(mesh_size_mm) or mesh_size_mm <= 0.0:
         raise ValueError("mesh_size_mm must be positive and finite")
@@ -408,6 +435,7 @@ def run_case(
         "surface_mesh_file": str(surface_mesh),
         "stl_file": str(stl_file),
         "geometry_manifest": geometry_manifest,
+        "source_topology": geometry_manifest["source_topology"],
         "mesh_file": str(mesh_file),
         "mesh_report": mesh_report,
         "mesh_summary": summary,
