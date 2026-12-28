@@ -62,6 +62,12 @@ remesh an open wall surface before rebuilding its planar cut caps:
   The caller owns Gmsh initialization, wall remeshing, cap/wall orientation,
   artifact serialization and final closed-shell validation.
 
+Run the focused regression with:
+
+```sh
+python -m unittest grid.tests.python.stl_import.test_surface_remesh
+```
+
 These are deliberately lower-level shared primitives, not a case-specific
 pipeline. A complete cut-surface remeshing workflow must also preserve the
 original plane request and named subregion mapping, orient each cap opposite
