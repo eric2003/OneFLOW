@@ -57,6 +57,18 @@ class IndexedSurfaceTest(unittest.TestCase):
         self.assertEqual(surface.faces[0][0], surface.faces[1][0])
         self.assertEqual(len(surface.vertices), 4)
 
+
+    def test_disconnected_face_fans_touching_at_one_point_get_distinct_ids(self):
+        contact = (0.0, 0.0, 0.0)
+        surface = IndexedSurface.from_triangles([
+            (contact, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            (contact, (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)),
+        ])
+
+        self.assertNotEqual(surface.faces[0][0], surface.faces[1][0])
+        self.assertEqual(surface.vertices[surface.faces[0][0]], contact)
+        self.assertEqual(surface.vertices[surface.faces[1][0]], contact)
+
     def test_non_finite_coordinates_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "finite"):
             IndexedSurface.from_triangles([
