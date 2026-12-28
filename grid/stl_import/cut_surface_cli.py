@@ -39,6 +39,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--generate-caps", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--regenerate-coincident-caps", action="store_true",
                         help="remove coincident source caps and triangulate their cut loops anew")
+    parser.add_argument(
+        "--source-vertex-policy", choices=("preserve", "snap"), default=None,
+        help="preserve original STL vertex coordinates (default) or snap near-plane vertices",
+    )
     parser.add_argument("--events-file", type=Path)
     parser.add_argument("--implementation-id", default="generic_planar_cut")
     parser.add_argument("--stage-id", default="surface_cut")
@@ -79,9 +83,16 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
     )
     if not isinstance(regenerate_coincident_caps, bool):
         raise ValueError("regenerate_coincident_caps must be boolean")
+    source_vertex_policy = (
+        args.source_vertex_policy
+        or document.get("source_vertex_policy", "preserve")
+    )
+    if source_vertex_policy not in ("preserve", "snap"):
+        raise ValueError("source_vertex_policy must be 'preserve' or 'snap'")
     result = cut_closed_surface_by_planes(
         source, planes, tolerance=tolerance, generate_caps=generate_caps,
         force_regenerate_coincident_caps=regenerate_coincident_caps,
+        source_vertex_policy=source_vertex_policy,
     )
     if not result["closed_surface_is_closed"]:
         raise ValueError(
@@ -171,6 +182,7 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         "source_region_manifest_read": False,
         "generate_caps": generate_caps,
         "regenerate_coincident_caps": regenerate_coincident_caps,
+        "source_vertex_policy": source_vertex_policy,
         "closed_surface_is_closed": result["closed_surface_is_closed"],
         "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": result["planes"],
@@ -211,6 +223,7 @@ def _run_two_plane(args, source_path: Path, output: Path) -> dict:
         inlet_keep_positive=args.inlet_keep == "positive",
         outlet_keep_positive=args.outlet_keep == "positive",
         generate_caps=generate_caps,
+        source_vertex_policy=args.source_vertex_policy or "preserve",
     )
     if result["closed_surface_is_closed"]:
         (output / "cut_surface.stl").unlink(missing_ok=True)
@@ -242,6 +255,7 @@ def _run_two_plane(args, source_path: Path, output: Path) -> dict:
         "analytic_geometry_metadata_read": False,
         "source_region_manifest_read": False,
         "generate_caps": generate_caps,
+        "source_vertex_policy": args.source_vertex_policy or "preserve",
         "closed_surface_is_closed": result["closed_surface_is_closed"],
         "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": {
