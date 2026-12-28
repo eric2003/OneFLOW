@@ -34,7 +34,7 @@ def _subdivided_boundary(points, *, offset=None):
 
 
 class PortBoundaryTopologyTest(unittest.TestCase):
-    def test_accepts_edge_subdivision_and_preserves_all_sixteen_features(self):
+    def test_rejects_and_classifies_edge_subdivision_vertices(self):
         source_boundary = _boundary()
         source = _fan(source_boundary)
         cut_boundary = _subdivided_boundary(source_boundary)
@@ -43,11 +43,13 @@ class PortBoundaryTopologyTest(unittest.TestCase):
         report = compare_port_boundary_topology(
             source, cut, expected_vertex_count=16, relative_tolerance=1.0e-6,
         )
-        self.assertTrue(report["passed"], report)
+        self.assertFalse(report["passed"], report)
         self.assertEqual(report["source_feature_vertex_count"], 16)
         self.assertEqual(report["cut_preserved_feature_vertex_count"], 16)
         self.assertEqual(report["cut_boundary_vertex_count"], 32)
-        self.assertEqual(report["cut_boundary_edge_count"], 32)
+        self.assertEqual(report["additional_boundary_vertex_count"], 16)
+        self.assertEqual(report["edge_subdivision_vertex_count"], 16)
+        self.assertEqual(report["off_perimeter_vertex_count"], 0)
         self.assertEqual(len(report["split_source_boundary_segments"]), 16)
         self.assertEqual(report["unexplained_cut_boundary_edges"], [])
 
