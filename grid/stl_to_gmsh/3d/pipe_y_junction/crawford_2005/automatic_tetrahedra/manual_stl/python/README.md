@@ -27,3 +27,7 @@ python grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/ma
 The alias writes route-specific geometry, STL, MSH, report, and implementation
 events into the supplied external workspace. It preserves the required
 `wall`, `fluid_domain`, and three role-qualified port Physical Groups.
+
+The legacy `--source-grid-mm` argument remains accepted for command-line
+compatibility but is ignored: source-surface resolution is controlled by the
+shared OCC-to-STL route's `--volume-mesh-mm` setting.
