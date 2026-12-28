@@ -55,6 +55,58 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
         self.assertEqual(topology["euler_characteristic"], 2)
         self.assertGreater(topology["signed_volume"], 0.0)
 
+    def test_snap_policy_projects_near_plane_source_vertices_before_cap_triangulation(self):
+        tolerance = 1.0e-3
+        unique_points = sorted({point for triangle in self.source for point in triangle})
+        x_min = min(point[0] for point in unique_points)
+        x_max = max(point[0] for point in unique_points)
+        midpoint = 0.5 * (x_min + x_max)
+        candidates = [
+            point for point in unique_points
+            if x_min + 0.1 * (x_max - x_min) < point[0]
+            < x_max - 0.1 * (x_max - x_min)
+        ]
+        selected = None
+        for point in sorted(candidates, key=lambda item: abs(item[0] - midpoint)):
+            plane_x = point[0] + 0.5 * tolerance
+            if any(
+                point in triangle
+                and min(vertex[0] for vertex in triangle) < plane_x
+                and max(vertex[0] for vertex in triangle) > plane_x
+                for triangle in self.source
+            ):
+                selected = point
+                break
+        self.assertIsNotNone(selected, "fixture has no suitable near-plane source vertex")
+        point = selected
+        plane = {
+            "name": "diagnostic_port",
+            "point": [point[0] + 0.5 * tolerance, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0],
+            "keep_positive": True,
+        }
+        preserved = cut_closed_surface_by_plane(
+            self.source, plane, tolerance=tolerance, source_vertex_policy="preserve",
+        )
+        snapped = cut_closed_surface_by_plane(
+            self.source, plane, tolerance=tolerance, source_vertex_policy="snap",
+        )
+
+        def maximum_plane_deviation(triangles):
+            return max(
+                abs(vertex[0] - plane["point"][0])
+                for triangle in triangles for vertex in triangle
+            )
+
+        self.assertGreater(maximum_plane_deviation(preserved["cap_triangles"]["diagnostic_port"]),
+                           0.25 * tolerance)
+        self.assertLess(maximum_plane_deviation(snapped["cap_triangles"]["diagnostic_port"]),
+                        1.0e-12)
+        self.assertEqual(
+            snapped["planes"]["diagnostic_port"]["loop_vertex_count"],
+            preserved["planes"]["diagnostic_port"]["loop_vertex_count"],
+        )
+
     def test_single_plane_cap_matches_corresponding_multi_plane_cap(self):
         """A one-port diagnostic must reproduce that port's multi-plane cap."""
         xs = [point[0] for triangle in self.source for point in triangle]
