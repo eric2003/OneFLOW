@@ -370,6 +370,7 @@ def cut_closed_surface_by_planes(
     planes: list[dict],
     tolerance: float = 1.0e-8,
     generate_caps: bool = True,
+    force_regenerate_coincident_caps: bool = False,
 ) -> dict:
     """Clip one closed shell by any number of named planes and cap each port.
 
@@ -452,10 +453,16 @@ def cut_closed_surface_by_planes(
         remaining_candidates = {
             index for index in candidates if index < len(remaining)
         }
-        reused_caps[plane["name"]] = [
-            triangle for index, triangle in enumerate(remaining)
-            if index in remaining_candidates
-        ]
+        if force_regenerate_coincident_caps:
+            # A coincident source cap is detected and removed from the clipped
+            # shell, but is deliberately not reused. Its perimeter is recovered
+            # from the retained side surface and triangulated afresh below.
+            reused_caps[plane["name"]] = []
+        else:
+            reused_caps[plane["name"]] = [
+                triangle for index, triangle in enumerate(remaining)
+                if index in remaining_candidates
+            ]
         remaining = [
             triangle for index, triangle in enumerate(remaining)
             if index not in remaining_candidates
