@@ -296,11 +296,31 @@ def build_cut_surface_diagnostics(
         source_id = vertex_candidates[0]["source_node_id"]
         return source_id, source_points[source_id], "unique_near_source_vertex"
 
+    # Resolve every suspicious output node once, then enforce global
+    # one-to-one ownership of source vertices. Pair-local distinctness alone
+    # is insufficient: separate output pairs must not independently claim the
+    # same original source vertex.
+    resolved_references = {
+        node_id: matched_source_reference(node_id)
+        for node_id in traced_by_id
+    }
+    source_owners: dict[int, list[int]] = defaultdict(list)
+    for output_node_id, (source_node_id, _, _) in resolved_references.items():
+        if source_node_id is not None:
+            source_owners[source_node_id].append(output_node_id)
+    for output_node_id, (source_node_id, reference, status) in list(
+        resolved_references.items()
+    ):
+        if source_node_id is not None and len(source_owners[source_node_id]) > 1:
+            resolved_references[output_node_id] = (
+                None, None, "ambiguous_shared_source_vertex"
+            )
+
     introduced_pairs = []
     for pair in cut_report["near_coincident_node_pairs"]:
         first_id, second_id = pair["node_ids"]
-        first_source_id, first_reference, first_status = matched_source_reference(first_id)
-        second_source_id, second_reference, second_status = matched_source_reference(second_id)
+        first_source_id, first_reference, first_status = resolved_references[first_id]
+        second_source_id, second_reference, second_status = resolved_references[second_id]
         distinct_source_vertices = (
             first_source_id is not None
             and second_source_id is not None
