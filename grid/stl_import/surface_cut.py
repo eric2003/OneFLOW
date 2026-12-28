@@ -76,10 +76,6 @@ def _clip_polygon(polygon: list[Point], origin: Point, normal: Point,
         current_distance = signed(current)
         current_inside = inside(current_distance)
         if current_inside != previous_inside:
-            denominator = previous_distance - current_distance
-            if abs(denominator) <= 1.0e-30:
-                raise StlGeometryError("unstable triangle-plane intersection")
-            fraction = previous_distance / denominator
             # Evaluate a shared mesh-edge intersection in a canonical
             # endpoint order. Adjacent STL facets traverse their common edge
             # in opposite directions; evaluating the interpolation in each
