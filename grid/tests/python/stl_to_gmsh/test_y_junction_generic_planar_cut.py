@@ -127,6 +127,10 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         self.assertGreater(bbox[3] - bbox[0], 1.0)
         self.assertGreater(bbox[4] - bbox[1], 1.0)
 
+        converter_source = converter_path.read_text(encoding="utf-8")
+        self.assertIn('Physical Surface("{patch_name}")', converter_source)
+        self.assertIn("set(named_subregions) != available_subregions", converter_source)
+
         warped = [
             ((-1.0, 0.0, 0.0), (0.0, 1.7320508075688772, 1.0),
              (1.0, 0.0, 0.0)),
