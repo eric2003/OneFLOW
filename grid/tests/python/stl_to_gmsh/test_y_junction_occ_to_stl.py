@@ -214,6 +214,33 @@ class CrawfordYJunctionOccToStlTest(unittest.TestCase):
                     )
             self.assertTrue((workspace / "events/implementation_execution.log").is_file())
 
+    def test_source_stl_validator_requires_a_closed_oriented_single_shell(self):
+        with TemporaryDirectory() as temporary:
+            stl = Path(temporary) / "surface.stl"
+            stl.write_bytes(b"x" * 85)
+            with (
+                patch.object(RUNNER_MODULE, "read_stl", return_value=[]),
+                patch.object(
+                    RUNNER_MODULE, "analyze_surface",
+                    return_value=FAKE_SOURCE_TOPOLOGY,
+                ),
+            ):
+                self.assertEqual(
+                    RUNNER_MODULE._validate_source_stl(stl),
+                    FAKE_SOURCE_TOPOLOGY,
+                )
+
+            invalid = dict(FAKE_SOURCE_TOPOLOGY, closed=False)
+            with (
+                patch.object(RUNNER_MODULE, "read_stl", return_value=[]),
+                patch.object(
+                    RUNNER_MODULE, "analyze_surface",
+                    return_value=invalid,
+                ),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "closed-shell validation"):
+                    RUNNER_MODULE._validate_source_stl(stl)
+
     def test_occ_to_stl_is_a_distinct_stl_reimport_route(self):
         with TemporaryDirectory() as temporary:
             workspace = Path(temporary) / "case"
