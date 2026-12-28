@@ -23,9 +23,11 @@ class IndexedSurfaceTest(unittest.TestCase):
     def test_nearby_but_distinct_coordinates_are_not_welded(self):
         point_a = (1.0, 2.0, 3.0)
         point_b = (1.0 + 1.0e-12, 2.0, 3.0)
+        common = (0.0, 1.0, 0.0)
+        other = (2.0, 2.0, 3.0)
         surface = IndexedSurface.from_triangles([
-            ((0.0, 0.0, 0.0), point_a, (0.0, 1.0, 0.0)),
-            (point_b, (2.0, 2.0, 3.0), (0.0, 1.0, 0.0)),
+            (point_a, common, other),
+            (common, point_b, other),
         ])
 
         self.assertNotEqual(surface.faces[0][1], surface.faces[1][0])
