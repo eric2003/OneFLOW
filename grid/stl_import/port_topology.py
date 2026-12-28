@@ -1,34 +1,94 @@
-"""Port-boundary topology comparison for STL cut diagnostics.
+"""Tolerance-aware comparison of source and regenerated STL port boundaries.
 
-The comparison is non-mutating. It checks the actual boundary graph of a
-triangulated port patch, not its interior triangulation, so legal cap-diagonal
-changes are not mistaken for newly-created perimeter edges.
+The comparison is diagnostic only: coordinates and triangles are never modified.
+A regenerated boundary may subdivide source edges, but it must preserve every
+source feature vertex and remain on the original piecewise-linear perimeter.
 """
 from __future__ import annotations
 
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from typing import Iterable
 
 from grid.stl_import.reader import Point, Triangle
 
 
-def _boundary_graph(triangles: list[Triangle]) -> tuple[list[Point], set[tuple[int, int]]]:
-    point_ids: dict[Point, int] = {}
-    points: list[Point] = []
-    edge_uses: Counter[tuple[int, int]] = Counter()
+def _distance_to_segment(point: Point, start: Point, end: Point) -> tuple[float, float]:
+    direction = tuple(end[i] - start[i] for i in range(3))
+    length_squared = sum(value * value for value in direction)
+    if length_squared == 0.0:
+        return math.dist(point, start), 0.0
+    parameter = sum((point[i] - start[i]) * direction[i] for i in range(3)) / length_squared
+    clamped = min(1.0, max(0.0, parameter))
+    projection = tuple(start[i] + clamped * direction[i] for i in range(3))
+    return math.dist(point, projection), parameter
+
+
+def _boundary_graph(
+    triangles: list[Triangle], tolerance: float
+) -> tuple[list[Point], set[tuple[int, int]]]:
+    """Build a boundary graph while merging coordinate duplicates within tolerance."""
+    raw_points: list[Point] = []
+    raw_triangles: list[tuple[int, int, int]] = []
+    point_index: dict[Point, int] = {}
     for triangle in triangles:
         ids = []
         for raw in triangle:
             point = tuple(float(value) for value in raw)
-            if point not in point_ids:
-                point_ids[point] = len(points)
-                points.append(point)
-            ids.append(point_ids[point])
+            if point not in point_index:
+                point_index[point] = len(raw_points)
+                raw_points.append(point)
+            ids.append(point_index[point])
         if len(set(ids)) != 3:
             raise ValueError("port patch contains a degenerate triangle")
+        raw_triangles.append(tuple(ids))
+
+    # Spatial buckets keep tolerance welding local rather than quadratic over
+    # the entire STL. This only canonicalizes the diagnostic graph; no mesh is
+    # changed or written.
+    parent = list(range(len(raw_points)))
+
+    def find(value: int) -> int:
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    buckets: dict[tuple[int, int, int], list[int]] = defaultdict(list)
+    inv = 1.0 / tolerance
+    for index, point in enumerate(raw_points):
+        key = tuple(math.floor(value * inv) for value in point)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    neighbor = (key[0] + dx, key[1] + dy, key[2] + dz)
+                    for other in buckets.get(neighbor, ()):
+                        if math.dist(point, raw_points[other]) <= tolerance:
+                            union(index, other)
+        buckets[key].append(index)
+
+    canonical_points: list[Point] = []
+    root_to_id: dict[int, int] = {}
+    for index, point in enumerate(raw_points):
+        root = find(index)
+        if root not in root_to_id:
+            root_to_id[root] = len(canonical_points)
+            canonical_points.append(point)
+    raw_to_canonical = [root_to_id[find(index)] for index in range(len(raw_points))]
+
+    edge_uses: Counter[tuple[int, int]] = Counter()
+    for triangle in raw_triangles:
+        ids = tuple(raw_to_canonical[index] for index in triangle)
+        if len(set(ids)) != 3:
+            raise ValueError("port patch contains a degenerate triangle after tolerance canonicalization")
         for index in range(3):
-            edge_uses[tuple(sorted((ids[index], ids[(index + 1) % 3])))] += 1
+            edge = tuple(sorted((ids[index], ids[(index + 1) % 3])))
+            edge_uses[edge] += 1
     if any(count > 2 for count in edge_uses.values()):
         raise ValueError("port patch contains a non-manifold edge")
     boundary = {edge for edge, count in edge_uses.items() if count == 1}
@@ -39,7 +99,7 @@ def _boundary_graph(triangles: list[Triangle]) -> tuple[list[Point], set[tuple[i
         raise ValueError("port boundary is open, branched, or self-touching")
     if len(degree) != len(boundary):
         raise ValueError("port boundary does not form one simple loop")
-    return points, boundary
+    return canonical_points, boundary
 
 
 def compare_port_boundary_topology(
@@ -50,85 +110,142 @@ def compare_port_boundary_topology(
     relative_tolerance: float = 2.0e-5,
     absolute_tolerance: float = 1.0e-9,
 ) -> dict:
-    """Compare source and cut port perimeters by a tolerance-bounded bijection."""
+    """Allow collinear edge subdivision while preserving the source perimeter."""
     source = list(source_triangles)
     cut = list(cut_triangles)
-    source_points, source_edges = _boundary_graph(source)
-    cut_points, cut_edges = _boundary_graph(cut)
-    all_points = [*source_points, *cut_points]
-    lower = [min(point[i] for point in all_points) for i in range(3)]
-    upper = [max(point[i] for point in all_points) for i in range(3)]
+    if not source or not cut:
+        raise ValueError("source and cut port patches must both contain triangles")
+
+    # Derive a characteristic length from the combined geometry. The
+    # tolerance is capped relative to the shortest source perimeter edge so
+    # distinct source vertices cannot be silently welded together.
+    raw = [tuple(float(v) for v in point) for tri in (*source, *cut) for point in tri]
+    lower = tuple(min(point[i] for point in raw) for i in range(3))
+    upper = tuple(max(point[i] for point in raw) for i in range(3))
     scale = math.dist(lower, upper)
-    tolerance = max(absolute_tolerance, scale * relative_tolerance)
+    provisional_tolerance = max(absolute_tolerance, scale * relative_tolerance)
 
+    source_points, source_edges = _boundary_graph(source, provisional_tolerance)
     source_boundary_ids = sorted({v for edge in source_edges for v in edge})
+    source_lengths = [
+        math.dist(source_points[a], source_points[b]) for a, b in source_edges
+    ]
+    minimum_source_edge = min(source_lengths)
+    tolerance = min(provisional_tolerance, minimum_source_edge * 0.1)
+    if tolerance < provisional_tolerance:
+        # Rebuild at the capped tolerance; never use a tolerance large enough
+        # to merge two distinct endpoints of a source perimeter edge.
+        source_points, source_edges = _boundary_graph(source, tolerance)
+        source_boundary_ids = sorted({v for edge in source_edges for v in edge})
+
+    cut_points, cut_edges = _boundary_graph(cut, tolerance)
     cut_boundary_ids = sorted({v for edge in cut_edges for v in edge})
-    candidates = []
+
+    # Each source boundary edge is a reference geometric segment. This model
+    # deliberately treats each source boundary vertex as a feature vertex;
+    # it does not simplify or infer corners from a tessellated curve.
+    source_segments = [
+        (edge[0], edge[1], source_points[edge[0]], source_points[edge[1]])
+        for edge in sorted(source_edges)
+    ]
+
+    point_segment_matches: dict[int, list[int]] = {}
+    unmatched_points = []
     for cut_id in cut_boundary_ids:
-        distances = sorted(
-            (math.dist(cut_points[cut_id], source_points[source_id]), source_id)
-            for source_id in source_boundary_ids
-        )
-        candidates.append((cut_id, distances))
-
-    # Require a one-to-one vertex correspondence; nearest-neighbour reuse is
-    # forbidden because it can hide two distinct output nodes collapsing onto
-    # one source node.
-    mapping: dict[int, int] = {}
-    used_source: set[int] = set()
-    unmatched = []
-    for cut_id, distances in sorted(candidates, key=lambda item: item[1][0][0]):
-        match = next(
-            ((distance, source_id) for distance, source_id in distances
-             if distance <= tolerance and source_id not in used_source),
-            None,
-        )
-        if match is None:
-            unmatched.append({
+        point = cut_points[cut_id]
+        matches = []
+        best_distance = math.inf
+        for segment_index, (_, _, start, end) in enumerate(source_segments):
+            distance, parameter = _distance_to_segment(point, start, end)
+            best_distance = min(best_distance, distance)
+            if distance <= tolerance and -tolerance <= parameter * math.dist(start, end) <= math.dist(start, end) + tolerance:
+                matches.append(segment_index)
+        point_segment_matches[cut_id] = matches
+        if not matches:
+            unmatched_points.append({
                 "cut_vertex_id": cut_id,
-                "xyz": list(cut_points[cut_id]),
-                "nearest_source_distance": distances[0][0],
+                "xyz": list(point),
+                "nearest_source_segment_distance": best_distance,
             })
-            continue
-        _, source_id = match
-        mapping[cut_id] = source_id
-        used_source.add(source_id)
 
-    mapped_cut_edges = {
-        tuple(sorted((mapping[a], mapping[b])))
-        for a, b in cut_edges if a in mapping and b in mapping
-    }
-    missing_source_edges = sorted(source_edges - mapped_cut_edges)
-    new_cut_edges = sorted(mapped_cut_edges - source_edges)
+    # Every original endpoint must still occur in the cut boundary. This is
+    # the preservation test for the expected 16 source feature vertices.
+    preserved_features = []
+    missing_features = []
+    for source_id in source_boundary_ids:
+        source_point = source_points[source_id]
+        nearest_id, distance = min(
+            ((cut_id, math.dist(source_point, cut_points[cut_id]))
+             for cut_id in cut_boundary_ids),
+            key=lambda item: item[1],
+        )
+        record = {
+            "source_vertex_id": source_id,
+            "xyz": list(source_point),
+            "nearest_cut_vertex_id": nearest_id,
+            "distance": distance,
+        }
+        if distance <= tolerance:
+            preserved_features.append(record)
+        else:
+            missing_features.append(record)
+
+    unexplained_edges = []
+    split_counts = Counter()
+    for a, b in cut_edges:
+        common_segments = set(point_segment_matches[a]) & set(point_segment_matches[b])
+        valid_segments = []
+        for segment_index in common_segments:
+            _, _, start, end = source_segments[segment_index]
+            da, ta = _distance_to_segment(cut_points[a], start, end)
+            db, tb = _distance_to_segment(cut_points[b], start, end)
+            if da <= tolerance and db <= tolerance and abs(ta - tb) > 1.0e-12:
+                valid_segments.append(segment_index)
+        if not valid_segments:
+            unexplained_edges.append({
+                "vertices": [list(cut_points[a]), list(cut_points[b])],
+                "reason": "edge is not contained in one original source boundary segment",
+            })
+        else:
+            # Count output sub-edges against their originating source segment.
+            split_counts[valid_segments[0]] += 1
+
+    split_source_segments = []
+    for segment_index, (a, b, start, end) in enumerate(source_segments):
+        pieces = split_counts.get(segment_index, 0)
+        if pieces > 1:
+            split_source_segments.append({
+                "source_edge": [list(start), list(end)],
+                "output_subedge_count": pieces,
+            })
+
     source_vertex_count = len(source_boundary_ids)
     cut_vertex_count = len(cut_boundary_ids)
     passed = (
-        not unmatched
-        and not missing_source_edges
-        and not new_cut_edges
-        and cut_vertex_count == expected_vertex_count
-        and source_vertex_count == expected_vertex_count
-        and len(mapping) == len(cut_boundary_ids)
+        source_vertex_count == expected_vertex_count
+        and len(preserved_features) == expected_vertex_count
+        and not missing_features
+        and not unmatched_points
+        and not unexplained_edges
     )
     return {
         "schema": "oneflow.port-boundary-topology-comparison",
-        "version": 1,
+        "version": 2,
         "passed": passed,
-        "expected_vertex_count": expected_vertex_count,
+        "expected_feature_vertex_count": expected_vertex_count,
+        "source_feature_vertex_count": source_vertex_count,
+        "cut_preserved_feature_vertex_count": len(preserved_features),
         "source_boundary_vertex_count": source_vertex_count,
         "cut_boundary_vertex_count": cut_vertex_count,
         "source_boundary_edge_count": len(source_edges),
         "cut_boundary_edge_count": len(cut_edges),
-        "matched_vertex_count": len(mapping),
-        "unmatched_cut_vertices": unmatched,
-        "missing_source_boundary_edges": [
-            [list(source_points[a]), list(source_points[b])]
-            for a, b in missing_source_edges
-        ],
-        "new_cut_boundary_edges": [
-            [list(source_points[a]), list(source_points[b])]
-            for a, b in new_cut_edges
-        ],
+        "preserved_feature_vertices": preserved_features,
+        "missing_feature_vertices": missing_features,
+        "unmatched_cut_boundary_vertices": unmatched_points,
+        "split_source_boundary_segments": split_source_segments,
+        "unexplained_cut_boundary_edges": unexplained_edges,
         "tolerance": tolerance,
+        "provisional_tolerance": provisional_tolerance,
         "bbox_diagonal": scale,
+        "minimum_source_boundary_edge_length": minimum_source_edge,
     }
