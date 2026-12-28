@@ -99,6 +99,7 @@ def _export_occ_surface(
     flow_domain: dict[str, Any],
     boundary_mapping: dict[str, Any],
     mesh_size_mm: float,
+    route: str = "occ_to_stl",
 ) -> dict[str, Any]:
     """Export a closed OCC-derived shell and independently addressable port patches."""
     nodes, grouped_faces = read_msh_surface_regions(surface_mesh, region_names)
@@ -178,9 +179,9 @@ def _export_occ_surface(
     geometry_manifest = {
         "schema": "oneflow.stl-geometry-manifest",
         "version": 1,
-        "asset_id": "geometry.pipe_y_junction.crawford_2005.occ_to_stl",
+        "asset_id": "geometry.pipe_y_junction.crawford_2005",
         "geometry": "crawford_2005_y_junction",
-        "geometry_source": "occ_to_stl",
+        "geometry_source": route,
         "units": "mm",
         "benchmark_id": junction_geometry.get("benchmark_id"),
         "flow_configuration": flow_configuration,
@@ -193,7 +194,7 @@ def _export_occ_surface(
         "generator": {
             "name": "gmsh_opencascade_surface_export",
             "version": "1.0",
-            "source": "occ_to_stl/python/run_case.py",
+            "source": f"{route}/python/run_case.py",
         },
         "surface_mesh": {
             "file": surface_mesh.name,
@@ -220,8 +221,12 @@ def run_case(
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     *,
     refresh_events: bool = True,
+    route: str = "occ_to_stl",
 ) -> Path:
     """Build an OCC shell, export/reimport STL, and tetrahedralize the STL domain."""
+    if route not in {"occ_to_stl", "manual_stl"}:
+        raise ValueError(f"Unsupported Y-junction STL route alias: {route!r}")
+    implementation_id = f"pipe_y_junction.crawford_2005.{route}.python"
     if not math.isfinite(mesh_size_mm) or mesh_size_mm <= 0.0:
         raise ValueError("mesh_size_mm must be positive and finite")
     if not math.isfinite(timeout_seconds) or timeout_seconds <= 0.0:
@@ -253,11 +258,12 @@ def run_case(
         refresh_implementation_event_directory(events)
 
     stem = f"crawford_2005_y_junction_{flow_configuration}"
-    geometry_file = inputs / f"{stem}.occ.geo"
-    surface_mesh = inputs / f"{stem}.occ_surface.msh"
-    stl_file = inputs / f"{stem}.occ.stl"
-    mesh_file = results / f"{stem}.msh"
-    report_file = results / f"{stem}.occ_to_stl.report.json"
+    route_stem = "occ" if route == "occ_to_stl" else "manual"
+    geometry_file = inputs / f"{stem}.{route_stem}.geo"
+    surface_mesh = inputs / f"{stem}.{route_stem}_surface.msh"
+    stl_file = inputs / f"{stem}.{route_stem}.stl"
+    mesh_file = results / f"{stem}.{route}.msh"
+    report_file = results / f"{stem}.{route}.report.json"
     geometry_file.unlink(missing_ok=True)
     surface_mesh.unlink(missing_ok=True)
     stl_file.unlink(missing_ok=True)
@@ -272,7 +278,7 @@ def run_case(
     with ImplementationStageEvent(
         events / f"source_geometry_generation.{flow_configuration}.events.jsonl",
         "source_geometry_generation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="y_junction_occ",
     ):
         geometry_file.write_text(
@@ -344,6 +350,7 @@ def run_case(
             flow_domain=flow_domain,
             boundary_mapping=boundary_mapping,
             mesh_size_mm=mesh_size_mm,
+            route=route,
         )
 
     from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
@@ -381,9 +388,9 @@ def run_case(
     report = {
         "schema": "oneflow.y-junction.route-validation",
         "version": 1,
-        "route": "occ_to_stl",
+        "route": route,
         "implementation": "python",
-        "implementation_id": IMPLEMENTATION_ID,
+        "implementation_id": implementation_id,
         "flow_configuration": flow_configuration,
         "domain_lengths_diameters": {
             leg_id: leg["length_diameters"]
@@ -412,7 +419,7 @@ def run_case(
         encoding="utf-8",
     )
     print(
-        f"PASS: Crawford Y-junction {flow_configuration} OCC-to-STL MSH 4.1 validated: "
+        f"PASS: Crawford Y-junction {flow_configuration} {route} MSH 4.1 validated: "
         f"{mesh_file}",
         flush=True,
     )
