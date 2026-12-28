@@ -14,6 +14,7 @@ from pathlib import Path
 from grid.stl_import.reader import read_stl
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes,
+    cut_closed_surface_by_plane,
     cut_closed_surface_by_planes,
 )
 from grid.stl_import.surface_regions import write_ascii_stl
@@ -53,6 +54,79 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
         topology = validate_closed_genus_zero_surface(result["closed_triangles"], 1.0e-8)
         self.assertEqual(topology["euler_characteristic"], 2)
         self.assertGreater(topology["signed_volume"], 0.0)
+
+    def test_single_plane_cap_matches_corresponding_multi_plane_cap(self):
+        """A one-port diagnostic must reproduce that port's multi-plane cap."""
+        xs = [point[0] for triangle in self.source for point in triangle]
+        x_min, x_max = min(xs), max(xs)
+        left_plane = {
+            "name": "left_end",
+            "point": [x_min, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0],
+            "keep_positive": True,
+        }
+        right_plane = {
+            "name": "right_end",
+            "point": [x_max, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0],
+            "keep_positive": False,
+        }
+        single = cut_closed_surface_by_plane(
+            self.source, left_plane, tolerance=1.0e-8,
+            force_regenerate_coincident_caps=True,
+        )
+        multiple = cut_closed_surface_by_planes(
+            self.source, [left_plane, right_plane], tolerance=1.0e-8,
+            force_regenerate_coincident_caps=True,
+        )
+        single_cap = single["cap_triangles"]["left_end"]
+        multiple_cap = multiple["cap_triangles"]["left_end"]
+        self.assertTrue(single["closed_surface_is_closed"])
+        self.assertTrue(multiple["closed_surface_is_closed"])
+        self.assertTrue(single["planes"]["left_end"]["cap_generated"])
+        self.assertTrue(multiple["planes"]["left_end"]["cap_generated"])
+
+        def area(triangles):
+            total = 0.0
+            for a, b, c in triangles:
+                ab = tuple(b[i] - a[i] for i in range(3))
+                ac = tuple(c[i] - a[i] for i in range(3))
+                cross = (
+                    ab[1] * ac[2] - ab[2] * ac[1],
+                    ab[2] * ac[0] - ab[0] * ac[2],
+                    ab[0] * ac[1] - ab[1] * ac[0],
+                )
+                total += 0.5 * math.sqrt(sum(value * value for value in cross))
+            return total
+
+        self.assertAlmostEqual(
+            area(single_cap), area(multiple_cap),
+            delta=max(area(multiple_cap), 1.0) * 2.0e-5,
+        )
+        self.assertEqual(
+            len(single["boundary_loops"]["left_end"]),
+            len(multiple["boundary_loops"]["left_end"]),
+        )
+        for point in single["boundary_loops"]["left_end"]:
+            self.assertLessEqual(
+                min(math.dist(point, other) for other in multiple["boundary_loops"]["left_end"]),
+                2.0e-5,
+            )
+        for point in multiple["boundary_loops"]["left_end"]:
+            self.assertLessEqual(
+                min(math.dist(point, other) for other in single["boundary_loops"]["left_end"]),
+                2.0e-5,
+            )
+
+    def test_multi_plane_api_keeps_two_plane_minimum(self):
+        plane = {
+            "name": "single",
+            "point": [-1.5, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0],
+            "keep_positive": True,
+        }
+        with self.assertRaisesRegex(Exception, "at least 2 plane"):
+            cut_closed_surface_by_planes(self.source, [plane])
 
     def test_coincident_source_caps_are_cut_and_regenerated_when_requested(self):
         """A zero-inset cut must rebuild coincident caps, not silently reuse them."""
