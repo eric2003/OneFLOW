@@ -6,12 +6,12 @@ Case: `pipe_y_junction/crawford_2005`
 |---|---|---|---|
 | `occ_native` | Implemented; Linux and Windows Gmsh verified | Scaffold | Scaffold |
 | `occ_to_stl` | Implemented; focused tests pass, real Gmsh acceptance pending | Scaffold | Scaffold |
-| `manual_stl` | Implemented; standalone source generator and full Mesh-to-CFD lifecycle contract registered; runtime acceptance pending | Scaffold | Scaffold |
+| `manual_stl` | Implemented; temporary OCC-to-STL alias and full Mesh-to-CFD lifecycle contract registered; runtime acceptance pending | Scaffold | Scaffold |
 | `generic_planar_cut` | Implemented; focused tests pass, real Gmsh acceptance pending | Scaffold | Scaffold |
 
-The four routes are registered in `grid/case_catalog.json`. Registration is not equivalent to verification. Python `manual_stl` is now selectable as Not Verified; its source generator is independent of OCC-to-STL. Only Python `occ_native` is currently verified in the GUI.
+The four routes are registered in `grid/case_catalog.json`. Registration is not equivalent to verification. Python `manual_stl` is selectable as Not Verified and temporarily delegates to the same OCC-derived STL exporter used by `occ_to_stl`. Only Python `occ_native` is currently verified in the GUI.
 
-Python `manual_stl` polygonizes the benchmark's analytic cylinder-union occupancy on a Cartesian grid, emits a closed STL plus wall/port region patches, validates the shell, and uses the shared region-aware volume mesher. The default source grid is 2.54 mm. This is a faceted geometric approximation; source-grid sensitivity and mesh quality must be accepted with real Gmsh runs before the route is considered verified.
+Python `manual_stl` temporarily reuses the OCC-to-STL route's exact closed STL and named port patches, then runs the same region-aware volume mesher with topology preservation. The independent Cartesian source generator has been removed from the active route; the alias remains Not Verified until dividing and combining runs are accepted.
 
 Python `occ_native` has an independent benchmark-driven OCC geometry model, MSH 4.1 Physical Group and element validation, and stage-level events. Real Gmsh runs verified both dividing and combining configurations on Linux and Windows.
 
@@ -33,9 +33,9 @@ The geometric core uses stable port identities `leg_1`, `leg_2`, and `leg_3`. Th
 - [x] Real Linux and Windows Gmsh runs verify dividing/combining OCC-native meshes, expected Physical Groups, and non-empty TETRA_4/TRI_3 elements.
 - [x] Python OCC-to-STL route runner and focused orchestration/event tests.
 - [x] Python Generic Planar Cut runner and focused three-plane contract tests.
-- [x] Independent Python Manual STL source generator and route runner; no OCC-to-STL alias.
-- [ ] Focused Manual STL generator, region-manifest, topology, and flow-role tests.
-- [ ] Real Gmsh acceptance for Python Manual STL in both configurations, including source-grid sensitivity and mesh quality.
+- [x] Python Manual STL route temporarily aliases the shared OCC-to-STL exporter and volume-mesh workflow.
+- [x] Focused Manual STL alias delegation and flow-configuration tests.
+- [ ] Real Gmsh acceptance for Python Manual STL alias in both configurations, including MSH 4.1 groups and mesh quality.
 - [ ] Real Gmsh acceptance for Python OCC-to-STL and Generic Planar Cut in both dividing and combining configurations.
 - [ ] Hybrid implementations where Python and C++ both perform substantive CORE work; a Python launcher alone does not qualify.
 - [ ] Independent Native C++ CORE for all four routes.
