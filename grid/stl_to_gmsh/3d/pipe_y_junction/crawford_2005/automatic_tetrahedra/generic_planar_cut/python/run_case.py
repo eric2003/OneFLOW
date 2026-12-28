@@ -48,7 +48,7 @@ from tools.verification.implementation_events import (  # noqa: E402
 IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.generic_planar_cut.python"
 DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM = 5.08
 DEFAULT_VOLUME_MESH_SIZE_MM = 5.08
-DEFAULT_CUT_INSET_DIAMETER_FACTOR = 0.5
+DEFAULT_CUT_INSET_DIAMETER_FACTOR = 0.0
 VOLUME_SURFACE_TOPOLOGY = "classify_reparametrize"
 CUT_TOLERANCE_MM = 1.0e-3
 DEFAULT_TIMEOUT_SECONDS = 120.0
@@ -354,6 +354,18 @@ def run_case(
         timings["volume_mesh_generation"] = time.perf_counter() - started
 
     cut_summary = json.loads(cut_report.read_text(encoding="utf-8"))
+    if cut_inset_diameter_factor == 0.0:
+        caps = cut_summary.get("caps", {})
+        missing_reuse = [
+            plane["boundary"]["subregion_name"]
+            for plane in planes
+            if caps.get(plane["boundary"]["subregion_name"], {}).get("reused_from_source") is not True
+        ]
+        if missing_reuse:
+            raise RuntimeError(
+                "Coincident Y-junction port planes must reuse the original OCC end-cap "
+                f"triangles; failed ports: {missing_reuse}"
+            )
     report = {
         "schema": "oneflow.y-junction.route-validation",
         "version": 1,
@@ -383,6 +395,7 @@ def run_case(
         "cutting_planes": planes,
         "cut_execution": cut_execution,
         "cut_counts": cut_summary.get("counts", {}),
+        "cut_caps": cut_summary.get("caps", {}),
         "cut_report": str(cut_report),
         "surface_validation_report": str(validation_report_path),
         "surface_validation": validation_report,

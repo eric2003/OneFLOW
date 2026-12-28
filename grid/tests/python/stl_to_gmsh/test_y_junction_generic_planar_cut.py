@@ -67,19 +67,21 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             ["inflow", "inflow", "outflow"],
         )
 
-    def test_planes_are_inset_from_benchmark_end_planes_and_keep_junction_side(self) -> None:
-        domain, _mapping, planes = self._build("dividing")
-        inset = self.geometry["diameter_mm"] * MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR
-        for plane in planes:
-            leg = domain["legs"][plane["name"]]
-            expected_distance = leg["length_mm"] - inset
-            actual_distance = sum(
-                coordinate * direction
-                for coordinate, direction in zip(plane["point"], leg["direction"])
-            )
-            self.assertAlmostEqual(actual_distance, expected_distance)
-            self.assertEqual(plane["normal"], list(leg["direction"]))
-            self.assertFalse(plane["keep_positive"])
+    def test_cut_planes_coincide_with_benchmark_end_planes(self) -> None:
+        self.assertEqual(MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR, 0.0)
+        for configuration in ("dividing", "combining"):
+            domain, _mapping, planes = self._build(configuration)
+            for plane in planes:
+                leg = domain["legs"][plane["name"]]
+                expected_endpoint = leg["endpoint_mm"]
+                self.assertEqual(plane["point"], list(expected_endpoint))
+                actual_distance = sum(
+                    coordinate * direction
+                    for coordinate, direction in zip(plane["point"], leg["direction"])
+                )
+                self.assertAlmostEqual(actual_distance, leg["length_mm"])
+                self.assertEqual(plane["normal"], list(leg["direction"]))
+                self.assertFalse(plane["keep_positive"])
 
     def test_rejects_partial_port_role_mapping(self) -> None:
         domain, mapping, _planes = self._build("dividing")
@@ -181,6 +183,12 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             self.assertTrue(report_path.is_file(), f"{configuration} route report is missing")
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertIs(report.get("validated"), True)
+            for port, cap in report["cut_caps"].items():
+                self.assertIs(
+                    cap.get("reused_from_source"), True,
+                    f"{configuration} {port} must reuse the coincident source end cap",
+                )
+                self.assertIs(cap.get("generated"), False)
             self.assertGreater(
                 int(report["mesh_summary"].get("tetrahedron_elements", 0)), 0
             )
