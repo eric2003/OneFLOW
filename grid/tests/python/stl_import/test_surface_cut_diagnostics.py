@@ -100,6 +100,11 @@ class SurfaceCutDiagnosticsTest(unittest.TestCase):
 
         pair = report["near_coincident_pair_classification"][0]
         self.assertEqual(pair["classification"], "introduced_or_changed_by_cut")
+        self.assertEqual(pair["source_provenance"]["status"], "unresolved")
+        self.assertEqual(
+            pair["source_provenance"]["node_statuses"]["0"],
+            "ambiguous_source_vertex",
+        )
         self.assertIsNone(pair["source_node_ids"])
         first_node = next(
             node for node in report["suspicious_cut_nodes_with_provenance"]
@@ -131,6 +136,11 @@ class SurfaceCutDiagnosticsTest(unittest.TestCase):
 
         pair = report["near_coincident_pair_classification"][0]
         self.assertEqual(pair["classification"], "introduced_or_changed_by_cut")
+        self.assertEqual(pair["source_provenance"]["status"], "unresolved")
+        self.assertEqual(
+            pair["source_provenance"]["reason"],
+            "source references must resolve to two distinct original vertices",
+        )
         self.assertIsNone(pair["source_node_ids"])
         self.assertIsNone(pair["source_pair_distance"])
 
