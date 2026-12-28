@@ -5107,7 +5107,7 @@
             "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/manual_stl/python/run_case.py",
             "implementation_status": "Implemented",
             "verification_status": "Not Verified",
-            "verification_reason": "An independent Cartesian-grid source-STL generator and region-aware volume-mesh runner are implemented; real Gmsh execution, source-grid sensitivity, and mesh-quality acceptance for dividing and combining remain pending."
+            "verification_reason": "Manual STL temporarily aliases the OCC-to-STL source-shell exporter and shared region-aware volume mesher; dividing and combining runtime acceptance is pending."
           },
           {
             "id": "hybrid",
@@ -5148,8 +5148,8 @@
       ],
       "geometry_provenance": {
         "kind": "generated",
-        "generator": "independent_y_junction_source_stl",
-        "notes": "Independent Python polygonization of the benchmark's finite cylindrical legs and common-bore junction core; no OCC-to-STL source reuse. The faceted source-grid approximation requires real Gmsh and mesh-quality acceptance."
+        "generator": "y_junction_occ_to_stl (temporary Manual STL alias)",
+        "notes": "Manual STL temporarily reuses the exact OCC-derived closed STL and named port patches from the OCC-to-STL exporter; no independent source-shell polygonization is performed."
       },
       "port_identities": [
         "leg_1",
