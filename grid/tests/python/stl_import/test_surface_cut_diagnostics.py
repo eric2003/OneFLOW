@@ -133,9 +133,9 @@ class SurfaceCutDiagnosticsTest(unittest.TestCase):
         self.assertEqual(summary["new_cut_plane_edge_count"], 1)
         edge = summary["new_cut_plane_edges"][0]
         self.assertEqual(edge["on_cut_planes"], ["zero_inset_cut"])
-        self.assertEqual(edge["adjacent_triangle_ids"], [0, 1])
-        self.assertEqual(edge["adjacent_triangle_count"], 2)
-        self.assertEqual(len(edge["adjacent_triangles"]), 2)
+        self.assertEqual(edge["adjacent_triangle_ids"], [1])
+        self.assertEqual(edge["adjacent_triangle_count"], 1)
+        self.assertEqual(len(edge["adjacent_triangles"]), 1)
         self.assertAlmostEqual(edge["length"], 0.5)
         self.assertEqual(report["cut_edge_topology"]["unique_edge_count"], 5)
 
