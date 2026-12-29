@@ -16,6 +16,24 @@ class VertexRegistryTest(unittest.TestCase):
         self.assertNotEqual(first, registry.add((2.000001e-3, 0.0, 0.0)))
         self.assertEqual(len(registry), 2)
 
+    def test_projection_moves_coordinates_without_changing_vertex_identity(self):
+        registry = VertexRegistry(1.0e-3)
+        vertex_id = registry.add(
+            (0.0, 0.0, 0.0),
+            VertexProvenance(kind="source_vertex", source_occurrence=(0, 0)),
+        )
+        projected_id = registry.project(
+            vertex_id,
+            (0.0, 0.0, 5.0e-4),
+            VertexProvenance(kind="plane_projection", plane_name="z_half"),
+        )
+        self.assertEqual(projected_id, vertex_id)
+        self.assertEqual(registry.point(vertex_id), (0.0, 0.0, 5.0e-4))
+        self.assertEqual(
+            {item.kind for item in registry.provenance(vertex_id)},
+            {"source_vertex", "plane_projection"},
+        )
+
     def test_tolerance_chain_is_rejected_instead_of_transitively_welded(self):
         registry = VertexRegistry(1.0)
         registry.add((0.0, 0.0, 0.0))

@@ -170,7 +170,8 @@ def _clip_polygon_ids(
         if source_vertex_ids is not None and vertex_id not in source_vertex_ids:
             if abs(signed_distance) <= tolerance:
                 projected = _project(registry.point(vertex_id), origin, normal)
-                return registry.add(
+                return registry.project(
+                    vertex_id,
                     projected,
                     VertexProvenance(
                         kind="plane_projection",

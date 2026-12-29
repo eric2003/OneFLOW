@@ -131,6 +131,39 @@ class VertexRegistry:
         self._buckets[key].add(vertex_id)
         return vertex_id
 
+    def project(
+        self,
+        vertex_id: int,
+        point: Point,
+        provenance: VertexProvenance | None = None,
+    ) -> int:
+        """Move one canonical vertex while preserving its identity.
+
+        Projection is used by the explicit ``snap`` policy and for generated
+        vertices entering a later plane's tolerance band. A projection that
+        would collide with a different canonical cluster is rejected.
+        """
+        if vertex_id < 0 or vertex_id >= len(self._points):
+            raise StlGeometryError(f"unknown vertex ID {vertex_id}")
+        point = tuple(float(value) for value in point)
+        if len(point) != 3 or not all(math.isfinite(value) for value in point):
+            raise StlGeometryError("projected vertex must contain three finite coordinates")
+        key = self._key(point)
+        for other_id in self._nearby_ids(key) - {vertex_id}:
+            distances = [math.dist(point, member) for member in self._members[other_id]]
+            near = [distance for distance in distances if distance <= self.tolerance]
+            if near and len(near) != len(distances):
+                raise StlGeometryError("ambiguous tolerance chain while projecting an indexed vertex")
+            if near:
+                raise StlGeometryError("projected vertex would collide with a different indexed vertex")
+        self._points[vertex_id] = point
+        self._members[vertex_id] = [point]
+        # Stale buckets are harmless: candidate checks use the updated member point.
+        self._buckets[key].add(vertex_id)
+        if provenance is not None and provenance not in self._provenance[vertex_id]:
+            self._provenance[vertex_id].append(provenance)
+        return vertex_id
+
 
 @dataclass(slots=True)
 class IndexedSurface:
