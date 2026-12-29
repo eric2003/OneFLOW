@@ -107,6 +107,51 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
         )
         return result, topology
 
+    def test_boundary_caps_and_side_surface_share_vertex_ids_and_provenance(self):
+        result, _ = self.cut((0.5, 0.0, 0.0), (1.0, 0.0, 0.0), 2.5)
+        side_edge_counts = {}
+        for triangle in result["side_triangle_vertex_ids"]:
+            for index in range(3):
+                edge = tuple(sorted((triangle[index], triangle[(index + 1) % 3])))
+                side_edge_counts[edge] = side_edge_counts.get(edge, 0) + 1
+
+        for name, cap_triangles in result["cap_triangle_vertex_ids"].items():
+            cap_edge_counts = {}
+            for triangle in cap_triangles:
+                for index in range(3):
+                    edge = tuple(sorted((triangle[index], triangle[(index + 1) % 3])))
+                    cap_edge_counts[edge] = cap_edge_counts.get(edge, 0) + 1
+            cap_boundary = {
+                edge for edge, count in cap_edge_counts.items() if count == 1
+            }
+            loop_ids = set(result["boundary_vertex_ids"][name])
+            side_boundary = {
+                edge for edge, count in side_edge_counts.items()
+                if count == 1 and set(edge).issubset(loop_ids)
+            }
+            self.assertEqual(cap_boundary, side_boundary, name)
+            self.assertEqual(
+                len(result["boundary_edge_ids"][name]),
+                len(result["boundary_vertex_ids"][name]),
+            )
+            provenance = result["boundary_vertex_provenance"][name]
+            self.assertEqual(
+                {record["vertex_id"] for record in provenance},
+                loop_ids,
+            )
+            self.assertTrue(all(record["origins"] for record in provenance), name)
+            self.assertTrue(
+                all(
+                    any(
+                        origin["kind"] == "source_vertex"
+                        or bool(origin.get("parents"))
+                        for origin in record["origins"]
+                    )
+                    for record in provenance
+                ),
+                name,
+            )
+
     def assert_loop_on_plane(self, loop, point, normal):
         for vertex in loop:
             self.assertLessEqual(

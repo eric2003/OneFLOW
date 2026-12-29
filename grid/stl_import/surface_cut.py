@@ -176,7 +176,6 @@ def _clip_polygon_ids(
                     VertexProvenance(
                         kind="plane_projection",
                         plane_name=plane_name,
-                        parent_vertex_ids=(vertex_id,),
                     ),
                 )
         return vertex_id
@@ -650,6 +649,47 @@ def _triangulate_cap_ids(
     return [tuple(loop_ids[index] for index in triangle) for triangle in triangles]
 
 
+def _trace_vertex_provenance(
+    surface: IndexedSurface,
+    vertex_id: int,
+    ancestors: frozenset[int] = frozenset(),
+) -> dict:
+    """Return the complete, auditable source lineage for a boundary vertex."""
+    if vertex_id in ancestors:
+        raise StlGeometryError(
+            f"cyclic vertex provenance detected for indexed vertex {vertex_id}"
+        )
+    origins = surface.registry.provenance(vertex_id)
+    if not origins:
+        raise StlGeometryError(
+            f"boundary vertex {vertex_id} has no recorded geometric provenance"
+        )
+    next_ancestors = ancestors | {vertex_id}
+    records = []
+    for origin in origins:
+        record = {"kind": origin.kind}
+        for name in (
+            "source_occurrence",
+            "source_edge_id",
+            "intersected_edge_id",
+            "plane_name",
+        ):
+            value = getattr(origin, name)
+            if value is not None:
+                record[name] = list(value) if name == "source_occurrence" else value
+        if origin.parent_vertex_ids:
+            record["parents"] = [
+                _trace_vertex_provenance(surface, parent_id, next_ancestors)
+                for parent_id in origin.parent_vertex_ids
+            ]
+        records.append(record)
+    return {
+        "vertex_id": vertex_id,
+        "point": list(surface.registry.point(vertex_id)),
+        "origins": records,
+    }
+
+
 def cut_closed_surface_between_planes(
     triangles: Iterable[Triangle],
     inlet_point: Point,
@@ -887,6 +927,9 @@ def _cut_closed_surface(
     caps_ids: dict[str, list[tuple[int, int, int]]] = {}
     caps: dict[str, list[Triangle]] = {}
     boundary_loops: dict[str, list[Point]] = {}
+    boundary_vertex_ids: dict[str, list[int]] = {}
+    boundary_edge_ids: dict[str, list[int]] = {}
+    boundary_vertex_provenance: dict[str, list[dict]] = {}
     plane_reports = {}
     for plane in normalized:
         name = plane["name"]
@@ -909,6 +952,15 @@ def _cut_closed_surface(
         ]
         boundary_loops[name] = [
             indexed_source.registry.point(vertex_id) for vertex_id in loop_ids
+        ]
+        boundary_vertex_ids[name] = list(loop_ids)
+        boundary_edge_ids[name] = [
+            indexed_source.edge_id(loop_ids[index], loop_ids[(index + 1) % len(loop_ids)])
+            for index in range(len(loop_ids))
+        ]
+        boundary_vertex_provenance[name] = [
+            _trace_vertex_provenance(indexed_source, vertex_id)
+            for vertex_id in loop_ids
         ]
         plane_reports[name] = {
             "point": list(plane["point"]),
@@ -939,6 +991,11 @@ def _cut_closed_surface(
         "side_triangles": side_triangles,
         "cap_triangles": caps,
         "boundary_loops": boundary_loops,
+        "boundary_vertex_ids": boundary_vertex_ids,
+        "boundary_edge_ids": boundary_edge_ids,
+        "boundary_vertex_provenance": boundary_vertex_provenance,
+        "side_triangle_vertex_ids": side_ids,
+        "cap_triangle_vertex_ids": caps_ids,
         "closed_triangles": closed_triangles,
         "closed_surface_is_closed": bool(is_closed),
         "open_boundary_edge_count": (
