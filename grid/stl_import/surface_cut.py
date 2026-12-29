@@ -74,6 +74,18 @@ def _clip_polygon(
     def inside(distance):
         return distance >= -tolerance if keep_positive else distance <= tolerance
 
+    def retained_vertex(point, distance):
+        # Preserve original STL coordinates. Vertices introduced by an
+        # earlier plane are projected when they enter this plane's tolerance
+        # band, but the same retained coordinate is also used when an edge
+        # intersection lands on that endpoint.
+        is_source_vertex = source_vertices is None or point in source_vertices
+        if is_source_vertex:
+            return point
+        if abs(distance) <= tolerance:
+            return _project(point, origin, normal)
+        return point
+
     result = []
     previous = polygon[-1]
     previous_distance = signed(previous)
@@ -90,32 +102,34 @@ def _clip_polygon(
             edge_start, edge_end = sorted((previous, current))
             start_distance = signed(edge_start)
             end_distance = signed(edge_end)
-            edge_denominator = start_distance - end_distance
-            if abs(edge_denominator) <= 1.0e-30:
-                raise StlGeometryError("unstable triangle-plane intersection")
-            edge_fraction = start_distance / edge_denominator
-            intersection = tuple(
-                edge_start[axis]
-                + edge_fraction * (edge_end[axis] - edge_start[axis])
-                for axis in range(3)
-            )
-            result.append(_project(intersection, origin, normal))
-        if current_inside:
-            # Original STL vertices are immutable in preserve mode. A vertex
-            # created by an earlier clipping plane is not in this registry and
-            # may still be projected when it falls within the next plane's
-            # tolerance band.
-            is_source_vertex = (
-                source_vertices is None or current in source_vertices
-            )
-            result.append(
-                current
-                if is_source_vertex
-                else (
-                    _project(current, origin, normal)
-                    if abs(current_distance) <= tolerance else current
+
+            # A point in the plane tolerance band is already treated as
+            # inside. Intersecting the same edge against the mathematical
+            # zero plane would create a second point very close to that
+            # endpoint. This is especially visible for binary STL: float32
+            # serialization can move an intended station-ring vertex by a
+            # few nanometres, and the resulting interpolation can create
+            # artificial 1e-8..1e-7 m sliver edges on otherwise regular
+            # geometry. Reuse the in-band endpoint instead of manufacturing
+            # a nearby intersection.
+            if abs(start_distance) <= tolerance:
+                intersection = retained_vertex(edge_start, start_distance)
+            elif abs(end_distance) <= tolerance:
+                intersection = retained_vertex(edge_end, end_distance)
+            else:
+                edge_denominator = start_distance - end_distance
+                if abs(edge_denominator) <= 1.0e-30:
+                    raise StlGeometryError("unstable triangle-plane intersection")
+                edge_fraction = start_distance / edge_denominator
+                intersection = tuple(
+                    edge_start[axis]
+                    + edge_fraction * (edge_end[axis] - edge_start[axis])
+                    for axis in range(3)
                 )
-            )
+                intersection = _project(intersection, origin, normal)
+            result.append(intersection)
+        if current_inside:
+            result.append(retained_vertex(current, current_distance))
         previous, previous_distance, previous_inside = (
             current, current_distance, current_inside
         )
