@@ -268,6 +268,7 @@ _PYTHON_UNIT_TESTS = (
     ("STL source-to-cut diagnostic tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_diagnostics")),
     ("STL port-boundary topology preservation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_port_boundary_topology")),
     ("STL existing source-cap topology tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_existing_cap")),
+    ("STL clipping tolerance-band regression tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_tolerance_band")),
     ("Analytic cylinder volume mesh tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_cylinder_volume_mesh")),
     ("Cylinder cutting Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_cylinder_cut_dialog")),
     ("Oblique cylinder cutting Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_oblique_cylinder_cut_dialog")),
