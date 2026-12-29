@@ -271,6 +271,56 @@ def _validate_shell(triangles: list[Triangle], tolerance: float) -> None:
         raise StlGeometryError("generic cutting requires one connected STL shell")
 
 
+
+def _validate_indexed_shell(surface: IndexedSurface, tolerance: float) -> None:
+    """Validate a closed, oriented shell without reconstructing vertex identity."""
+    if not surface.triangles:
+        raise StlGeometryError("STL contains no triangles")
+
+    edge_uses: dict[tuple[int, int], list[int]] = defaultdict(list)
+    adjacency: dict[int, set[int]] = defaultdict(set)
+    signed_volume = 0.0
+
+    for ids in surface.triangles:
+        if len(set(ids)) != 3:
+            raise StlGeometryError("STL contains a degenerate indexed triangle")
+        a, b, c = (surface.registry.point(vertex_id) for vertex_id in ids)
+        if _norm(_cross(_sub(b, a), _sub(c, a))) <= tolerance * tolerance:
+            raise StlGeometryError("STL contains a degenerate triangle after vertex indexing")
+        signed_volume += (
+            a[0] * (b[1]*c[2] - b[2]*c[1])
+            + a[1] * (b[2]*c[0] - b[0]*c[2])
+            + a[2] * (b[0]*c[1] - b[1]*c[0])
+        ) / 6.0
+        for index in range(3):
+            first, second = ids[index], ids[(index + 1) % 3]
+            edge_uses[tuple(sorted((first, second)))].append(
+                1 if first < second else -1
+            )
+            adjacency[first].add(second)
+            adjacency[second].add(first)
+
+    if any(len(uses) != 2 or sum(uses) != 0 for uses in edge_uses.values()):
+        raise StlGeometryError(
+            "generic cutting requires one closed, consistently oriented, "
+            "two-manifold indexed STL shell"
+        )
+    if not math.isfinite(signed_volume) or signed_volume <= tolerance ** 3:
+        raise StlGeometryError(
+            "STL triangle winding must point outward and enclose positive volume"
+        )
+
+    pending = [surface.triangles[0][0]]
+    visited: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if current in visited:
+            continue
+        visited.add(current)
+        pending.extend(adjacency[current] - visited)
+    if len(visited) != len(surface.registry):
+        raise StlGeometryError("generic cutting requires one connected indexed STL shell")
+
 def _extract_loop(edges: list[tuple[int, int]], points: list[Point], label: str) -> list[Point]:
     if len(edges) < 3:
         raise StlGeometryError(f"{label} cut did not produce a closed boundary loop")
@@ -537,10 +587,6 @@ def _cut_closed_surface(
         raise StlGeometryError(
             "source_vertex_policy must be 'preserve' or 'snap'"
         )
-    source_vertices = (
-        {point for triangle in source for point in triangle}
-        if source_vertex_policy == "preserve" else set()
-    )
     if not math.isfinite(tolerance) or tolerance <= 0.0:
         raise StlGeometryError("tolerance must be positive and finite")
     if not isinstance(planes, list) or len(planes) < minimum_plane_count:
@@ -573,21 +619,41 @@ def _cut_closed_surface(
             "keep_positive": keep_positive,
         })
         names.add(name)
-    _validate_shell(source, tolerance)
+    indexed_source = IndexedSurface.from_triangles(source, tolerance)
+    _validate_indexed_shell(indexed_source, tolerance)
+    source_vertex_ids = (
+        set(range(len(indexed_source.registry)))
+        if source_vertex_policy == "preserve" else set()
+    )
+    intersection_cache = EdgeIntersectionCache()
 
+    # Clip indexed facets in place through one registry. New edges from an
+    # earlier plane are lazily indexed and therefore reusable by later planes.
     clipped = []
-    for triangle in source:
-        polygon = list(triangle)
+    for source_triangle_ids in indexed_source.triangles:
+        polygon_ids = list(source_triangle_ids)
         for plane in normalized:
-            polygon = _clip_polygon(
-                polygon, plane["point"], plane["normal"],
-                plane["keep_positive"], tolerance, source_vertices,
+            polygon_ids = _clip_polygon_ids(
+                polygon_ids,
+                indexed_source,
+                plane["point"],
+                plane["normal"],
+                plane["name"],
+                plane["keep_positive"],
+                tolerance,
+                intersection_cache,
+                source_vertex_ids,
             )
-            if not polygon:
+            if not polygon_ids:
                 break
-        polygon = _clean(polygon, tolerance)
-        for index in range(1, len(polygon) - 1):
-            candidate = (polygon[0], polygon[index], polygon[index + 1])
+        for index in range(1, len(polygon_ids) - 1):
+            candidate_ids = (
+                polygon_ids[0], polygon_ids[index], polygon_ids[index + 1]
+            )
+            candidate = tuple(
+                indexed_source.registry.point(vertex_id)
+                for vertex_id in candidate_ids
+            )
             if _norm(_cross(_sub(candidate[1], candidate[0]),
                             _sub(candidate[2], candidate[0]))) > tolerance * tolerance:
                 clipped.append(candidate)
