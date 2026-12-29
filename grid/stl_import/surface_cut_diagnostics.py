@@ -145,7 +145,38 @@ def build_surface_quality_report(
         "near_coincident_node_count": len({
             node_id for pair in near_pairs for node_id in pair["node_ids"]
         }),
+        "edge_topology": _edge_inventory(source),
     }
+
+
+def _edge_inventory(triangles: list[Triangle]) -> dict:
+    """Return unique undirected edges with their incident facet neighbourhood."""
+    nodes, _, _ = _unique_nodes(triangles)
+    node_ids = {point: index for index, point in enumerate(nodes)}
+    uses: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for triangle_id, triangle in enumerate(triangles):
+        ids = [node_ids[tuple(float(v) for v in raw)] for raw in triangle]
+        for index in range(3):
+            uses[tuple(sorted((ids[index], ids[(index + 1) % 3])))].append(triangle_id)
+    records = []
+    for edge_id, (first, second) in enumerate(sorted(uses)):
+        adjacent = sorted(set(uses[(first, second)]))
+        records.append({
+            "edge_id": edge_id,
+            "node_ids": [first, second],
+            "endpoints_xyz": [list(nodes[first]), list(nodes[second])],
+            "length": math.dist(nodes[first], nodes[second]),
+            "adjacent_triangle_ids": adjacent,
+            "adjacent_triangle_count": len(adjacent),
+            "use_count": len(uses[(first, second)]),
+            "adjacent_triangles": [
+                {"triangle_id": triangle_id,
+                 "vertices_xyz": [list(tuple(float(v) for v in p))
+                                  for p in triangles[triangle_id]]}
+                for triangle_id in adjacent
+            ],
+        })
+    return {"unique_edge_count": len(records), "edges": records}
 
 
 def _source_edge_intersections(
@@ -331,9 +362,60 @@ def build_cut_surface_diagnostics(
             "source_reference_points_xyz": source_reference_points,
             "source_pair_distance": source_pair_distance,
         })
+    source_edge_keys = {
+        tuple(sorted((tuple(float(v) for v in triangle[index]),
+                      tuple(float(v) for v in triangle[(index + 1) % 3]))))
+        for triangle in source for index in range(3)
+    }
+    cut_edge_inventory = _edge_inventory(cut)["edges"]
+    cut_plane_tolerance = max(intersection_tolerance, source_match_tolerance)
+    new_cut_edges = []
+    new_non_cut_edges = []
+    for edge in cut_edge_inventory:
+        first, second = (tuple(point) for point in edge["endpoints_xyz"])
+        edge_key = tuple(sorted((first, second)))
+        on_planes = []
+        for plane in planes:
+            origin = tuple(float(value) for value in plane["point"])
+            raw_normal = tuple(float(value) for value in plane["normal"])
+            normal_length = math.sqrt(sum(value * value for value in raw_normal))
+            if normal_length <= 0.0:
+                continue
+            normal = tuple(value / normal_length for value in raw_normal)
+            distances = [
+                abs(sum((point[axis] - origin[axis]) * normal[axis]
+                        for axis in range(3)))
+                for point in (first, second)
+            ]
+            if max(distances) <= cut_plane_tolerance:
+                on_planes.append(plane["name"])
+        edge["on_cut_planes"] = on_planes
+        if edge_key in source_edge_keys:
+            edge["classification"] = "source_edge"
+        elif on_planes:
+            edge["classification"] = "new_cut_plane_edge"
+            new_cut_edges.append(edge)
+        else:
+            edge["classification"] = "new_surface_edge"
+            new_non_cut_edges.append(edge)
+
     return {
         "schema": "oneflow.stl-cut-surface-diagnostics",
-        "version": 1,
+        "version": 2,
+        "cut_edge_summary": {
+            "source_edge_count_in_output": sum(
+                edge["classification"] == "source_edge"
+                for edge in cut_edge_inventory
+            ),
+            "new_cut_plane_edge_count": len(new_cut_edges),
+            "new_non_cut_edge_count": len(new_non_cut_edges),
+            "new_edge_count": len(new_cut_edges) + len(new_non_cut_edges),
+            "new_cut_plane_edges": new_cut_edges,
+        },
+        "cut_edge_topology": {
+            "unique_edge_count": len(cut_edge_inventory),
+            "edges": cut_edge_inventory,
+        },
         "relative_near_tolerance": relative_near_tolerance,
         "absolute_near_tolerance": absolute_near_tolerance,
         "source_surface_quality": source_report,
