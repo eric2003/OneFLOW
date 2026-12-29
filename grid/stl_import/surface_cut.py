@@ -12,9 +12,11 @@ import math
 from collections import Counter, defaultdict
 from typing import Iterable
 
+from grid.stl_import.indexed_surface import (
+    EdgeIntersectionCache, IndexedSurface, VertexProvenance,
+)
 from grid.stl_import.reader import Point, Triangle
 from grid.stl_import.surface import StlGeometryError, _weld_vertices
-from grid.stl_import.indexed_surface import EdgeIntersectionCache, IndexedSurface, VertexProvenance
 
 
 def _sub(a: Point, b: Point) -> Point:
