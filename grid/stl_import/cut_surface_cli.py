@@ -8,7 +8,9 @@ import math
 from pathlib import Path
 
 from grid.stl_import.reader import read_stl
-from grid.stl_import.surface_cut_diagnostics import build_cut_surface_diagnostics, write_cut_surface_diagnostics
+from grid.stl_import.surface_cut_diagnostics import (
+    build_cut_surface_diagnostics, write_cut_surface_diagnostics,
+)
 from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes, cut_closed_surface_by_planes,
