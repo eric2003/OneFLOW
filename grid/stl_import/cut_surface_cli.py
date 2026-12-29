@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 from grid.stl_import.reader import read_stl
+from grid.stl_import.surface_cut_diagnostics import build_cut_surface_diagnostics, write_cut_surface_diagnostics
 from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes, cut_closed_surface_by_planes,
@@ -50,6 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _write_report(output: Path, report: dict) -> None:
+    diagnostics = report.pop("surface_diagnostics", None)
+    if diagnostics is not None:
+        diagnostics_path = output / "surface_cut_diagnostics.json"
+        write_cut_surface_diagnostics(diagnostics_path, diagnostics)
+        report.setdefault("artifacts", {})["surface_diagnostics"] = str(diagnostics_path)
+        report["cut_edge_summary"] = diagnostics["cut_edge_summary"]
     report_path = output / "cut_report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
@@ -173,7 +180,13 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
             for p in planes
         }
         next_step = "Geometry-only cut completed. Assign physical-region roles downstream before volume meshing."
+    diagnostics = build_cut_surface_diagnostics(
+        source, result["side_triangles"], planes,
+        relative_near_tolerance=1.0e-6,
+        intersection_tolerance=max(tolerance, 1.0e-12),
+    )
     report = {
+        "surface_diagnostics": diagnostics,
         "operation": "generic_multi_plane_stl_surface_cut",
         "input_stl": str(source_path),
         "input_stl_sha256": hashlib.sha256(source_path.read_bytes()).hexdigest(),
