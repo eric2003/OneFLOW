@@ -262,7 +262,27 @@ def _run_two_plane(args, source_path: Path, output: Path) -> dict:
             paths["outlet"] = str(output / "outlet.stl")
             write_ascii_stl(Path(paths["outlet"]), result["outlet_cap_triangles"], "outlet")
     region_manifest_path = Path(paths["region_manifest"]) if "region_manifest" in paths else None
+    diagnostic_planes = [
+        {
+            "name": "inlet",
+            "point": args.inlet_point,
+            "normal": args.inlet_normal,
+            "keep_positive": args.inlet_keep == "positive",
+        },
+        {
+            "name": "outlet",
+            "point": args.outlet_point,
+            "normal": args.outlet_normal,
+            "keep_positive": args.outlet_keep == "positive",
+        },
+    ]
+    diagnostics = build_cut_surface_diagnostics(
+        source, result["side_triangles"], diagnostic_planes,
+        relative_near_tolerance=1.0e-6,
+        intersection_tolerance=max(tolerance, 1.0e-12),
+    )
     return {
+        "surface_diagnostics": diagnostics,
         "operation": "generic_stl_surface_cut",
         "input_stl": str(source_path),
         "analytic_geometry_metadata_read": False,
