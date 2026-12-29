@@ -734,6 +734,11 @@ def cut_closed_surface_between_planes(
     outlet_cap = result["cap_triangles"]["outlet"]
     return {
         "side_triangles": result["side_triangles"],
+        "boundary_vertex_ids": result["boundary_vertex_ids"],
+        "boundary_edge_ids": result["boundary_edge_ids"],
+        "boundary_vertex_provenance": result["boundary_vertex_provenance"],
+        "side_triangle_vertex_ids": result["side_triangle_vertex_ids"],
+        "cap_triangle_vertex_ids": result["cap_triangle_vertex_ids"],
         "inlet_loop": result["boundary_loops"]["inlet"],
         "outlet_loop": result["boundary_loops"]["outlet"],
         "inlet_cap_triangles": inlet_cap,
