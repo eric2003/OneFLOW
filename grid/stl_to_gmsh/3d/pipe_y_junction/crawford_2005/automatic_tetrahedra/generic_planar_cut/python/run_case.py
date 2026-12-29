@@ -50,7 +50,7 @@ from tools.verification.implementation_events import (  # noqa: E402
 IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.generic_planar_cut.python"
 DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM = 5.08
 DEFAULT_VOLUME_MESH_SIZE_MM = 5.08
-DEFAULT_CUT_INSET_DIAMETER_FACTOR = 0.0
+DEFAULT_CUT_INSET_DIAMETER_FACTOR = 0.5
 VOLUME_SURFACE_TOPOLOGY = "classify_reparametrize"
 CUT_TOLERANCE_MM = 1.0e-3
 DEFAULT_TIMEOUT_SECONDS = 120.0
