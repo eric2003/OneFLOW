@@ -118,10 +118,22 @@ def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_nam
     normal=tuple(float(v)/length for v in plane_normal); origin=tuple(float(v) for v in plane_point)
     errors=[]; ids=set(); roots=Counter(); kinds=Counter()
     def visit(node,label):
-        if not isinstance(node,dict): errors.append(f"{label}: malformed provenance node"); return
+        if not isinstance(node,dict):
+            errors.append(f"{label}: malformed provenance node")
+            return
+        # _trace_vertex_provenance() wraps each parent vertex as
+        # {vertex_id, point, origins:[...]} rather than flattening its origins.
+        # Unwrap that vertex record before validating the provenance operation.
+        if "kind" not in node and isinstance(node.get("origins"),list):
+            if not node["origins"]:
+                errors.append(f"{label}: parent vertex has no provenance origins")
+            for origin in node["origins"]:
+                visit(origin,label)
+            return
         kind=node.get("kind")
         if kind not in {"source_vertex","edge_plane_intersection","plane_projection"}:
-            errors.append(f"{label}: unsupported provenance kind {kind!r}"); return
+            errors.append(f"{label}: unsupported provenance kind {kind!r}")
+            return
         kinds[kind]+=1
         if kind=="source_vertex":
             if not isinstance(node.get("source_occurrence"),list) or len(node["source_occurrence"])!=2:
@@ -129,12 +141,19 @@ def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_nam
             return
         if node.get("plane_name")!=plane_name:
             errors.append(f"{label}: {kind} belongs to plane {node.get('plane_name')!r}, not {plane_name!r}")
+        parents=node.get("parents",[])
         if kind=="edge_plane_intersection":
-            edge=node.get("intersected_edge_id"); parents=node.get("parents")
-            if not isinstance(edge,int) or edge<0: errors.append(f"{label}: edge intersection has no valid indexed edge ID")
+            edge=node.get("intersected_edge_id")
+            if not isinstance(edge,int) or edge<0:
+                errors.append(f"{label}: edge intersection has no valid indexed edge ID")
             if not isinstance(parents,list) or len(parents)!=2:
-                errors.append(f"{label}: edge intersection must have two endpoint parents"); return
-            for parent in parents: visit(parent,label)
+                errors.append(f"{label}: edge intersection must have two endpoint parents")
+                return
+        elif parents and not isinstance(parents,list):
+            errors.append(f"{label}: {kind} parents are malformed")
+            return
+        for parent in parents:
+            visit(parent,label)
     for i,vertex in enumerate(boundary_vertices):
         label=f"boundary vertex {i}"
         if not isinstance(vertex,dict): errors.append(f"{label}: malformed vertex record"); continue
