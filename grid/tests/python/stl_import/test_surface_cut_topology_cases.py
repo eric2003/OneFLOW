@@ -757,6 +757,18 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
 
             self.assertEqual(source_path.read_bytes(), source_bytes)
             report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+            diagnostics_path = output / "surface_cut_diagnostics.json"
+            self.assertTrue(diagnostics_path.is_file())
+            diagnostics = json.loads(diagnostics_path.read_text(encoding="utf-8"))
+            self.assertEqual(diagnostics["schema"], "oneflow.stl-cut-surface-diagnostics")
+            self.assertGreater(
+                report["cut_edge_summary"]["new_cut_plane_edge_count"], 0
+            )
+            self.assertTrue(all(
+                edge["adjacent_triangle_count"] >= 1
+                and edge["adjacent_triangle_ids"]
+                for edge in diagnostics["cut_edge_summary"]["new_cut_plane_edges"]
+            ))
             self.assertTrue(report["closed_surface_is_closed"])
             self.assertEqual(report["tolerance"], TOLERANCE)
             self.assertTrue(report["generate_caps"])
