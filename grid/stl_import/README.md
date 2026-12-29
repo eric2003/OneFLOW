@@ -80,8 +80,12 @@ The blind-input workflow separates three responsibilities:
   artifacts and the hash-bearing `region_manifest.json`. It maps inlet/outlet
   to the downstream `inflow`/`outflow` vocabulary.
 - `cut_surface_cli.py` handles command-line arguments, STL input and the
-  operation report. Case runners can reuse the geometry and serialization
-  layers without duplicating file-writing or manifest rules.
+  operation report. It also writes `surface_cut_diagnostics.json` for
+  two-plane and multi-plane cuts, including unique output-edge counts,
+  cutting-plane edge classification, and each edge's adjacent triangles.
+  These diagnostics are observational only; they do not weld or move geometry.
+  Case runners can reuse the geometry and serialization layers without
+  duplicating file-writing or manifest rules.
 
 The cutter is tested against four plane/topology relationships: triangle
 interior intersections, existing-vertex coincidence, existing-edge
