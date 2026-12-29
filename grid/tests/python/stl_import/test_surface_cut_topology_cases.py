@@ -563,6 +563,93 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
              for name, report in reference["planes"].items()},
         )
 
+    def test_zero_and_inset_three_port_cuts_are_both_retained_and_distinguishable(self):
+        # Keep the exact-terminal-face case as a permanent baseline. The
+        # comparison case moves each plane 0.5 model units into the same blind
+        # three-port source shell; it must generate new caps rather than reuse
+        # the source terminal faces.
+        fixture = (
+            Path(__file__).resolve().parents[4]
+            / "tests" / "fixtures" / "geometry"
+            / "three_port_rectangular_tee.stl"
+        )
+        source = read_stl(fixture)
+        zero_inset_planes = [
+            {
+                "name": "main_left_inflow",
+                "point": (-2.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": True,
+            },
+            {
+                "name": "branch_inflow",
+                "point": (0.0, 2.0, 0.0),
+                "normal": (0.0, 1.0, 0.0),
+                "keep_positive": False,
+            },
+            {
+                "name": "main_right_outflow",
+                "point": (2.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": False,
+            },
+        ]
+        inset_planes = [
+            {**plane, "point": (
+                plane["point"][0] + (0.5 if plane["name"] == "main_left_inflow"
+                                     else -0.5 if plane["name"] == "main_right_outflow"
+                                     else 0.0),
+                plane["point"][1] - (0.5 if plane["name"] == "branch_inflow" else 0.0),
+                plane["point"][2],
+            )}
+            for plane in zero_inset_planes
+        ]
+
+        zero_result = cut_closed_surface_by_planes(
+            source, zero_inset_planes, tolerance=TOLERANCE, generate_caps=True
+        )
+        inset_result = cut_closed_surface_by_planes(
+            source, inset_planes, tolerance=TOLERANCE, generate_caps=True
+        )
+
+        for label, result in (("zero_inset", zero_result), ("inset", inset_result)):
+            with self.subTest(case=label):
+                self.assertTrue(result["closed_surface_is_closed"])
+                topology = validate_closed_genus_zero_surface(
+                    result["closed_triangles"], TOLERANCE
+                )
+                self.assertEqual(topology["euler_characteristic"], 2)
+                self.assertGreater(topology["signed_volume"], 0.0)
+                self.assertEqual(
+                    len(result["closed_triangles"]),
+                    len(set(tuple(sorted(triangle))
+                            for triangle in result["closed_triangles"])),
+                    "Cut must not introduce duplicate facets",
+                )
+                self.assertEqual(set(result["planes"]), {
+                    "main_left_inflow", "branch_inflow", "main_right_outflow",
+                })
+
+        for name in ("main_left_inflow", "branch_inflow", "main_right_outflow"):
+            with self.subTest(plane=name):
+                self.assertTrue(zero_result["planes"][name]["cap_reused"])
+                self.assertFalse(zero_result["planes"][name]["cap_generated"])
+                self.assertFalse(inset_result["planes"][name]["cap_reused"])
+                self.assertTrue(inset_result["planes"][name]["cap_generated"])
+                self.assertGreater(zero_result["planes"][name]["loop_vertex_count"], 0)
+                self.assertGreater(inset_result["planes"][name]["loop_vertex_count"], 0)
+
+        zero_volume = validate_closed_genus_zero_surface(
+            zero_result["closed_triangles"], TOLERANCE
+        )["signed_volume"]
+        inset_volume = validate_closed_genus_zero_surface(
+            inset_result["closed_triangles"], TOLERANCE
+        )["signed_volume"]
+        self.assertLess(
+            inset_volume, zero_volume,
+            "Moving all three port planes inward must reduce the retained fluid volume",
+        )
+
     def test_legacy_two_plane_api_delegates_to_multi_plane_kernel(self):
         inlet_point = (0.5, 0.0, 0.0)
         inlet_normal = (1.0, 0.0, 0.0)
