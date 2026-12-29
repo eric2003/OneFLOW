@@ -348,6 +348,54 @@ def _extract_loop(edges: list[tuple[int, int]], points: list[Point], label: str)
     return [points[index] for index in ordered]
 
 
+
+def _extract_loop_ids(edges: list[tuple[int, int]], label: str) -> list[int]:
+    """Extract one ordered boundary loop without converting IDs to coordinates."""
+    if len(edges) < 3:
+        raise StlGeometryError(f"{label} cut did not produce a closed boundary loop")
+    adjacency: dict[int, set[int]] = defaultdict(set)
+    for first, second in edges:
+        adjacency[first].add(second)
+        adjacency[second].add(first)
+    if any(len(neighbors) != 2 for neighbors in adjacency.values()):
+        raise StlGeometryError(f"{label} cut boundary is open, branched, or self-touching")
+    start = min(adjacency)
+    current = start
+    previous = -1
+    ordered = [start]
+    while True:
+        candidates = adjacency[current] - ({previous} if previous >= 0 else set())
+        following = min(candidates)
+        if following == start:
+            break
+        if following in ordered:
+            raise StlGeometryError(f"{label} cut boundary repeats a vertex")
+        ordered.append(following)
+        previous, current = current, following
+        if len(ordered) > len(adjacency):
+            raise StlGeometryError(f"{label} cut boundary traversal did not close")
+    if len(ordered) != len(adjacency):
+        raise StlGeometryError(f"{label} cut produced multiple boundary loops")
+    return ordered
+
+
+def _extract_cap_loop_ids(
+    triangles: list[tuple[int, int, int]], label: str
+) -> list[int]:
+    """Extract a reusable cap perimeter directly from indexed triangles."""
+    if not triangles:
+        raise StlGeometryError(f"{label} reusable cap contains no triangles")
+    edge_counts = Counter()
+    for ids in triangles:
+        if len(set(ids)) != 3:
+            raise StlGeometryError(f"{label} reusable cap contains a degenerate triangle")
+        for index in range(3):
+            edge_counts[tuple(sorted((ids[index], ids[(index + 1) % 3])))] += 1
+    if any(count > 2 for count in edge_counts.values()):
+        raise StlGeometryError(f"{label} reusable cap contains non-manifold edges")
+    boundary = [edge for edge, count in edge_counts.items() if count == 1]
+    return _extract_loop_ids(sorted(boundary), label)
+
 def _extract_cap_loop(
     triangles: list[Triangle], tolerance: float, label: str
 ) -> list[Point]:
@@ -445,12 +493,82 @@ def _find_existing_cap(
     return candidates
 
 
+
+def _find_existing_cap_ids(
+    triangles: list[tuple[int, int, int]],
+    surface: IndexedSurface,
+    origin: Point,
+    normal: Point,
+    outward_normal: Point,
+    tolerance: float,
+    label: str,
+) -> set[int]:
+    """Find a complete coplanar cap using shared indexed vertex identities."""
+    registry = surface.registry
+    candidates = {
+        index for index, ids in enumerate(triangles)
+        if all(abs(_plane_distance(registry.point(vertex_id), origin, normal)) <= tolerance
+               for vertex_id in ids)
+    }
+    if not candidates:
+        return set()
+
+    cap_edges = Counter()
+    side_edges = Counter()
+    for index, ids in enumerate(triangles):
+        target = cap_edges if index in candidates else side_edges
+        for edge_index in range(3):
+            target[tuple(sorted((ids[edge_index], ids[(edge_index + 1) % 3])))] += 1
+
+    if any(count > 2 for count in cap_edges.values()):
+        raise StlGeometryError(f"{label} coincident cap contains non-manifold edges")
+    boundary_edges = {edge for edge, count in cap_edges.items() if count == 1}
+    if len(boundary_edges) < 3:
+        raise StlGeometryError(f"{label} coincident cap has no valid perimeter")
+    shared_boundary = {
+        edge for edge, count in side_edges.items()
+        if count == 1 and all(
+            abs(_plane_distance(registry.point(vertex_id), origin, normal))
+            <= 2.0 * tolerance for vertex_id in edge
+        )
+    }
+    if boundary_edges != shared_boundary:
+        cap_only = sorted(boundary_edges - shared_boundary)
+        side_only = sorted(shared_boundary - boundary_edges)
+        def describe(edges):
+            return [
+                [list(registry.point(first)), list(registry.point(second))]
+                for first, second in edges[:8]
+            ]
+        raise StlGeometryError(
+            f"{label} coplanar triangles do not form a complete reusable cap: "
+            f"cap_boundary_edges={len(boundary_edges)}, "
+            f"shared_side_boundary_edges={len(shared_boundary)}, "
+            f"cap_only_edges={len(cap_only)} {describe(cap_only)}, "
+            f"side_only_edges={len(side_only)} {describe(side_only)}"
+        )
+
+    for index in candidates:
+        a, b, c = (registry.point(vertex_id) for vertex_id in triangles[index])
+        oriented_area = _dot(_cross(_sub(b, a), _sub(c, a)), outward_normal)
+        if oriented_area <= tolerance * tolerance:
+            raise StlGeometryError(
+                f"{label} coincident cap winding does not match the required outward direction"
+            )
+    _extract_loop_ids(sorted(boundary_edges), label)
+    return candidates
+
 def _orient2(a, b, c):
     return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
 
 
-def _triangulate_cap(loop: list[Point], plane_normal: Point,
-                     outward_normal: Point, tolerance: float) -> list[Triangle]:
+def _triangulate_cap_indices(
+    loop: list[Point],
+    plane_normal: Point,
+    outward_normal: Point,
+    tolerance: float,
+) -> list[tuple[int, int, int]]:
+    """Ear-clip a planar loop and return indices into the original loop."""
     reference = min(((1.,0.,0.), (0.,1.,0.), (0.,0.,1.)),
                     key=lambda axis: abs(_dot(axis, plane_normal)))
     u = _unit(_cross(reference, plane_normal), "projection basis")
@@ -466,7 +584,7 @@ def _triangulate_cap(loop: list[Point], plane_normal: Point,
         raise StlGeometryError("cut boundary encloses zero area")
     winding = 1.0 if area2 > 0 else -1.0
     remaining = list(range(len(loop)))
-    triangles = []
+    triangles: list[tuple[int, int, int]] = []
     area_tolerance = tolerance*tolerance
 
     def contains(p, a, b, c):
@@ -485,19 +603,44 @@ def _triangulate_cap(loop: list[Point], plane_normal: Point,
             if any(contains(points2[other],a,b,c)
                    for other in remaining if other not in (previous,current,following)):
                 continue
-            triangles.append((loop[previous],loop[current],loop[following]))
+            triangles.append((previous,current,following))
             del remaining[position]
             found = True
             break
         if not found:
             raise StlGeometryError("cut boundary could not be triangulated as a simple planar polygon")
-    triangles.append(tuple(loop[index] for index in remaining))
+    triangles.append(tuple(remaining))
     oriented = []
-    for a, b, c in triangles:
+    for first, second, third in triangles:
+        a, b, c = loop[first], loop[second], loop[third]
         if _dot(_cross(_sub(b,a),_sub(c,a)),outward_normal) < 0:
-            b, c = c, b
-        oriented.append((a,b,c))
+            second, third = third, second
+        oriented.append((first,second,third))
     return oriented
+
+
+def _triangulate_cap(
+    loop: list[Point], plane_normal: Point,
+    outward_normal: Point, tolerance: float,
+) -> list[Triangle]:
+    indices = _triangulate_cap_indices(
+        loop, plane_normal, outward_normal, tolerance
+    )
+    return [tuple(loop[index] for index in triangle) for triangle in indices]
+
+
+def _triangulate_cap_ids(
+    loop_ids: list[int],
+    surface: IndexedSurface,
+    plane_normal: Point,
+    outward_normal: Point,
+    tolerance: float,
+) -> list[tuple[int, int, int]]:
+    loop = [surface.registry.point(vertex_id) for vertex_id in loop_ids]
+    triangles = _triangulate_cap_indices(
+        loop, plane_normal, outward_normal, tolerance
+    )
+    return [tuple(loop_ids[index] for index in triangle) for triangle in triangles]
 
 
 def cut_closed_surface_between_planes(

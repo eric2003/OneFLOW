@@ -2,7 +2,9 @@
 from __future__ import annotations
 import unittest
 from grid.stl_import.indexed_surface import EdgeIntersectionCache, IndexedSurface, VertexRegistry
-from grid.stl_import.surface_cut import _clip_polygon_ids
+from grid.stl_import.surface_cut import (
+    _clip_polygon_ids, _extract_cap_loop_ids, _triangulate_cap_ids,
+)
 from grid.stl_import.surface import StlGeometryError
 
 
@@ -147,6 +149,39 @@ class IndexedPolygonClipTest(unittest.TestCase):
         )
         self.assertGreaterEqual(len(second), 3)
         self.assertTrue(all(0 <= vertex_id < len(surface.registry) for vertex_id in second))
+
+
+class IndexedCapTopologyTest(unittest.TestCase):
+    def test_triangulated_cap_reuses_exact_boundary_vertex_ids(self):
+        triangles = (
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)),
+            ((0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)),
+        )
+        surface = IndexedSurface.from_triangles(triangles, 1.0e-9)
+        loop_ids = _extract_cap_loop_ids(list(surface.triangles), "square")
+        cap_ids = _triangulate_cap_ids(
+            loop_ids, surface, (0.0, 0.0, 1.0), (0.0, 0.0, 1.0), 1.0e-9
+        )
+        cap_edges = {
+            tuple(sorted((triangle[index], triangle[(index + 1) % 3])))
+            for triangle in cap_ids
+            for index in range(3)
+        }
+        cap_edge_counts = {}
+        for triangle in cap_ids:
+            for index in range(3):
+                edge = tuple(sorted((triangle[index], triangle[(index + 1) % 3])))
+                cap_edge_counts[edge] = cap_edge_counts.get(edge, 0) + 1
+        cap_boundary = {edge for edge, count in cap_edge_counts.items() if count == 1}
+        expected_boundary = {
+            tuple(sorted((loop_ids[index], loop_ids[(index + 1) % len(loop_ids)])))
+            for index in range(len(loop_ids))
+        }
+        self.assertEqual(cap_boundary, expected_boundary)
+        self.assertEqual(
+            {vertex_id for edge in cap_edges for vertex_id in edge},
+            set(loop_ids),
+        )
 
 
 if __name__ == "__main__":
