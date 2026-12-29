@@ -362,15 +362,33 @@ def build_cut_surface_diagnostics(
             "source_reference_points_xyz": source_reference_points,
             "source_pair_distance": source_pair_distance,
         })
-    source_edge_keys = {
-        tuple(sorted((tuple(float(v) for v in triangle[index]),
-                      tuple(float(v) for v in triangle[(index + 1) % 3]))))
-        for triangle in source for index in range(3)
-    }
+    source_edge_keys = set()
+    source_edge_segments = set()
+    for triangle in source:
+        for index in range(3):
+            first = tuple(float(v) for v in triangle[index])
+            second = tuple(float(v) for v in triangle[(index + 1) % 3])
+            source_edge_keys.add(tuple(sorted((first, second))))
+            source_edge_segments.add((first, second))
     cut_edge_inventory = _edge_inventory(cut)["edges"]
     cut_plane_tolerance = max(intersection_tolerance, source_match_tolerance)
     new_cut_edges = []
     new_non_cut_edges = []
+    source_edge_segment_count = 0
+
+    def lies_on_source_edge(point: Point, first: Point, second: Point) -> bool:
+        direction = tuple(second[axis] - first[axis] for axis in range(3))
+        length_squared = sum(value * value for value in direction)
+        if length_squared <= 0.0:
+            return False
+        offset = tuple(point[axis] - first[axis] for axis in range(3))
+        fraction = sum(offset[axis] * direction[axis] for axis in range(3)) / length_squared
+        projected = tuple(first[axis] + fraction * direction[axis] for axis in range(3))
+        parameter_tolerance = cut_plane_tolerance / math.sqrt(length_squared)
+        return (
+            -parameter_tolerance <= fraction <= 1.0 + parameter_tolerance
+            and math.dist(point, projected) <= cut_plane_tolerance
+        )
     for edge in cut_edge_inventory:
         first, second = (tuple(point) for point in edge["endpoints_xyz"])
         edge_key = tuple(sorted((first, second)))
@@ -392,6 +410,13 @@ def build_cut_surface_diagnostics(
         edge["on_cut_planes"] = on_planes
         if edge_key in source_edge_keys:
             edge["classification"] = "source_edge"
+        elif any(
+            lies_on_source_edge(first, source_first, source_second)
+            and lies_on_source_edge(second, source_first, source_second)
+            for source_first, source_second in source_edge_segments
+        ):
+            edge["classification"] = "source_edge_segment"
+            source_edge_segment_count += 1
         elif on_planes:
             edge["classification"] = "new_cut_plane_edge"
             new_cut_edges.append(edge)
@@ -404,9 +429,10 @@ def build_cut_surface_diagnostics(
         "version": 2,
         "cut_edge_summary": {
             "source_edge_count_in_output": sum(
-                edge["classification"] == "source_edge"
+                edge["classification"] in ("source_edge", "source_edge_segment")
                 for edge in cut_edge_inventory
             ),
+            "source_edge_segment_count": source_edge_segment_count,
             "new_cut_plane_edge_count": len(new_cut_edges),
             "new_non_cut_edge_count": len(new_non_cut_edges),
             "new_edge_count": len(new_cut_edges) + len(new_non_cut_edges),
