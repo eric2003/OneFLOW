@@ -1,7 +1,9 @@
 """Tests for identity-preserving indexed STL surface primitives."""
 from __future__ import annotations
 import unittest
-from grid.stl_import.indexed_surface import EdgeIntersectionCache, IndexedSurface, VertexRegistry
+from grid.stl_import.indexed_surface import (
+    EdgeIntersectionCache, IndexedSurface, VertexProvenance, VertexRegistry,
+)
 from grid.stl_import.surface_cut import (
     _clip_polygon_ids, _extract_cap_loop_ids, _triangulate_cap_ids,
 )
