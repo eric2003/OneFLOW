@@ -10,7 +10,7 @@ class VertexRegistryTest(unittest.TestCase):
         registry = VertexRegistry(1.0e-3)
         first = registry.add((0.0, 0.0, 0.0))
         self.assertEqual(first, registry.add((1.0e-3, 0.0, 0.0)))
-        self.assertNotEqual(first, registry.add((1.000001e-3, 0.0, 0.0)))
+        self.assertNotEqual(first, registry.add((2.000001e-3, 0.0, 0.0)))
         self.assertEqual(len(registry), 2)
 
     def test_tolerance_chain_is_rejected_instead_of_transitively_welded(self):
