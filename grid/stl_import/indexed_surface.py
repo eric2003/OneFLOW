@@ -205,11 +205,14 @@ class EdgeIntersectionCache:
         key = (edge_id, plane_name)
         existing = self._vertices.get(key)
         if existing is not None:
+            if math.dist(point, surface.registry.point(existing)) > surface.registry.tolerance:
+                raise StlGeometryError(
+                    "one edge-plane intersection produced inconsistent coordinates"
+                )
             return existing
-        try:
-            endpoints = surface.edge_vertices[edge_id]
-        except IndexError as exc:
-            raise StlGeometryError(f"unknown indexed surface edge ID {edge_id}") from exc
+        if edge_id < 0 or edge_id >= len(surface.edge_vertices):
+            raise StlGeometryError(f"unknown indexed surface edge ID {edge_id}")
+        endpoints = surface.edge_vertices[edge_id]
         vertex_id = surface.registry.add(
             point,
             VertexProvenance(

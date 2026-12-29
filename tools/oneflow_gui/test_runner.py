@@ -265,6 +265,7 @@ _PYTHON_UNIT_TESTS = (
     ("Analytic cylinder cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_analytic_cylinder_cut")),
     ("Generic STL surface cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_generic_stl_surface_cut")),
     ("STL surface-cut topology coincidence tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_topology_cases")),
+    ("Indexed STL vertex registry tests", ("-m", "unittest", "grid.tests.python.stl_import.test_indexed_surface")),
     ("STL source-to-cut diagnostic tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_diagnostics")),
     ("STL port-boundary topology preservation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_port_boundary_topology")),
     ("STL existing source-cap topology tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_existing_cap")),

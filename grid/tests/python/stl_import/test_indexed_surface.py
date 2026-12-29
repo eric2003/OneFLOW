@@ -1,0 +1,90 @@
+"""Tests for identity-preserving indexed STL surface primitives."""
+from __future__ import annotations
+import unittest
+from grid.stl_import.indexed_surface import EdgeIntersectionCache, IndexedSurface, VertexRegistry
+from grid.stl_import.surface import StlGeometryError
+
+
+class VertexRegistryTest(unittest.TestCase):
+    def test_distance_within_tolerance_merges_and_outside_stays_distinct(self):
+        registry = VertexRegistry(1.0e-3)
+        first = registry.add((0.0, 0.0, 0.0))
+        self.assertEqual(first, registry.add((1.0e-3, 0.0, 0.0)))
+        self.assertNotEqual(first, registry.add((1.000001e-3, 0.0, 0.0)))
+        self.assertEqual(len(registry), 2)
+
+    def test_tolerance_chain_is_rejected_instead_of_transitively_welded(self):
+        registry = VertexRegistry(1.0)
+        registry.add((0.0, 0.0, 0.0))
+        registry.add((0.9, 0.0, 0.0))
+        with self.assertRaisesRegex(StlGeometryError, "tolerance chain"):
+            registry.add((1.8, 0.0, 0.0))
+
+    def test_invalid_tolerance_and_non_finite_points_are_rejected(self):
+        for tolerance in (0.0, -1.0, float("inf"), float("nan")):
+            with self.subTest(tolerance=tolerance):
+                with self.assertRaises(StlGeometryError):
+                    VertexRegistry(tolerance)
+        with self.assertRaisesRegex(StlGeometryError, "finite"):
+            VertexRegistry(1.0e-6).add((0.0, float("nan"), 0.0))
+
+
+class IndexedSurfaceTest(unittest.TestCase):
+    def setUp(self):
+        self.triangles = (
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            ((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, -1.0, 0.0)),
+        )
+
+    def test_reversed_shared_facet_edge_has_one_edge_id(self):
+        surface = IndexedSurface.from_triangles(self.triangles, 1.0e-9)
+        first, second = surface.triangles
+        self.assertEqual(surface.edge_id(first[0], first[1]), surface.edge_id(second[0], second[1]))
+
+    def test_initial_vertex_ids_are_independent_of_facet_iteration_order(self):
+        forward = IndexedSurface.from_triangles(self.triangles, 1.0e-9)
+        reverse = IndexedSurface.from_triangles(tuple(reversed(self.triangles)), 1.0e-9)
+        self.assertEqual(forward.registry.points, reverse.registry.points)
+        self.assertEqual(set(forward.edge_vertices), set(reverse.edge_vertices))
+
+    def test_source_vertex_provenance_is_retained_after_welding(self):
+        surface = IndexedSurface.from_triangles(self.triangles, 1.0e-9)
+        shared_id = surface.triangles[0][0]
+        sources = surface.registry.provenance(shared_id)
+        self.assertEqual(len(sources), 2)
+        self.assertTrue(all(source.kind == "source_vertex" for source in sources))
+
+
+class EdgeIntersectionCacheTest(unittest.TestCase):
+    def test_adjacent_facets_reuse_one_edge_plane_intersection_id(self):
+        triangles = (
+            ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)),
+        )
+        surface = IndexedSurface.from_triangles(triangles, 1.0e-9)
+        first, second = surface.triangles
+        edge_id = surface.edge_id(first[0], first[1])
+        self.assertEqual(edge_id, surface.edge_id(second[0], second[1]))
+        cache = EdgeIntersectionCache()
+        first_id = cache.get_or_add(surface, edge_id, "x_zero", (0.0, 0.0, 0.0))
+        second_id = cache.get_or_add(surface, edge_id, "x_zero", (0.0, 0.0, 0.0))
+        self.assertEqual(first_id, second_id)
+        source = surface.registry.provenance(first_id)
+        self.assertEqual(source[0].kind, "edge_plane_intersection")
+        self.assertEqual(source[0].source_edge_id, edge_id)
+        self.assertEqual(source[0].plane_name, "x_zero")
+        self.assertEqual(source[0].parent_vertex_ids, surface.edge_vertices[edge_id])
+
+    def test_same_edge_cut_by_different_planes_has_distinct_cache_entries(self):
+        surface = IndexedSurface.from_triangles((
+            ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        ), 1.0e-9)
+        edge_id = surface.edge_id(*surface.triangles[0][:2])
+        cache = EdgeIntersectionCache()
+        first = cache.get_or_add(surface, edge_id, "plane_a", (-0.5, 0.0, 0.0))
+        second = cache.get_or_add(surface, edge_id, "plane_b", (0.5, 0.0, 0.0))
+        self.assertNotEqual(first, second)
+
+
+if __name__ == "__main__":
+    unittest.main()
