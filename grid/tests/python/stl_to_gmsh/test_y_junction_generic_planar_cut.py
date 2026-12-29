@@ -453,6 +453,29 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
                         cut_diagnostics,
                     )
     
+
+    @unittest.skipUnless(os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+                         "set ONEFLOW_RUN_GMSH_TESTS=1 to run the Gmsh integration route")
+    def test_default_inset_cut_audits_source_edge_intersections(self) -> None:
+        diagnostics=os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+        context=tempfile.TemporaryDirectory(prefix="oneflow-y-junction-default-inset-") if not diagnostics else None
+        try:
+            workspace=Path(diagnostics)/"crawford_y_junction_default_inset" if diagnostics else Path(context.name)
+            workspace.mkdir(parents=True,exist_ok=True)
+            mesh=MODULE.run_case(workspace,gmsh="gmsh",flow_configuration="dividing",
+                cut_inset_diameter_factor=MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR,timeout_seconds=120.0)
+            report_path=workspace/"results"/"crawford_2005_y_junction_dividing.generic_planar_cut.route-report.json"
+            self.assertTrue(mesh.is_file()); report=json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["cut_inset_diameter_factor"],MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR)
+            self.assertEqual(set(report["port_boundary_topology"]),set(MODULE.LEG_IDS))
+            for port,topology in report["port_boundary_topology"].items():
+                self.assertTrue(topology["passed"],f"{port}: {topology}")
+                self.assertEqual(topology["validation_mode"],"source_edge_intersection_provenance")
+                self.assertGreater(topology["boundary_vertex_count"],0)
+                self.assertEqual(topology["unique_boundary_vertex_count"],topology["boundary_vertex_count"])
+        finally:
+            if context is not None: context.cleanup()
+
     def _run_generic_gmsh_modes(self, workspace_root: Path) -> None:
         for configuration in ("dividing", "combining"):
             case_workspace = workspace_root / configuration

@@ -234,6 +234,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_occ_native
       - name: Test Crawford 2005 Y-junction Python OCC-to-STL route
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_occ_to_stl
+      - name: Test Crawford 2005 Y-junction generic cut contracts
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut
       - name: Test Crawford 2005 Y-junction Python Manual STL generator
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_crawford_manual_stl
       - name: Install Apple Clang OpenMP runtime
@@ -651,6 +653,12 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut.YJunctionGenericPlanarCutTest.test_gmsh_generates_dividing_and_combining_generic_planar_cut_meshes
+      - name: Test Crawford Y-junction production inset cut provenance
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut.YJunctionGenericPlanarCutTest.test_default_inset_cut_audits_source_edge_intersections
       # setup-gmsh rejects Homebrew's 4.15.2-git build and uninstalls it
       # before selecting the official DMG. Homebrew may autoremove libomp as
       # an orphaned dependency, but the native geometry CLI still needs it.

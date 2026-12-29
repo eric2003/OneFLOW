@@ -4,7 +4,10 @@ from __future__ import annotations
 import math
 import unittest
 
-from grid.stl_import.port_topology import compare_port_boundary_topology
+from grid.stl_import.port_topology import (
+    compare_port_boundary_topology,
+    validate_cut_boundary_provenance,
+)
 
 
 def _boundary(count: int = 16, radius: float = 1.0):
@@ -103,6 +106,39 @@ class PortBoundaryTopologyTest(unittest.TestCase):
         )
         self.assertFalse(report["passed"])
         self.assertEqual(report["source_feature_vertex_count"], 15)
+
+
+    def test_accepts_additional_inset_vertices_with_source_edge_provenance(self):
+        points=_boundary(20); boundary=[]
+        for i,point in enumerate(points):
+            following=points[(i+1)%len(points)]
+            boundary.append({"vertex_id":i+100,"point":[point[0],point[1],0.0],"origins":[{
+                "kind":"edge_plane_intersection","intersected_edge_id":i,"plane_name":"leg_1",
+                "parents":[
+                    {"vertex_id":i*2,"point":list(point),"origins":[{"kind":"source_vertex","source_occurrence":[i,0]}]},
+                    {"vertex_id":i*2+1,"point":list(following),"origins":[{"kind":"source_vertex","source_occurrence":[i,1]}]},
+                ]}]})
+        report=validate_cut_boundary_provenance(boundary,plane_name="leg_1",plane_point=(0,0,0),
+                                                plane_normal=(0,0,1),tolerance=1.0e-6)
+        self.assertTrue(report["passed"],report); self.assertEqual(report["boundary_vertex_count"],20)
+        self.assertEqual(report["root_provenance_kind_counts"],{"edge_plane_intersection":20})
+        self.assertEqual(report["recursive_provenance_kind_counts"]["source_vertex"],40)
+
+    def test_rejects_inset_boundary_vertex_without_source_edge_lineage(self):
+        report=validate_cut_boundary_provenance([{"vertex_id":1,"point":[0,0,0],
+            "origins":[{"kind":"triangle_interior_intersection","plane_name":"leg_1"}]}],
+            plane_name="leg_1",plane_point=(0,0,0),plane_normal=(0,0,1),tolerance=1.0e-6)
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("unsupported provenance kind" in error for error in report["errors"]))
+
+    def test_rejects_inset_boundary_vertex_off_its_cut_plane(self):
+        report=validate_cut_boundary_provenance([{"vertex_id":1,"point":[0,0,1.0e-3],"origins":[{
+            "kind":"edge_plane_intersection","intersected_edge_id":7,"plane_name":"leg_1","parents":[
+                {"vertex_id":2,"point":[0,0,-1],"origins":[{"kind":"source_vertex","source_occurrence":[0,0]}]},
+                {"vertex_id":3,"point":[1,0,1],"origins":[{"kind":"source_vertex","source_occurrence":[0,1]}]}]}]}],
+            plane_name="leg_1",plane_point=(0,0,0),plane_normal=(0,0,1),tolerance=1.0e-6)
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("distance to leg_1" in error for error in report["errors"]))
 
 
 if __name__ == "__main__":

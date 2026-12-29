@@ -102,6 +102,63 @@ def _boundary_graph(
     return canonical_points, boundary
 
 
+
+def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_name: str,
+                                     plane_point: Point, plane_normal: Point,
+                                     tolerance: float) -> dict:
+    """Require inset-loop vertices to lie on the cut plane with source-edge lineage."""
+    if not isinstance(boundary_vertices,list) or not boundary_vertices:
+        return {"schema":"oneflow.cut-boundary-provenance-validation","version":1,
+                "validation_mode":"source_edge_intersection_provenance","passed":False,
+                "boundary_vertex_count":0,"errors":["boundary vertex provenance is missing or empty"]}
+    if len(plane_point)!=3 or len(plane_normal)!=3: raise ValueError("cut plane point and normal must each contain three coordinates")
+    length=math.sqrt(sum(float(v)**2 for v in plane_normal))
+    if not math.isfinite(length) or length<=0 or not math.isfinite(tolerance) or tolerance<=0:
+        raise ValueError("cut plane normal and tolerance must be finite and positive")
+    normal=tuple(float(v)/length for v in plane_normal); origin=tuple(float(v) for v in plane_point)
+    errors=[]; ids=set(); roots=Counter(); kinds=Counter()
+    def visit(node,label):
+        if not isinstance(node,dict): errors.append(f"{label}: malformed provenance node"); return
+        kind=node.get("kind")
+        if kind not in {"source_vertex","edge_plane_intersection","plane_projection"}:
+            errors.append(f"{label}: unsupported provenance kind {kind!r}"); return
+        kinds[kind]+=1
+        if kind=="source_vertex":
+            if not isinstance(node.get("source_occurrence"),list) or len(node["source_occurrence"])!=2:
+                errors.append(f"{label}: source vertex has no source occurrence")
+            return
+        if node.get("plane_name")!=plane_name:
+            errors.append(f"{label}: {kind} belongs to plane {node.get('plane_name')!r}, not {plane_name!r}")
+        if kind=="edge_plane_intersection":
+            edge=node.get("intersected_edge_id"); parents=node.get("parents")
+            if not isinstance(edge,int) or edge<0: errors.append(f"{label}: edge intersection has no valid indexed edge ID")
+            if not isinstance(parents,list) or len(parents)!=2:
+                errors.append(f"{label}: edge intersection must have two endpoint parents"); return
+            for parent in parents: visit(parent,label)
+    for i,vertex in enumerate(boundary_vertices):
+        label=f"boundary vertex {i}"
+        if not isinstance(vertex,dict): errors.append(f"{label}: malformed vertex record"); continue
+        vid=vertex.get("vertex_id"); point=vertex.get("point"); origins=vertex.get("origins")
+        if not isinstance(vid,int) or vid<0: errors.append(f"{label}: missing indexed vertex ID")
+        elif vid in ids: errors.append(f"{label}: duplicate indexed vertex ID {vid}")
+        else: ids.add(vid)
+        if not isinstance(point,list) or len(point)!=3: errors.append(f"{label}: missing three-dimensional coordinate")
+        else:
+            distance=abs(sum((float(point[a])-origin[a])*normal[a] for a in range(3)))
+            if not math.isfinite(distance) or distance>2*tolerance:
+                errors.append(f"{label}: distance to {plane_name} is {distance:.12g}, above {2*tolerance:.12g}")
+        if not isinstance(origins,list) or not origins: errors.append(f"{label}: no geometric provenance was recorded"); continue
+        for node in origins:
+            if isinstance(node,dict): roots[str(node.get("kind"))]+=1
+            visit(node,label)
+    return {"schema":"oneflow.cut-boundary-provenance-validation","version":1,
+            "validation_mode":"source_edge_intersection_provenance","plane_name":plane_name,
+            "boundary_vertex_count":len(boundary_vertices),"unique_boundary_vertex_count":len(ids),
+            "root_provenance_kind_counts":dict(sorted(roots.items())),
+            "recursive_provenance_kind_counts":dict(sorted(kinds.items())),
+            "passed":not errors and len(ids)==len(boundary_vertices),"errors":errors,"tolerance":tolerance}
+
+
 def compare_port_boundary_topology(
     source_triangles: Iterable[Triangle],
     cut_triangles: Iterable[Triangle],
