@@ -111,5 +111,35 @@ class SurfaceCutDiagnosticsTest(unittest.TestCase):
             )
 
 
+    def test_cut_report_counts_new_cut_edges_and_records_local_mesh(self):
+        source = [
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)),
+            ((0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)),
+        ]
+        cut = [
+            ((0.5, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)),
+            ((0.5, 0.0, 0.0), (1.0, 1.0, 0.0), (0.5, 0.5, 0.0)),
+        ]
+        planes = [{
+            "name": "zero_inset_cut",
+            "point": (0.5, 0.0, 0.0),
+            "normal": (1.0, 0.0, 0.0),
+            "keep_positive": True,
+        }]
+        report = build_cut_surface_diagnostics(
+            source, cut, planes, intersection_tolerance=1.0e-9
+        )
+        summary = report["cut_edge_summary"]
+        self.assertEqual(summary["new_cut_plane_edge_count"], 1)
+        edge = summary["new_cut_plane_edges"][0]
+        self.assertEqual(edge["on_cut_planes"], ["zero_inset_cut"])
+        self.assertEqual(edge["adjacent_triangle_ids"], [0, 1])
+        self.assertEqual(edge["adjacent_triangle_count"], 2)
+        self.assertEqual(len(edge["adjacent_triangles"]), 2)
+        self.assertAlmostEqual(edge["length"], 0.5)
+        self.assertEqual(report["cut_edge_topology"]["unique_edge_count"], 5)
+
+
+
 if __name__ == "__main__":
     unittest.main()
