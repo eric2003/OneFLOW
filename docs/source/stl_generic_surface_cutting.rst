@@ -689,6 +689,17 @@ edge/plane intersections with their source triangle IDs. Near-pair records are
 classified as pre-existing in the source, pre-existing but changed in spacing, or introduced/changed by cutting.
 The diagnostic does not automatically merge or repair any point.
 
+The report also inventories unique undirected output edges. Each edge records
+its endpoint coordinates, length, incident triangle IDs, incident triangle
+coordinates, and use count. Edges are classified as exact source edges,
+new edges lying on a configured cutting plane, or unmatched non-cut-plane
+edges. The latter are deliberately not called new: coordinate-only evidence
+cannot distinguish a clipped fragment of a source edge from a triangulation
+diagonal. The summary reports the exact count of new cut-plane edges, while
+the complete edge neighbourhood is retained in
+``surface_cut_diagnostics.json``. These diagnostics do not alter the cut
+geometry or move the configured planes.
+
 The unit tests are run with:
 
 .. code-block:: console
