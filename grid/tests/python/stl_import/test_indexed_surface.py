@@ -2,6 +2,7 @@
 from __future__ import annotations
 import unittest
 from grid.stl_import.indexed_surface import EdgeIntersectionCache, IndexedSurface, VertexRegistry
+from grid.stl_import.surface_cut import _clip_polygon_ids
 from grid.stl_import.surface import StlGeometryError
 
 
@@ -102,6 +103,50 @@ class EdgeIntersectionCacheTest(unittest.TestCase):
         first = cache.get_or_add(surface, edge_id, "plane_a", (-0.5, 0.0, 0.0))
         second = cache.get_or_add(surface, edge_id, "plane_b", (0.5, 0.0, 0.0))
         self.assertNotEqual(first, second)
+
+
+class IndexedPolygonClipTest(unittest.TestCase):
+    def test_adjacent_facets_reuse_identical_intersection_vertex_id(self):
+        triangles = (
+            ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)),
+        )
+        surface = IndexedSurface.from_triangles(triangles, 1.0e-9)
+        cache = EdgeIntersectionCache()
+        first, second = surface.triangles
+        first_result = _clip_polygon_ids(
+            list(first), surface, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0),
+            "x_zero", True, 1.0e-9, cache,
+        )
+        second_result = _clip_polygon_ids(
+            list(second), surface, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0),
+            "x_zero", True, 1.0e-9, cache,
+        )
+        intersections = [
+            vertex_id for vertex_id in first_result + second_result
+            if abs(surface.registry.point(vertex_id)[0]) <= 1.0e-12
+            and abs(surface.registry.point(vertex_id)[1]) <= 1.0e-12
+        ]
+        self.assertTrue(intersections)
+        self.assertEqual(len(set(intersections)), 1)
+
+    def test_generated_edge_can_be_intersected_by_a_later_plane(self):
+        surface = IndexedSurface.from_triangles((
+            ((-1.0, -1.0, 0.0), (1.0, -1.0, 0.0), (0.0, 1.0, 0.0)),
+        ), 1.0e-9)
+        cache = EdgeIntersectionCache()
+        first = _clip_polygon_ids(
+            list(surface.triangles[0]), surface, (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0), "x_zero", True, 1.0e-9, cache,
+        )
+        # The clipped polygon contains newly registered edge pairs. A second
+        # plane must be able to allocate/cache intersections on those edges.
+        second = _clip_polygon_ids(
+            first, surface, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0),
+            "y_zero", True, 1.0e-9, cache,
+        )
+        self.assertGreaterEqual(len(second), 3)
+        self.assertTrue(all(0 <= vertex_id < len(surface.registry) for vertex_id in second))
 
 
 if __name__ == "__main__":

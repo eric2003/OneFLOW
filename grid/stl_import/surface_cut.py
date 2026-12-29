@@ -14,6 +14,7 @@ from typing import Iterable
 
 from grid.stl_import.reader import Point, Triangle
 from grid.stl_import.surface import StlGeometryError, _weld_vertices
+from grid.stl_import.indexed_surface import EdgeIntersectionCache, IndexedSurface, VertexProvenance
 
 
 def _sub(a: Point, b: Point) -> Point:
@@ -135,6 +136,101 @@ def _clip_polygon(
         )
     return _clean(result, tolerance)
 
+
+
+def _clip_polygon_ids(
+    polygon: list[int],
+    surface: IndexedSurface,
+    origin: Point,
+    normal: Point,
+    plane_name: str,
+    keep_positive: bool,
+    tolerance: float,
+    intersection_cache: EdgeIntersectionCache,
+    source_vertex_ids: set[int] | None = None,
+) -> list[int]:
+    """Clip an indexed polygon while preserving shared vertex/edge identity.
+
+    Every proper crossing is keyed by the canonical indexed edge and plane
+    name. Thus adjacent facets, including facets traversing a shared edge in
+    opposite directions, receive the exact same generated vertex ID.
+    """
+    if not polygon:
+        return []
+
+    registry = surface.registry
+
+    def distance(vertex_id: int) -> float:
+        return _plane_distance(registry.point(vertex_id), origin, normal)
+
+    def inside(value: float) -> bool:
+        return value >= -tolerance if keep_positive else value <= tolerance
+
+    def retained(vertex_id: int, signed_distance: float) -> int:
+        if source_vertex_ids is not None and vertex_id not in source_vertex_ids:
+            if abs(signed_distance) <= tolerance:
+                projected = _project(registry.point(vertex_id), origin, normal)
+                return registry.add(
+                    projected,
+                    VertexProvenance(
+                        kind="plane_projection",
+                        plane_name=plane_name,
+                        parent_vertex_ids=(vertex_id,),
+                    ),
+                )
+        return vertex_id
+
+    result: list[int] = []
+    previous_id = polygon[-1]
+    previous_distance = distance(previous_id)
+    previous_inside = inside(previous_distance)
+
+    for current_id in polygon:
+        current_distance = distance(current_id)
+        current_inside = inside(current_distance)
+
+        if current_inside != previous_inside:
+            if abs(previous_distance) <= tolerance:
+                intersection_id = retained(previous_id, previous_distance)
+            elif abs(current_distance) <= tolerance:
+                intersection_id = retained(current_id, current_distance)
+            else:
+                edge_id = surface.edge_id(previous_id, current_id)
+                first_id, second_id = surface.edge_vertices[edge_id]
+                first_point = registry.point(first_id)
+                second_point = registry.point(second_id)
+                first_distance = _plane_distance(first_point, origin, normal)
+                second_distance = _plane_distance(second_point, origin, normal)
+                denominator = first_distance - second_distance
+                if abs(denominator) <= 1.0e-30:
+                    raise StlGeometryError("unstable indexed triangle-plane intersection")
+                fraction = first_distance / denominator
+                intersection = tuple(
+                    first_point[axis]
+                    + fraction * (second_point[axis] - first_point[axis])
+                    for axis in range(3)
+                )
+                intersection = _project(intersection, origin, normal)
+                intersection_id = intersection_cache.get_or_add(
+                    surface, edge_id, plane_name, intersection
+                )
+            result.append(intersection_id)
+
+        if current_inside:
+            result.append(retained(current_id, current_distance))
+
+        previous_id = current_id
+        previous_distance = current_distance
+        previous_inside = current_inside
+
+    # Polygon-local cleanup is by identity, never by a second coordinate weld.
+    cleaned: list[int] = []
+    for vertex_id in result:
+        if not cleaned or vertex_id != cleaned[-1]:
+            cleaned.append(vertex_id)
+    if len(cleaned) > 1 and cleaned[0] == cleaned[-1]:
+        cleaned.pop()
+    return cleaned
 
 def _validate_shell(triangles: list[Triangle], tolerance: float) -> None:
     if not triangles:
