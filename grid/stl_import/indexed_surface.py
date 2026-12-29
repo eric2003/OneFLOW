@@ -22,6 +22,7 @@ class VertexProvenance:
     kind: str
     source_occurrence: tuple[int, int] | None = None
     source_edge_id: int | None = None
+    intersected_edge_id: int | None = None
     plane_name: str | None = None
     parent_vertex_ids: tuple[int, ...] = ()
 
@@ -137,8 +138,9 @@ class IndexedSurface:
 
     registry: VertexRegistry
     triangles: tuple[tuple[int, int, int], ...]
-    edge_vertices: tuple[tuple[int, int], ...]
+    edge_vertices: list[tuple[int, int]]
     _edge_ids: dict[tuple[int, int], int]
+    source_edge_count: int
 
     @classmethod
     def from_triangles(
@@ -177,14 +179,23 @@ class IndexedSurface:
             for index in range(3)
         })
         edge_ids = {edge: edge_id for edge_id, edge in enumerate(unique_edges)}
-        return cls(registry, indexed_triangles, tuple(unique_edges), edge_ids)
+        return cls(registry, indexed_triangles, list(unique_edges), edge_ids, len(unique_edges))
 
     def edge_id(self, first_vertex_id: int, second_vertex_id: int) -> int:
+        """Return a stable ID for a source or generated edge."""
+        if (first_vertex_id < 0 or second_vertex_id < 0
+                or first_vertex_id >= len(self.registry)
+                or second_vertex_id >= len(self.registry)):
+            raise StlGeometryError("indexed edge endpoints must reference registered vertices")
+        if first_vertex_id == second_vertex_id:
+            raise StlGeometryError("indexed edge requires two distinct vertices")
         edge = tuple(sorted((first_vertex_id, second_vertex_id)))
-        try:
-            return self._edge_ids[edge]
-        except KeyError as exc:
-            raise StlGeometryError(f"unknown indexed surface edge {edge}") from exc
+        edge_id = self._edge_ids.get(edge)
+        if edge_id is None:
+            edge_id = len(self.edge_vertices)
+            self.edge_vertices.append(edge)
+            self._edge_ids[edge] = edge_id
+        return edge_id
 
 
 class EdgeIntersectionCache:
@@ -213,11 +224,13 @@ class EdgeIntersectionCache:
         if edge_id < 0 or edge_id >= len(surface.edge_vertices):
             raise StlGeometryError(f"unknown indexed surface edge ID {edge_id}")
         endpoints = surface.edge_vertices[edge_id]
+        source_edge_id = edge_id if edge_id < surface.source_edge_count else None
         vertex_id = surface.registry.add(
             point,
             VertexProvenance(
                 kind="edge_plane_intersection",
-                source_edge_id=edge_id,
+                source_edge_id=source_edge_id,
+                intersected_edge_id=edge_id,
                 plane_name=plane_name,
                 parent_vertex_ids=endpoints,
             ),

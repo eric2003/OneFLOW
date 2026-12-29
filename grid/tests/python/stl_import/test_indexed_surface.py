@@ -75,6 +75,24 @@ class EdgeIntersectionCacheTest(unittest.TestCase):
         self.assertEqual(source[0].plane_name, "x_zero")
         self.assertEqual(source[0].parent_vertex_ids, surface.edge_vertices[edge_id])
 
+    def test_generated_edges_receive_stable_ids_and_keep_generated_provenance(self):
+        surface = IndexedSurface.from_triangles((
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        ), 1.0e-9)
+        source_edge_count = surface.source_edge_count
+        first, second = surface.triangles[0][:2]
+        generated = surface.registry.add((0.5, 0.0, 0.0))
+        generated_edge = surface.edge_id(first, generated)
+        self.assertGreaterEqual(generated_edge, source_edge_count)
+        self.assertEqual(generated_edge, surface.edge_id(generated, first))
+        cache = EdgeIntersectionCache()
+        point_id = cache.get_or_add(surface, generated_edge, "second_plane", (0.5, 0.0, 0.0))
+        provenance = surface.registry.provenance(point_id)[0]
+        self.assertIsNone(provenance.source_edge_id)
+        self.assertEqual(provenance.intersected_edge_id, generated_edge)
+        self.assertEqual(provenance.parent_vertex_ids, tuple(sorted((first, generated))))
+        self.assertEqual(second, surface.triangles[0][1])
+
     def test_same_edge_cut_by_different_planes_has_distinct_cache_entries(self):
         surface = IndexedSurface.from_triangles((
             ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
