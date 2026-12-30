@@ -52,7 +52,7 @@ inline std::vector<std::size_t> ClipStlIndexedPolygon(
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("indexed clipping tolerance must be positive and finite");
 
-    const auto& registry = surface.Registry();
+    auto& registry = surface.Registry();
     auto signedDistance = [&](std::size_t id)
     {
         const auto& point = registry.PointAt(id);
