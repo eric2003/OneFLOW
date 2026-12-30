@@ -75,54 +75,6 @@ double SignedDistance(const Point& p, const StlCutPlane& plane, const Point& nor
 }
 
 
-std::vector<Point> ClipPolygon(
-    const std::vector<Point>& polygon, const StlCutPlane& plane,
-    const Point& normal, double tolerance)
-{
-    std::vector<Point> output;
-    if(polygon.empty()) return output;
-    auto distance=[&](const Point& p)
-    {
-        const double d=SignedDistance(p,plane,normal);
-        return plane.keepPositive ? d : -d;
-    };
-    Point previous=polygon.back();
-    double previousDistance=distance(previous);
-    bool previousInside=previousDistance>=-tolerance;
-    for(const Point& current:polygon)
-    {
-        const double currentDistance=distance(current);
-        const bool currentInside=currentDistance>=-tolerance;
-        if(currentInside!=previousInside)
-        {
-            const double denominator=previousDistance-currentDistance;
-            if(std::abs(denominator)>std::numeric_limits<double>::epsilon())
-            {
-                const double t=std::clamp(previousDistance/denominator,0.0,1.0);
-                const Point intersection=Add(previous,Mul(Sub(current,previous),t));
-                const double signedDistance=SignedDistance(intersection,plane,normal);
-                output.push_back(Sub(intersection,Mul(normal,signedDistance)));
-            }
-        }
-        if(currentInside)
-        {
-            const double signedDistance=SignedDistance(current,plane,normal);
-            output.push_back(std::abs(signedDistance)<=tolerance
-                ? Sub(current,Mul(normal,signedDistance)) : current);
-        }
-        previous=current;
-        previousDistance=currentDistance;
-        previousInside=currentInside;
-    }
-    std::vector<Point> clean;
-    for(const Point& p:output)
-        if(clean.empty() || Distance2(clean.back(),p)>tolerance*tolerance*0.01)
-            clean.push_back(p);
-    if(clean.size()>1 && Distance2(clean.front(),clean.back())<=tolerance*tolerance*0.01)
-        clean.pop_back();
-    return clean;
-}
-
 void AddPolygon(
     StlMesh& mesh,const std::vector<Point>& polygon,double tolerance)
 {
