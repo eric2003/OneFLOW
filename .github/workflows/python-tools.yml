@@ -291,6 +291,7 @@ jobs:
           python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_occ_geo_cli_uses_the_shared_centerline
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generic_cut_cli_writes_cfd_region_contract
           python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_cpp_and_python_three_plane_cut_match_on_identical_source
+          python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_cpp_and_python_zero_inset_reuse_the_same_source_caps
           "$executable" rectangular-duct --config grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/stage.json --output "$RUNNER_TEMP/rectangular-duct/rectangular_duct.stl"
           test -s "$RUNNER_TEMP/rectangular-duct/rectangular_duct.stl"
           test -s "$RUNNER_TEMP/rectangular-duct/rectangular_duct.geometry.json"
