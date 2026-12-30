@@ -1,4 +1,5 @@
 #include "StlSurfaceCut.h"
+#include "StlIndexedSurface.h"
 #include "StlSurfaceCutExport.h"
 #include "StlSurfaceRegionManifest.h"
 #include "PipeGeometryConstructors.h"
@@ -1001,4 +1002,72 @@ TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
             EXPECT_FALSE(port.cap.triangles.empty()) << plane.name;
         }
     }
+}
+
+
+TEST(StlIndexedSurfaceTest, RegistryRejectsAmbiguousToleranceChains)
+{
+    ONEFLOW::StlVertexRegistry registry(1.0);
+    const auto first = registry.Add({0.0, 0.0, 0.0});
+    const auto second = registry.Add({1.5, 0.0, 0.0});
+    EXPECT_NE(first, second);
+    EXPECT_THROW(registry.Add({0.75, 0.0, 0.0}), std::invalid_argument);
+}
+
+TEST(StlIndexedSurfaceTest, RegistryRejectsPointBridgingDistinctClusters)
+{
+    ONEFLOW::StlVertexRegistry registry(1.0);
+    const auto first = registry.Add({0.0, 0.0, 0.0});
+    const auto second = registry.Add({1.5, 0.0, 0.0});
+    ASSERT_NE(first, second);
+    EXPECT_THROW(registry.Add({0.75, 0.0, 0.0}), std::invalid_argument);
+}
+
+TEST(StlIndexedSurfaceTest, RegistryPreservesProvenanceForMergedOccurrences)
+{
+    ONEFLOW::StlVertexRegistry registry(1.0e-3);
+    ONEFLOW::StlVertexProvenance a;
+    a.kind = "source_vertex";
+    a.sourceOccurrence = std::make_pair(0u, 0u);
+    ONEFLOW::StlVertexProvenance b;
+    b.kind = "source_vertex";
+    b.sourceOccurrence = std::make_pair(1u, 2u);
+    const auto id = registry.Add({0.0, 0.0, 0.0}, a);
+    EXPECT_EQ(registry.Add({5.0e-4, 0.0, 0.0}, b), id);
+    ASSERT_EQ(registry.Provenance(id).size(), 2u);
+}
+
+TEST(StlIndexedSurfaceTest, EdgeIntersectionCacheReusesOneIdPerEdgeAndPlane)
+{
+    ONEFLOW::StlMesh mesh;
+    ONEFLOW::StlTriangle triangle;
+    triangle.vertices = {{{0.0, 0.0, 0.0},
+                          {1.0, 0.0, 0.0},
+                          {0.0, 1.0, 0.0}}};
+    mesh.triangles.push_back(triangle);
+    auto surface = ONEFLOW::StlIndexedSurface::FromTriangles(mesh.triangles, 1.0e-9);
+    const auto& ids = surface.Triangles().front();
+    const auto edge = surface.EdgeId(ids[0], ids[1]);
+    ONEFLOW::StlEdgeIntersectionCache cache;
+    const auto first = cache.GetOrAdd(surface, edge, "cut_x", {0.5, 0.0, 0.0});
+    const auto repeated = cache.GetOrAdd(surface, edge, "cut_x", {0.5, 0.0, 0.0});
+    const auto otherPlane = cache.GetOrAdd(surface, edge, "cut_y", {0.5, 0.0, 0.0});
+    EXPECT_EQ(first, repeated);
+    EXPECT_NE(first, otherPlane);
+    EXPECT_EQ(surface.Registry().Provenance(first).front().kind,
+              "edge_plane_intersection");
+}
+
+TEST(StlIndexedSurfaceTest, SourceVertexAndEdgeIdsAreDeterministicAcrossFacetOrder)
+{
+    ONEFLOW::StlMesh mesh;
+    ONEFLOW::StlTriangle a, b;
+    a.vertices = {{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}};
+    b.vertices = {{{1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}, {0.0, 1.0, 0.0}}};
+    mesh.triangles = {a, b};
+    auto forward = ONEFLOW::StlIndexedSurface::FromTriangles(mesh.triangles, 1.0e-9);
+    std::reverse(mesh.triangles.begin(), mesh.triangles.end());
+    auto reverse = ONEFLOW::StlIndexedSurface::FromTriangles(mesh.triangles, 1.0e-9);
+    EXPECT_EQ(forward.Registry().Points(), reverse.Registry().Points());
+    EXPECT_EQ(forward.Edges(), reverse.Edges());
 }
