@@ -579,6 +579,31 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
     EXPECT_EQ(result.topology.eulerCharacteristic, 2);
     EXPECT_EQ(result.topology.connectedComponentCount, 1u);
     EXPECT_NEAR(result.topology.signedVolume, 12.0, 1.0e-9);
+    EXPECT_TRUE(result.planeResults.at("main_left_inflow").capReusedFromSource);
+    EXPECT_TRUE(result.planeResults.at("branch_inflow").capReusedFromSource);
+    EXPECT_TRUE(result.planeResults.at("main_right_outflow").capReusedFromSource);
+    EXPECT_EQ(result.closedSurface.triangles.size(), source.triangles.size());
+
+    // Keep a non-zero-inset control beside the exact terminal-face case.
+    // Moving each plane inward must generate new caps and reduce retained
+    // volume; it must not be mistaken for zero-inset cap reuse.
+    ONEFLOW::StlCutRequest insetRequest = request;
+    insetRequest.planes[0].point[0] += 0.5;
+    insetRequest.planes[1].point[1] -= 0.5;
+    insetRequest.planes[2].point[0] -= 0.5;
+    const auto insetResult = ONEFLOW::ExecuteStlCutRequest(source, insetRequest);
+    ASSERT_EQ(insetResult.planeResults.size(), 3u);
+    for (const char* name : {
+             "main_left_inflow", "branch_inflow", "main_right_outflow"})
+    {
+        const auto& cap = insetResult.planeResults.at(name);
+        EXPECT_FALSE(cap.capReusedFromSource);
+        EXPECT_FALSE(cap.cap.triangles.empty());
+        EXPECT_GE(cap.boundaryLoop.size(), 3u);
+    }
+    EXPECT_TRUE(insetResult.topology.IsClosedGenusZeroShell());
+    EXPECT_GT(insetResult.topology.signedVolume, 0.0);
+    EXPECT_LT(insetResult.topology.signedVolume, result.topology.signedVolume);
 
     const auto unique = std::to_string(
         std::chrono::steady_clock::now().time_since_epoch().count());
