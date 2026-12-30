@@ -429,6 +429,7 @@ StlCutResult CutStlSurfaceByPlanes(
         const StlCutPlane& plane = request.planes[planeIndex];
         outwardNormals.push_back(
             Mul(normals[planeIndex], plane.keepPositive ? -1.0 : 1.0));
+        if (!request.generateCaps) continue;
 
         std::vector<TriangleIds> retainedSurfaceIds = remainingIds;
         for (const auto& previousCap : reusedCapsIds)
@@ -540,9 +541,12 @@ StlCutResult CutStlSurfaceByPlanes(
         if (!reusedCapsIds[planeIndex].empty())
             loopIds = ExtractCapLoopIds(
                 reusedCapsIds[planeIndex], plane.name.c_str());
-        else
+        else if (!planeEdges[planeIndex].empty())
             loopIds = ExtractLoopIds(
                 planeEdges[planeIndex], plane.name.c_str());
+        else if (request.generateCaps)
+            throw std::runtime_error(
+                plane.name + " cut did not produce a closed boundary loop");
 
         std::vector<TriangleIds> capIds = reusedCapsIds[planeIndex];
         if (request.generateCaps && capIds.empty())
