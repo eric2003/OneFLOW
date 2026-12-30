@@ -140,6 +140,8 @@ StlCutExportSummary ExportStlCutResult(
             {"point", plane.point}, {"normal", plane.normal},
             {"keep_positive", plane.keepPositive},
             {"boundary_loop_vertex_count", planeResult->second.boundaryLoop.size()},
+            {"boundary_vertex_ids", planeResult->second.boundaryVertexIds},
+            {"boundary_edge_ids", planeResult->second.boundaryEdgeIds},
             {"cap_file", fileName}, {"cap_sha256", capHash},
             {"cap_triangle_count", planeResult->second.cap.triangles.size()},
             {"cap_reused_from_source", planeResult->second.capReusedFromSource}};
@@ -241,6 +243,41 @@ StlCutExportSummary ExportStlCutResult(
     for (const auto& [planeName, planeResult] : result.planeResults)
         report["counts"]["cut_plane_cap_triangle_counts"][planeName] =
             planeResult.cap.triangles.size();
+    report["boundary_vertex_provenance"] = Json::object();
+    for (const auto& [planeName, planeResult] : result.planeResults)
+    {
+        Json vertices = Json::array();
+        for (const auto& vertex : planeResult.boundaryVertexProvenance)
+        {
+            Json origins = Json::array();
+            std::function<Json(const StlCutVertexOrigin&)> serializeOrigin =
+                [&](const StlCutVertexOrigin& origin) -> Json
+                {
+                    Json item = {{"kind", origin.kind}};
+                    if (origin.sourceOccurrence)
+                        item["source_occurrence"] = {
+                            origin.sourceOccurrence->first, origin.sourceOccurrence->second};
+                    if (origin.sourceEdgeId) item["source_edge_id"] = *origin.sourceEdgeId;
+                    if (origin.intersectedEdgeId)
+                        item["intersected_edge_id"] = *origin.intersectedEdgeId;
+                    if (origin.planeName) item["plane_name"] = *origin.planeName;
+                    if (!origin.parents.empty())
+                    {
+                        item["parents"] = Json::array();
+                        for (const auto& parent : origin.parents)
+                            item["parents"].push_back(serializeOrigin(parent));
+                    }
+                    return item;
+                };
+            for (const auto& origin : vertex.origins)
+                origins.push_back(serializeOrigin(origin));
+            vertices.push_back({
+                {"vertex_id", vertex.vertexId},
+                {"point", vertex.point},
+                {"origins", std::move(origins)}});
+        }
+        report["boundary_vertex_provenance"][planeName] = std::move(vertices);
+    }
     report["topology"] = {
         {"is_closed_two_manifold", closedTwoManifold},
         {"is_closed_genus_zero_shell", closedGenusZeroShell},

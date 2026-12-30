@@ -93,9 +93,29 @@ struct StlSurfaceCutResult
     StlSurfaceTopologyReport topology;
 };
 
+struct StlCutVertexOrigin
+{
+    std::string kind;
+    std::optional<std::pair<std::size_t, std::size_t>> sourceOccurrence;
+    std::optional<std::size_t> sourceEdgeId;
+    std::optional<std::size_t> intersectedEdgeId;
+    std::optional<std::string> planeName;
+    std::vector<StlCutVertexOrigin> parents;
+};
+
+struct StlCutBoundaryVertex
+{
+    std::size_t vertexId{0};
+    std::array<double, 3> point{};
+    std::vector<StlCutVertexOrigin> origins;
+};
+
 struct StlCutPlaneResult
 {
     std::vector<std::array<double, 3>> boundaryLoop;
+    std::vector<std::size_t> boundaryVertexIds;
+    std::vector<std::size_t> boundaryEdgeIds;
+    std::vector<StlCutBoundaryVertex> boundaryVertexProvenance;
     StlMesh cap;
     bool capReusedFromSource{false};
 };

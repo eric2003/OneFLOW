@@ -75,6 +75,46 @@ double SignedDistance(const Point& p, const StlCutPlane& plane, const Point& nor
 }
 
 
+StlCutVertexOrigin TraceVertexOrigin(
+    const StlVertexRegistry& registry,
+    const StlVertexProvenance& origin,
+    std::set<std::size_t>& ancestors)
+{
+    StlCutVertexOrigin result;
+    result.kind = origin.kind;
+    result.sourceOccurrence = origin.sourceOccurrence;
+    result.sourceEdgeId = origin.sourceEdgeId;
+    result.intersectedEdgeId = origin.intersectedEdgeId;
+    result.planeName = origin.planeName;
+    for (std::size_t parentId : origin.parentVertexIds)
+    {
+        if (!ancestors.insert(parentId).second)
+            throw std::runtime_error("cyclic STL vertex provenance detected");
+        const auto& parentOrigins = registry.Provenance(parentId);
+        if (parentOrigins.empty())
+            throw std::runtime_error("STL vertex provenance parent has no origin");
+        for (const auto& parentOrigin : parentOrigins)
+            result.parents.push_back(TraceVertexOrigin(registry, parentOrigin, ancestors));
+        ancestors.erase(parentId);
+    }
+    return result;
+}
+
+StlCutBoundaryVertex TraceBoundaryVertex(
+    const StlVertexRegistry& registry, std::size_t vertexId)
+{
+    StlCutBoundaryVertex result;
+    result.vertexId = vertexId;
+    result.point = registry.PointAt(vertexId);
+    const auto& origins = registry.Provenance(vertexId);
+    if (origins.empty())
+        throw std::runtime_error("STL cut boundary vertex has no recorded provenance");
+    std::set<std::size_t> ancestors{vertexId};
+    for (const auto& origin : origins)
+        result.origins.push_back(TraceVertexOrigin(registry, origin, ancestors));
+    return result;
+}
+
 std::vector<std::size_t> ExtractLoopIds(
     const std::vector<Edge>& edges, const char* label)
 {
@@ -571,9 +611,19 @@ StlCutResult CutStlSurfaceByPlanes(
 
         StlCutPlaneResult planeResult;
         planeResult.boundaryLoop.reserve(loopIds.size());
-        for (std::size_t id : loopIds)
+        planeResult.boundaryVertexIds = loopIds;
+        planeResult.boundaryEdgeIds.reserve(loopIds.size());
+        planeResult.boundaryVertexProvenance.reserve(loopIds.size());
+        for (std::size_t index = 0; index < loopIds.size(); ++index)
+        {
+            const std::size_t id = loopIds[index];
             planeResult.boundaryLoop.push_back(
                 indexedSource.Registry().PointAt(id));
+            planeResult.boundaryEdgeIds.push_back(
+                indexedSource.EdgeId(id, loopIds[(index + 1) % loopIds.size()]));
+            planeResult.boundaryVertexProvenance.push_back(
+                TraceBoundaryVertex(indexedSource.Registry(), id));
+        }
         planeResult.cap = buildMesh(
             capIds, "oneflow_stl_cut_" + plane.name);
         planeResult.capReusedFromSource =
