@@ -444,14 +444,20 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
         except (RuntimeError, FileNotFoundError) as error:
             self.skipTest(f"Prebuilt OneFLOW_Geometry_CLI is unavailable: {error}")
 
+        root = Path(__file__).resolve().parents[4]
+        source_stl = (
+            root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "sphere"
+            / "automatic_tetrahedra" / "python" / "input" / "model.stl"
+        )
+        self.assertTrue(source_stl.is_file())
         planes = [
-            {"name": "main_left", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+            {"name": "main_left", "point": [-0.8, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
              "keep_positive": True,
              "boundary": {"subregion_name": "left_port", "parent_region": "inflow"}},
-            {"name": "main_right", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+            {"name": "main_right", "point": [0.8, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
              "keep_positive": False,
              "boundary": {"subregion_name": "right_port", "parent_region": "outflow"}},
-            {"name": "branch", "point": [0.0, 0.0, 0.35], "normal": [0.0, 0.0, 1.0],
+            {"name": "branch", "point": [0.0, 0.8, 0.0], "normal": [0.0, 1.0, 0.0],
              "keep_positive": False,
              "boundary": {"subregion_name": "upper_port", "parent_region": "inflow"}},
         ]
@@ -470,7 +476,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
 
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(cut_surface_main([
-                    "--input", str(self.stl),
+                    "--input", str(source_stl),
                     "--output-directory", str(outputs["python"]),
                     "--planes-json", str(request),
                 ]), 0)
