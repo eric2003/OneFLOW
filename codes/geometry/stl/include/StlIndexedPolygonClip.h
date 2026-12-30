@@ -51,6 +51,15 @@ inline std::vector<std::size_t> ClipStlIndexedPolygon(
         throw std::invalid_argument("indexed clipping plane name must be non-empty");
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("indexed clipping tolerance must be positive and finite");
+    double normalSquared = 0.0;
+    for (std::size_t axis = 0; axis < 3; ++axis)
+    {
+        if (!std::isfinite(origin[axis]) || !std::isfinite(unitNormal[axis]))
+            throw std::invalid_argument("indexed clipping plane must be finite");
+        normalSquared += unitNormal[axis] * unitNormal[axis];
+    }
+    if (std::abs(normalSquared - 1.0) > 1.0e-10)
+        throw std::invalid_argument("indexed clipping plane normal must be unit length");
 
     auto& registry = surface.Registry();
     auto signedDistance = [&](std::size_t id)
