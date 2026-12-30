@@ -483,7 +483,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
 
             native = subprocess.run(
                 [str(executable), "cut-request",
-                 "--input", str(self.stl),
+                 "--input", str(source_stl),
                  "--output-directory", str(outputs["cpp"]),
                  "--request", str(request)],
                 check=False, capture_output=True, text=True,
