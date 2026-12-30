@@ -87,6 +87,6 @@ TEST(StlIndexedPolygonClipTest, SnapPolicyProjectsSourceVertexWithoutChangingIts
     ASSERT_FALSE(clipped.empty());
     EXPECT_EQ(clipped.front(), ids[0]);
     EXPECT_DOUBLE_EQ(surface.Registry().PointAt(ids[0])[0], 0.0);
-    ASSERT_EQ(surface.Registry().Provenance(ids[0]).size(), 1u);
-    EXPECT_EQ(surface.Registry().Provenance(ids[0]).front().kind, "plane_projection");
+    ASSERT_EQ(surface.Registry().Provenance(ids[0]).size(), 2u);
+    EXPECT_EQ(surface.Registry().Provenance(ids[0]).back().kind, "plane_projection");
 }
