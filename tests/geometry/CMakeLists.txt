@@ -298,7 +298,11 @@ add_executable(TjunctionSurfaceExporterTest TjunctionSurfaceExporterTest.cpp)
 target_link_libraries(TjunctionSurfaceExporterTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
 gtest_discover_tests(TjunctionSurfaceExporterTest DISCOVERY_MODE PRE_TEST)
 
-add_executable(StlIndexedPolygonClipTest StlIndexedPolygonClipTest.cpp)\ntarget_link_libraries(StlIndexedPolygonClipTest PRIVATE OneFLOW_Geometry GTest::gtest_main)\ngtest_discover_tests(StlIndexedPolygonClipTest DISCOVERY_MODE PRE_TEST)\n\nadd_executable(StlSurfaceCutTest StlSurfaceCutTest.cpp)
+add_executable(StlIndexedPolygonClipTest StlIndexedPolygonClipTest.cpp)
+target_link_libraries(StlIndexedPolygonClipTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
+gtest_discover_tests(StlIndexedPolygonClipTest DISCOVERY_MODE PRE_TEST)
+
+add_executable(StlSurfaceCutTest StlSurfaceCutTest.cpp)
 target_link_libraries(StlSurfaceCutTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
 gtest_discover_tests(StlSurfaceCutTest DISCOVERY_MODE PRE_TEST)
 target_compile_definitions(StlSurfaceCutTest PRIVATE ONEFLOW_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
