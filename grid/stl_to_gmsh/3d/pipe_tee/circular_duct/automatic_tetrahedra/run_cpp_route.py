@@ -22,6 +22,9 @@ for entry in (ROOT, AUTO, GEOMETRY):
         sys.path.insert(0, str(entry))
 
 from circular_tee_occ import OPERATING_MODES, export_surface
+from grid.stl_import.reader import read_stl
+from grid.stl_import.surface_cut import cut_closed_surface_by_planes
+from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
 from cut_planes import build_circular_tee_cut_planes
 from route_validation import validate_mesh as _validate_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
@@ -140,6 +143,151 @@ def _native_cut_command(
     return command
 
 
+
+def _triangle_area_sum(triangles: list[tuple]) -> float:
+    total = 0.0
+    for triangle in triangles:
+        a, b, c = triangle
+        ab = tuple(b[i] - a[i] for i in range(3))
+        ac = tuple(c[i] - a[i] for i in range(3))
+        cross = (
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        )
+        total += 0.5 * math.sqrt(sum(value * value for value in cross))
+    return total
+
+
+def _run_python_cut_reference(
+    source_stl: Path,
+    reference_directory: Path,
+    operating_mode: str,
+    events_directory: Path,
+    implementation_id: str,
+) -> dict:
+    """Execute the Python multi-plane kernel as a real Hybrid reference stage."""
+    reference_directory.mkdir(parents=True, exist_ok=True)
+    reference_path = reference_directory / "python_cut_reference.json"
+    with ImplementationStageEvent(
+        events_directory / "python_surface_cut_reference.events.jsonl",
+        "python_surface_cut_reference",
+        language="python",
+        implementation_id=implementation_id,
+        module="grid.stl_import.surface_cut.cut_closed_surface_by_planes",
+    ):
+        source = read_stl(source_stl)
+        planes = build_circular_tee_cut_planes()
+        result = cut_closed_surface_by_planes(
+            source, planes, tolerance=CUT_TOLERANCE, generate_caps=True,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], CUT_TOLERANCE,
+        )
+        reference = {
+            "schema": "oneflow.hybrid.python-cut-reference",
+            "version": 1,
+            "source_stl": str(source_stl),
+            "operating_mode": operating_mode,
+            "tolerance": CUT_TOLERANCE,
+            "closed_surface_is_closed": result["closed_surface_is_closed"],
+            "closed_triangle_count": len(result["closed_triangles"]),
+            "signed_volume": topology["signed_volume"],
+            "euler_characteristic": topology["euler_characteristic"],
+            "planes": {
+                name: {
+                    "loop_vertex_count": record["loop_vertex_count"],
+                    "cap_triangle_count": record["cap_triangle_count"],
+                    "cap_reused": record["cap_reused"],
+                    "cap_generated": record["cap_generated"],
+                    "cap_area": _triangle_area_sum(result["cap_triangles"][name]),
+                }
+                for name, record in result["planes"].items()
+            },
+        }
+        if not reference["closed_surface_is_closed"]:
+            raise RuntimeError("Python reference cut did not produce a closed surface")
+        if reference["euler_characteristic"] != 2:
+            raise RuntimeError("Python reference cut is not a genus-zero shell")
+        reference_path.write_text(
+            json.dumps(reference, indent=2, sort_keys=True) + "\\n",
+            encoding="utf-8",
+        )
+    return reference
+
+
+def _compare_python_cpp_cut_results(
+    python_reference: dict,
+    cpp_report: dict,
+    cpp_manifest: dict,
+    cpp_output_directory: Path,
+) -> dict:
+    """Compare geometry/topology contracts without requiring facet ordering parity."""
+    if cpp_report.get("closed_surface_is_closed") is not True:
+        raise RuntimeError("C++ cut report does not certify a closed surface")
+    cpp_topology = cpp_report.get("topology", {})
+    if cpp_topology.get("euler_characteristic") != 2:
+        raise RuntimeError("C++ cut result is not a genus-zero shell")
+    cpp_planes = cpp_manifest.get("cutting_planes", {})
+    if set(cpp_planes) != set(python_reference["planes"]):
+        raise RuntimeError("Python and C++ cut results contain different plane names")
+
+    comparisons = {}
+    for name, python_plane in python_reference["planes"].items():
+        cpp_plane = cpp_planes[name]
+        if cpp_plane.get("boundary_loop_vertex_count") != python_plane["loop_vertex_count"]:
+            raise RuntimeError(
+                f"{name}: Python/C++ boundary-loop vertex counts differ "
+                f"({python_plane['loop_vertex_count']} vs "
+                f"{cpp_plane.get('boundary_loop_vertex_count')})"
+            )
+        cpp_reused = cpp_plane.get("cap_reused_from_source")
+        if cpp_reused is not python_plane["cap_reused"]:
+            raise RuntimeError(
+                f"{name}: Python/C++ disagree on source-cap reuse "
+                f"({python_plane['cap_reused']} vs {cpp_reused})"
+            )
+        cap_file = cpp_plane.get("cap_file")
+        if not cap_file:
+            raise RuntimeError(f"{name}: C++ manifest has no exported cap file")
+        cpp_cap_area = _triangle_area_sum(read_stl(cpp_output_directory / cap_file))
+        area_tolerance = max(1.0e-8, python_plane["cap_area"] * 1.0e-7)
+        if abs(python_plane["cap_area"] - cpp_cap_area) > area_tolerance:
+            raise RuntimeError(
+                f"{name}: Python/C++ cap areas differ beyond tolerance "
+                f"({python_plane['cap_area']} vs {cpp_cap_area}; tol={area_tolerance})"
+            )
+        comparisons[name] = {
+            "loop_vertex_count": python_plane["loop_vertex_count"],
+            "cap_reused": python_plane["cap_reused"],
+            "python_cap_triangle_count": python_plane["cap_triangle_count"],
+            "cpp_cap_triangle_count": cpp_plane.get("cap_triangle_count"),
+            "python_cap_area": python_plane["cap_area"],
+            "cpp_cap_area": cpp_cap_area,
+            "cap_area_absolute_difference": abs(python_plane["cap_area"] - cpp_cap_area),
+        }
+
+    python_volume = float(python_reference["signed_volume"])
+    cpp_volume = float(cpp_report["closed_surface_signed_volume"])
+    volume_tolerance = max(1.0e-8, abs(python_volume) * 1.0e-7)
+    if abs(python_volume - cpp_volume) > volume_tolerance:
+        raise RuntimeError(
+            "Python/C++ closed-surface signed volumes differ beyond tolerance: "
+            f"{python_volume} vs {cpp_volume} (tol={volume_tolerance})"
+        )
+    return {
+        "passed": True,
+        "comparison_policy": (
+            "same plane loops and source-cap decisions; cap-area and signed-volume "
+            "parity; facet and triangulation ordering are not required"
+        ),
+        "python_signed_volume": python_volume,
+        "cpp_signed_volume": cpp_volume,
+        "signed_volume_absolute_difference": abs(python_volume - cpp_volume),
+        "signed_volume_tolerance": volume_tolerance,
+        "planes": comparisons,
+    }
+
 def run_case(
     route: str,
     case_directory: Path,
@@ -252,9 +400,22 @@ def run_case(
     final_region_manifest = Path(source_export["region_manifest"])
     volume_surface = Path(source_export["stl"])
 
+    python_cut_reference = None
+    cut_parity = None
     if generic:
         started = time.perf_counter()
         cut_directory.mkdir(parents=True, exist_ok=True)
+        # Both production kernels execute in Hybrid: Python creates an
+        # independent reference, while native C++ produces the downstream STL.
+        python_cut_reference = _run_python_cut_reference(
+            source_stl,
+            cut_directory / "python_reference",
+            operating_mode,
+            events_directory,
+            implementation_id,
+        )
+        timings["python_reference_plane_set_cut"] = time.perf_counter() - started
+        started = time.perf_counter()
         cut_command = _native_cut_command(
             geometry_cli, source_stl, cut_directory, operating_mode,
             events_directory / "surface_cut.events.jsonl",
@@ -279,6 +440,9 @@ def run_case(
             )
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
         cut_manifest = json.loads(final_region_manifest.read_text(encoding="utf-8"))
+        cut_parity = _compare_python_cpp_cut_results(
+            python_cut_reference, cut_report, cut_manifest, cut_directory,
+        )
         if cut_report.get("analytic_geometry_metadata_read") is not False:
             raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
         if cut_report.get("source_region_manifest_read") is not False:
@@ -412,6 +576,8 @@ def run_case(
             "surface": source_export["surface"],
         },
         "cut_report": cut_report,
+        "python_cut_reference": python_cut_reference,
+        "python_cpp_cut_parity": cut_parity,
         "cut_execution": cut_execution,
         "mesh_file": str(mesh),
         "mesh_summary": summary,
