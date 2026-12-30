@@ -160,6 +160,66 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(generic_command[1], "circular-tee-generic-planar-cut-volume")
         self.assertIn("--cut-inset-diameter-factor", generic_command)
 
+    def test_hybrid_cut_executes_python_reference_and_checks_cpp_parity(self):
+        automatic = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+            "automatic_tetrahedra"
+        )
+        runner_path = automatic / "run_cpp_route.py"
+        runner = load_module("oneflow_circular_tee_hybrid_parity_runner", runner_path)
+        source = runner_path.read_text(encoding="utf-8")
+        self.assertIn("_run_python_cut_reference(", source)
+        self.assertIn("_compare_python_cpp_cut_results(", source)
+        self.assertIn("python_surface_cut_reference.events.jsonl", source)
+        self.assertIn('"python_cpp_cut_parity": cut_parity', source)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            (output / "port.stl").write_text(
+                "solid port\\n"
+                "facet normal 0 0 1\\nouter loop\\n"
+                "vertex 0 0 0\\nvertex 1 0 0\\nvertex 0 1 0\\n"
+                "endloop\\nendfacet\\nendsolid port\\n",
+                encoding="ascii",
+            )
+            reference = {
+                "signed_volume": 1.0,
+                "planes": {
+                    "port": {
+                        "loop_vertex_count": 3,
+                        "cap_triangle_count": 1,
+                        "cap_reused": False,
+                        "cap_area": 0.5,
+                    }
+                },
+            }
+            report = {
+                "closed_surface_is_closed": True,
+                "closed_surface_signed_volume": 1.0,
+                "topology": {"euler_characteristic": 2},
+            }
+            manifest = {
+                "cutting_planes": {
+                    "port": {
+                        "boundary_loop_vertex_count": 3,
+                        "cap_reused_from_source": False,
+                        "cap_file": "port.stl",
+                        "cap_triangle_count": 1,
+                    }
+                }
+            }
+            parity = runner._compare_python_cpp_cut_results(
+                reference, report, manifest, output,
+            )
+            self.assertTrue(parity["passed"])
+            self.assertAlmostEqual(parity["planes"]["port"]["cpp_cap_area"], 0.5)
+
+            manifest["cutting_planes"]["port"]["cap_reused_from_source"] = True
+            with self.assertRaisesRegex(RuntimeError, "source-cap reuse"):
+                runner._compare_python_cpp_cut_results(
+                    reference, report, manifest, output,
+                )
+
     def test_oecd_native_cpp_routes_declare_complete_stage_evidence(self):
         dispatcher = (
             ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
