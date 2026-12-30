@@ -676,26 +676,43 @@ policies, cap reuse without duplicates, generated caps at the requested
 interior plane, provenance, and parity between the typed plane-set API and
 the shared Python kernel.
 
-The current C++ implementation is not yet algorithmically identical to the
-Python reference. It clips coordinate polygons independently per facet and
-then canonicalizes the resulting wall/cap coordinates with
-`StlVertexWelder`. The Python kernel instead indexes source vertices and
-edges before clipping and shares each generated intersection through an
-edge/plane cache. In addition, the current C++ clipper projects every retained
-vertex within its plane tolerance, while Python makes source-vertex movement
-an explicit `preserve`/`snap` policy. The C++ welder also matches against
-stored representatives but does not enforce Python's bounded-diameter cluster
-rule or reject ambiguous tolerance chains. These are known parity gaps, not
-details to paper over by loosening tolerances.
+The native C++ cutter has now been migrated to retain indexed identity
+through the complete cut operation, rather than converting clipped polygons
+back to coordinates and rebuilding identity with a post-hoc weld:
 
-The Hybrid route now executes the Python multi-plane kernel as a real
-reference stage and the native C++ cutter as the production stage. It compares
-the per-plane boundary-loop vertex counts, source-cap reuse decisions,
-exported cap areas, and complete-shell signed volume/topology. This is
-deliberately stronger than comparing STL facet counts or serialized ordering.
-A mismatch is a Hybrid failure and must be fixed in the implementation; it is
-not a reason to skip the comparison. This parity gate is the qualification
-step before claiming the native C++ kernel has reproduced the Python behavior.
+#. Index source vertices and edges once with `StlIndexedSurface`.
+#. Clip polygons as vertex-ID sequences and share each generated intersection
+   through the `(edge ID, plane name)` cache.
+#. Preserve original source-vertex coordinates and project eligible generated
+   intersection vertices onto subsequent cut planes, matching Python's
+   default `preserve` policy.
+#. Detect and remove reusable source caps using the same indexed triangle
+   perimeter and winding checks as Python. Earlier reused caps remain part of
+   the retained-shell check for subsequent planes.
+#. Extract boundary loops and triangulate generated caps from the same indexed
+   IDs. The cap projection basis follows the same least-aligned coordinate
+   axis selection as the Python ear-clipping implementation.
+#. Materialize coordinates only when assembling the public `StlMesh` result;
+   no coordinate-only re-weld is performed between clipping and topology
+   assembly.
+
+The remaining explicit API parity gap is diagnostic exposure: Python returns
+boundary vertex IDs, edge IDs, and recursive vertex provenance, while the
+current C++ `StlCutResult` exposes boundary coordinates and cap-reuse status
+but not the equivalent provenance records. C++ also currently uses the
+`preserve` source-vertex policy as its production default rather than
+exposing Python's optional `snap` policy through `StlCutRequest`. These
+differences must remain visible and tested; they must not be hidden by
+loosening tolerances or comparing only final facet counts.
+
+The Hybrid route executes the Python multi-plane kernel as a real reference
+stage and the native C++ cutter as the production stage. It compares the
+per-plane boundary-loop vertex counts, source-cap reuse decisions, exported
+cap areas, and complete-shell signed volume/topology. A mismatch is a Hybrid
+failure and must be fixed in the implementation; it is not a reason to skip
+the comparison. The indexed C++ migration and the retained zero-inset /
+non-zero-inset native regressions are awaiting the current GitHub Actions
+qualification run.
 
 For future Hybrid/C++ parity, matching the final STL triangle count is not
 sufficient. Implementations must preserve the same plane locations and
