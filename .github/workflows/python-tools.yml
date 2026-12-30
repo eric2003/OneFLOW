@@ -373,6 +373,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_cpp_and_python_three_plane_cut_match_on_identical_source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_cpp_and_python_zero_inset_reuse_the_same_source_caps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $rectangularDuctStl = Join-Path $rectangularDuctDir "rectangular_duct.stl"
           & $executable rectangular-duct --config "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/stage.json" --output $rectangularDuctStl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
