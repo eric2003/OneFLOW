@@ -546,7 +546,10 @@ def run_case(
         "schema": "oneflow.circular-tee.route-validation",
         "version": 1,
         "route": route,
-        "implementation": (\n            "hybrid_python_reference_native_cpp_cut" if generic\n            else "native_cpp_geometry"\n        ),
+        "implementation": (
+            "hybrid_python_reference_native_cpp_cut" if generic
+            else "native_cpp_geometry"
+        ),
         "geometry_source": "occ_to_stl" if route == "manual_stl" else route,
         "geometry_variant": "circular_duct",
         "geometry_input_policy": (
