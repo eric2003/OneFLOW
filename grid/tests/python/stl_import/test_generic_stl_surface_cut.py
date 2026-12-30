@@ -445,12 +445,15 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             self.skipTest(f"Prebuilt OneFLOW_Geometry_CLI is unavailable: {error}")
 
         planes = [
-            {"name": "left", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
-             "keep_positive": True},
-            {"name": "right", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
-             "keep_positive": False},
-            {"name": "upper", "point": [0.0, 0.0, 0.35], "normal": [0.0, 0.0, 1.0],
-             "keep_positive": False},
+            {"name": "main_left", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": True,
+             "boundary": {"subregion_name": "left_port", "parent_region": "inflow"}},
+            {"name": "main_right", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": False,
+             "boundary": {"subregion_name": "right_port", "parent_region": "outflow"}},
+            {"name": "branch", "point": [0.0, 0.0, 0.35], "normal": [0.0, 0.0, 1.0],
+             "keep_positive": False,
+             "boundary": {"subregion_name": "upper_port", "parent_region": "inflow"}},
         ]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -473,10 +476,10 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 ]), 0)
 
             native = subprocess.run(
-                [str(executable), "cut",
+                [str(executable), "cut-request",
                  "--input", str(self.stl),
                  "--output-directory", str(outputs["cpp"]),
-                 "--planes-json", str(request)],
+                 "--request", str(request)],
                 check=False, capture_output=True, text=True,
             )
             self.assertEqual(
@@ -526,7 +529,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                     total += 0.5 * math.sqrt(sum(value * value for value in cross))
                 return total
 
-            for region in ("wall", "plane_left", "plane_right", "plane_upper"):
+            for region in ("wall", "left_port", "right_port", "upper_port"):
                 py_triangles = read_stl(outputs["python"] / f"{region}.stl")
                 cpp_triangles = read_stl(outputs["cpp"] / f"{region}.stl")
                 scale = max(area(py_triangles), 1.0)
