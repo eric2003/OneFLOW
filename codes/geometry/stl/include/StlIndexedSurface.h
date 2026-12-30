@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <climits>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -29,7 +30,15 @@ struct StlVertexProvenance
     std::optional<std::string> planeName;
     std::vector<std::size_t> parentVertexIds;
 
-    bool operator==(const StlVertexProvenance&) const = default;
+    bool operator==(const StlVertexProvenance& other) const
+    {
+        return kind == other.kind &&
+            sourceOccurrence == other.sourceOccurrence &&
+            sourceEdgeId == other.sourceEdgeId &&
+            intersectedEdgeId == other.intersectedEdgeId &&
+            planeName == other.planeName &&
+            parentVertexIds == other.parentVertexIds;
+    }
 };
 
 class StlVertexRegistry
