@@ -612,3 +612,75 @@ physical region. It may not impose an algorithm selected by plane count.
 GridConversion accepts any number of assigned planes while retaining its
 downstream requirement for at least one `inflow` and one `outflow` region;
 multiple ports with the same parent are aggregated by the shared exporter.
+
+
+Zero-inset and inset cut regression knowledge
+---------------------------------------------
+
+The cut location and the numerical tolerance are independent inputs and must
+never be conflated:
+
+* **Zero inset** places a cut plane on the source terminal face. When that
+  complete source face is coincident with the requested plane, the cutter
+  should recognize and reuse that cap. It must not create a second cap over
+  the same face or move the requested plane.
+* **Inset** deliberately moves the cut plane into the source volume and
+  creates a new section cap at that exact requested location. The inset is a
+  geometric distance, not a tolerance adjustment.
+* The OECD/NEA generic planar-cut demonstration currently uses an inset
+  factor of 0.5 of each local pipe diameter by design. That is a benchmark
+  demonstration of an interior cut, not the zero-inset Y-junction/terminal
+  face contract. Its 0.5 factor must not be copied into exact-end-face cases.
+* `CUT_TOLERANCE` handles coordinate representation and plane/vertex
+  classification (including binary STL float32 quantization); it does not
+  define, compensate for, or silently alter the cut location.
+
+The Python multi-plane kernel was strengthened around stable topological
+identity rather than relying on a coordinate-only clip followed by a broad
+post-hoc weld:
+
+#. Index the input shell once. `IndexedSurface` and `VertexRegistry`
+   establish canonical vertex IDs and stable edge IDs before clipping.
+#. Cache each intersection by the pair (indexed edge ID, plane name).
+   Adjacent facets traversing the same shared edge in opposite directions
+   therefore reuse one intersection vertex ID, rather than calculating two
+   merely-near coordinates and hoping a later weld joins them.
+#. Clip polygons as vertex-ID sequences. Remove repeated adjacent IDs locally;
+   reject/omit degenerate output triangles by the geometric area threshold.
+   Do not rebuild identity independently for each facet.
+#. Keep source-vertex handling explicit. The `preserve` policy retains the
+   original quantized source coordinates; the explicit `snap` policy may
+   project eligible source vertices onto the requested plane. Neither policy
+   is allowed to move the plane itself.
+#. Reuse a coincident source cap only when its complete indexed perimeter
+   matches the retained side surface and its winding is appropriate.
+   Otherwise extract the cut boundary loop and triangulate a new cap on the
+   exact requested plane.
+#. Attribute every open side edge to exactly one configured plane, and retain
+   vertex provenance (source vertex or edge/plane intersection and parents)
+   so unexpected boundary points can be explained rather than accepted by
+   count alone.
+#. Validate the assembled result as a connected, closed, consistently
+   outward-oriented two-manifold with positive volume, Euler characteristic
+   two for the qualified genus-zero fixtures, and no duplicate or degenerate
+   facets.
+
+The regression suite deliberately keeps both geometries. In
+`test_zero_and_inset_three_port_cuts_are_both_retained_and_distinguishable`,
+the exact terminal planes reuse all three source caps, while the 0.5-model-unit
+interior comparison generates all three caps; both outputs must be closed
+genus-zero shells, and the inset result must have smaller retained volume.
+Other tests cover shared-edge intersection identity, planes through existing
+vertices or edges, float32-quantized source caps under both preserve and snap
+policies, cap reuse without duplicates, generated caps at the requested
+interior plane, provenance, and parity between the typed plane-set API and
+the shared Python kernel.
+
+For future Hybrid/C++ parity, matching the final STL triangle count is not
+sufficient. Implementations must preserve the same plane locations and
+half-spaces, shared-edge intersection identity, cap reuse/generation decision,
+boundary-loop topology, provenance/auditability where exposed, and the closed
+shell invariants. Compare canonicalized geometry and topology within declared
+tolerances; do not require identical triangle ordering or floating-point text.
+A test passing for the intentional 0.5D inset case does not establish that the
+zero-inset coincident-terminal case passes, and vice versa.
