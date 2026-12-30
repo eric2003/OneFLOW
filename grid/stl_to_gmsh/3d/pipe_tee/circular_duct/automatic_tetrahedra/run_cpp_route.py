@@ -210,7 +210,7 @@ def _run_python_cut_reference(
         if reference["euler_characteristic"] != 2:
             raise RuntimeError("Python reference cut is not a genus-zero shell")
         reference_path.write_text(
-            json.dumps(reference, indent=2, sort_keys=True) + "\\n",
+            json.dumps(reference, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
     return reference
