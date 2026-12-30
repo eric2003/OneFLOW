@@ -676,6 +676,27 @@ policies, cap reuse without duplicates, generated caps at the requested
 interior plane, provenance, and parity between the typed plane-set API and
 the shared Python kernel.
 
+The current C++ implementation is not yet algorithmically identical to the
+Python reference. It clips coordinate polygons independently per facet and
+then canonicalizes the resulting wall/cap coordinates with
+`StlVertexWelder`. The Python kernel instead indexes source vertices and
+edges before clipping and shares each generated intersection through an
+edge/plane cache. In addition, the current C++ clipper projects every retained
+vertex within its plane tolerance, while Python makes source-vertex movement
+an explicit `preserve`/`snap` policy. The C++ welder also matches against
+stored representatives but does not enforce Python's bounded-diameter cluster
+rule or reject ambiguous tolerance chains. These are known parity gaps, not
+details to paper over by loosening tolerances.
+
+The Hybrid route now executes the Python multi-plane kernel as a real
+reference stage and the native C++ cutter as the production stage. It compares
+the per-plane boundary-loop vertex counts, source-cap reuse decisions,
+exported cap areas, and complete-shell signed volume/topology. This is
+deliberately stronger than comparing STL facet counts or serialized ordering.
+A mismatch is a Hybrid failure and must be fixed in the implementation; it is
+not a reason to skip the comparison. This parity gate is the qualification
+step before claiming the native C++ kernel has reproduced the Python behavior.
+
 For future Hybrid/C++ parity, matching the final STL triangle count is not
 sufficient. Implementations must preserve the same plane locations and
 half-spaces, shared-edge intersection identity, cap reuse/generation decision,
