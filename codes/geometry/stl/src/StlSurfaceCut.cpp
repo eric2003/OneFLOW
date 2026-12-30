@@ -21,6 +21,7 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "StlSurfaceCut.h"
+#include "StlIndexedPolygonClip.h"
 #include "StlVertexWelding.h"
 
 #include <nlohmann/json.hpp>
@@ -453,18 +454,44 @@ StlCutResult CutStlSurfaceByPlanes(
     result.wall.header = "oneflow_stl_cut_wall";
     result.closedSurface.header = "oneflow_stl_cut_closed_surface";
 
-    for (const StlTriangle& triangle : source.triangles)
+    // Establish canonical source vertex/edge identities once. All plane
+    // clipping below shares one edge-plane cache, so adjacent facets cannot
+    // independently manufacture slightly different coordinates for the same
+    // geometric intersection. The downstream cap/topology stage is retained
+    // during this migration step and will be converted to indexed IDs next.
+    StlIndexedSurface indexedSource =
+        StlIndexedSurface::FromTriangles(source.triangles, request.tolerance);
+    std::set<std::size_t> sourceVertexIds;
+    for (std::size_t id = 0; id < indexedSource.Registry().Size(); ++id)
+        sourceVertexIds.insert(id);
+    StlEdgeIntersectionCache intersectionCache;
+
+    for (const auto& sourceTriangleIds : indexedSource.Triangles())
     {
-        std::vector<Point> polygon(
-            triangle.vertices.begin(), triangle.vertices.end());
+        std::vector<std::size_t> polygonIds(
+            sourceTriangleIds.begin(), sourceTriangleIds.end());
         for (std::size_t planeIndex = 0;
-             planeIndex < request.planes.size() && !polygon.empty();
+             planeIndex < request.planes.size() && !polygonIds.empty();
              ++planeIndex)
         {
-            polygon = ClipPolygon(
-                polygon, request.planes[planeIndex], normals[planeIndex],
-                request.tolerance);
+            const StlCutPlane& plane = request.planes[planeIndex];
+            polygonIds = ClipStlIndexedPolygon(
+                polygonIds,
+                indexedSource,
+                plane.point,
+                normals[planeIndex],
+                plane.name,
+                plane.keepPositive,
+                request.tolerance,
+                intersectionCache,
+                &sourceVertexIds,
+                StlIndexedSourceVertexPolicy::Preserve);
         }
+
+        std::vector<Point> polygon;
+        polygon.reserve(polygonIds.size());
+        for (std::size_t vertexId : polygonIds)
+            polygon.push_back(indexedSource.Registry().PointAt(vertexId));
         AddPolygon(result.wall, polygon, request.tolerance);
     }
     if (result.wall.triangles.empty())
