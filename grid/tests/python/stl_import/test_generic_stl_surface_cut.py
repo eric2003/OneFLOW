@@ -488,25 +488,30 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 f"stdout={native.stdout[-4000:]}; stderr={native.stderr[-4000:]}",
             )
 
-            reports = {
-                name: json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
-                for name, output in outputs.items()
-            }
+            python_report = json.loads(
+                (outputs["python"] / "cut_report.json").read_text(encoding="utf-8")
+            )
+            cpp_report = json.loads(
+                (outputs["cpp"] / "cut_report.json").read_text(encoding="utf-8")
+            )
+            cpp_manifest = json.loads(
+                (outputs["cpp"] / "region_manifest.json").read_text(encoding="utf-8")
+            )
             self.assertEqual(
-                reports["python"]["counts"]["source_triangle_count"],
-                reports["cpp"]["counts"]["source_triangle_count"],
+                python_report["counts"]["source_triangle_count"],
+                cpp_report["source_triangle_count"],
             )
             for plane in planes:
                 name = plane["name"]
-                py_plane = reports["python"]["cutting_planes"][name]
-                cpp_plane = reports["cpp"]["cutting_planes"][name]
+                py_plane = python_report["cutting_planes"][name]
+                cpp_plane = cpp_manifest["cutting_planes"][name]
                 self.assertEqual(
-                    py_plane["boundary_loop_vertex_count"],
+                    py_plane["loop_vertex_count"],
                     cpp_plane["boundary_loop_vertex_count"],
                     f"{name}: boundary-loop vertex counts differ",
                 )
                 self.assertEqual(
-                    py_plane["cap_reused_from_source"],
+                    py_plane["cap_reused"],
                     cpp_plane["cap_reused_from_source"],
                     f"{name}: source-cap reuse decisions differ",
                 )
