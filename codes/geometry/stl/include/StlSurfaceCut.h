@@ -94,6 +94,8 @@ struct StlSurfaceCutResult
     StlSurfaceTopologyReport topology;
 };
 
+struct StlCutBoundaryVertex;
+
 struct StlCutVertexOrigin
 {
     std::string kind;
@@ -101,7 +103,7 @@ struct StlCutVertexOrigin
     std::optional<std::size_t> sourceEdgeId;
     std::optional<std::size_t> intersectedEdgeId;
     std::optional<std::string> planeName;
-    std::vector<StlCutVertexOrigin> parents;
+    std::vector<StlCutBoundaryVertex> parents;
 };
 
 struct StlCutBoundaryVertex

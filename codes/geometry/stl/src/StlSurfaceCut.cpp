@@ -75,44 +75,41 @@ double SignedDistance(const Point& p, const StlCutPlane& plane, const Point& nor
 }
 
 
-StlCutVertexOrigin TraceVertexOrigin(
+StlCutBoundaryVertex TraceBoundaryVertex(
     const StlVertexRegistry& registry,
-    const StlVertexProvenance& origin,
+    std::size_t vertexId,
     std::set<std::size_t>& ancestors)
 {
-    StlCutVertexOrigin result;
-    result.kind = origin.kind;
-    result.sourceOccurrence = origin.sourceOccurrence;
-    result.sourceEdgeId = origin.sourceEdgeId;
-    result.intersectedEdgeId = origin.intersectedEdgeId;
-    result.planeName = origin.planeName;
-    for (std::size_t parentId : origin.parentVertexIds)
-    {
-        if (!ancestors.insert(parentId).second)
-            throw std::runtime_error("cyclic STL vertex provenance detected");
-        const auto& parentOrigins = registry.Provenance(parentId);
-        if (parentOrigins.empty())
-            throw std::runtime_error("STL vertex provenance parent has no origin");
-        for (const auto& parentOrigin : parentOrigins)
-            result.parents.push_back(TraceVertexOrigin(registry, parentOrigin, ancestors));
-        ancestors.erase(parentId);
-    }
-    return result;
-}
-
-StlCutBoundaryVertex TraceBoundaryVertex(
-    const StlVertexRegistry& registry, std::size_t vertexId)
-{
+    if (!ancestors.insert(vertexId).second)
+        throw std::runtime_error("cyclic STL vertex provenance detected");
     StlCutBoundaryVertex result;
     result.vertexId = vertexId;
     result.point = registry.PointAt(vertexId);
     const auto& origins = registry.Provenance(vertexId);
     if (origins.empty())
         throw std::runtime_error("STL cut boundary vertex has no recorded provenance");
-    std::set<std::size_t> ancestors{vertexId};
     for (const auto& origin : origins)
-        result.origins.push_back(TraceVertexOrigin(registry, origin, ancestors));
+    {
+        StlCutVertexOrigin traced;
+        traced.kind = origin.kind;
+        traced.sourceOccurrence = origin.sourceOccurrence;
+        traced.sourceEdgeId = origin.sourceEdgeId;
+        traced.intersectedEdgeId = origin.intersectedEdgeId;
+        traced.planeName = origin.planeName;
+        for (std::size_t parentId : origin.parentVertexIds)
+            traced.parents.push_back(
+                TraceBoundaryVertex(registry, parentId, ancestors));
+        result.origins.push_back(std::move(traced));
+    }
+    ancestors.erase(vertexId);
     return result;
+}
+
+StlCutBoundaryVertex TraceBoundaryVertex(
+    const StlVertexRegistry& registry, std::size_t vertexId)
+{
+    std::set<std::size_t> ancestors;
+    return TraceBoundaryVertex(registry, vertexId, ancestors);
 }
 
 std::vector<std::size_t> ExtractLoopIds(

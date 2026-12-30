@@ -248,35 +248,38 @@ StlCutExportSummary ExportStlCutResult(
     for (const auto& [planeName, planeResult] : result.planeResults)
     {
         Json vertices = Json::array();
-        for (const auto& vertex : planeResult.boundaryVertexProvenance)
+        std::function<Json(const StlCutBoundaryVertex&)> serializeVertex;
+        std::function<Json(const StlCutVertexOrigin&)> serializeOrigin;
+        serializeOrigin = [&](const StlCutVertexOrigin& origin) -> Json
+        {
+            Json item = {{"kind", origin.kind}};
+            if (origin.sourceOccurrence)
+                item["source_occurrence"] = {
+                    origin.sourceOccurrence->first, origin.sourceOccurrence->second};
+            if (origin.sourceEdgeId) item["source_edge_id"] = *origin.sourceEdgeId;
+            if (origin.intersectedEdgeId)
+                item["intersected_edge_id"] = *origin.intersectedEdgeId;
+            if (origin.planeName) item["plane_name"] = *origin.planeName;
+            if (!origin.parents.empty())
+            {
+                item["parents"] = Json::array();
+                for (const auto& parent : origin.parents)
+                    item["parents"].push_back(serializeVertex(parent));
+            }
+            return item;
+        };
+        serializeVertex = [&](const StlCutBoundaryVertex& vertex) -> Json
         {
             Json origins = Json::array();
-            std::function<Json(const StlCutVertexOrigin&)> serializeOrigin =
-                [&](const StlCutVertexOrigin& origin) -> Json
-                {
-                    Json item = {{"kind", origin.kind}};
-                    if (origin.sourceOccurrence)
-                        item["source_occurrence"] = {
-                            origin.sourceOccurrence->first, origin.sourceOccurrence->second};
-                    if (origin.sourceEdgeId) item["source_edge_id"] = *origin.sourceEdgeId;
-                    if (origin.intersectedEdgeId)
-                        item["intersected_edge_id"] = *origin.intersectedEdgeId;
-                    if (origin.planeName) item["plane_name"] = *origin.planeName;
-                    if (!origin.parents.empty())
-                    {
-                        item["parents"] = Json::array();
-                        for (const auto& parent : origin.parents)
-                            item["parents"].push_back(serializeOrigin(parent));
-                    }
-                    return item;
-                };
             for (const auto& origin : vertex.origins)
                 origins.push_back(serializeOrigin(origin));
-            vertices.push_back({
+            return Json{
                 {"vertex_id", vertex.vertexId},
                 {"point", vertex.point},
-                {"origins", std::move(origins)}});
-        }
+                {"origins", std::move(origins)}};
+        };
+        for (const auto& vertex : planeResult.boundaryVertexProvenance)
+            vertices.push_back(serializeVertex(vertex));
         report["boundary_vertex_provenance"][planeName] = std::move(vertices);
     }
     report["topology"] = {
