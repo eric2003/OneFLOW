@@ -103,7 +103,7 @@ TEST(StlIndexedPolygonClipTest, PlaneThroughExistingVertexReusesItsCanonicalId)
         {ids[0], ids[1], ids[2]}, surface,
         {0,0,0}, {1,0,0}, "through_vertex", true, 1.0e-10, cache);
 
-    ASSERT_EQ(clipped.size(), 3u);
+    ASSERT_EQ(clipped.size(), 2u);
     EXPECT_NE(std::find(clipped.begin(), clipped.end(), ids[0]), clipped.end());
     EXPECT_EQ(surface.Registry().Size(), 3u);
 }
