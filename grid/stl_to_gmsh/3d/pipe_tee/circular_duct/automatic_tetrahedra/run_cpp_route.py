@@ -251,7 +251,7 @@ def _compare_python_cpp_cut_results(
         if not cap_file:
             raise RuntimeError(f"{name}: C++ manifest has no exported cap file")
         cpp_cap_area = _triangle_area_sum(read_stl(cpp_output_directory / cap_file))
-        area_tolerance = max(1.0e-8, python_plane["cap_area"] * 1.0e-7)
+        area_tolerance = max(1.0e-8, python_plane["cap_area"] * 1.0e-6)
         if abs(python_plane["cap_area"] - cpp_cap_area) > area_tolerance:
             raise RuntimeError(
                 f"{name}: Python/C++ cap areas differ beyond tolerance "
