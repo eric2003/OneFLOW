@@ -512,6 +512,21 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 py_plane = python_report["cutting_planes"][name]
                 cpp_plane = cpp_manifest["cutting_planes"][name]
                 self.assertEqual(
+                    python_report["boundary_vertex_ids"][name],
+                    cpp_plane["boundary_vertex_ids"],
+                    f"{name}: indexed boundary vertex identities differ",
+                )
+                self.assertEqual(
+                    python_report["boundary_edge_ids"][name],
+                    cpp_plane["boundary_edge_ids"],
+                    f"{name}: indexed boundary edge identities differ",
+                )
+                self.assertEqual(
+                    python_report["boundary_vertex_provenance"][name],
+                    cpp_report["boundary_vertex_provenance"][name],
+                    f"{name}: recursive boundary vertex provenance differs",
+                )
+                self.assertEqual(
                     py_plane["loop_vertex_count"],
                     cpp_plane["boundary_loop_vertex_count"],
                     f"{name}: boundary-loop vertex counts differ",
@@ -633,6 +648,21 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 name = plane["name"]
                 py_plane = python_report["cutting_planes"][name]
                 cpp_plane = cpp_manifest["cutting_planes"][name]
+                self.assertEqual(
+                    python_report["boundary_vertex_ids"][name],
+                    cpp_plane["boundary_vertex_ids"],
+                    f"{name}: zero-inset boundary vertex identities differ",
+                )
+                self.assertEqual(
+                    python_report["boundary_edge_ids"][name],
+                    cpp_plane["boundary_edge_ids"],
+                    f"{name}: zero-inset boundary edge identities differ",
+                )
+                self.assertEqual(
+                    python_report["boundary_vertex_provenance"][name],
+                    cpp_report["boundary_vertex_provenance"][name],
+                    f"{name}: zero-inset recursive vertex provenance differs",
+                )
                 self.assertTrue(
                     py_plane["cap_reused"],
                     f"Python did not reuse the zero-inset {name} source cap",
