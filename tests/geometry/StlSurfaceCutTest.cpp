@@ -1005,13 +1005,13 @@ TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
 }
 
 
-TEST(StlIndexedSurfaceTest, RegistryRejectsAmbiguousToleranceChains)
+TEST(StlIndexedSurfaceTest, RegistryRejectsClustersWhoseDiameterWouldExceedTolerance)
 {
     ONEFLOW::StlVertexRegistry registry(1.0);
     const auto first = registry.Add({0.0, 0.0, 0.0});
-    const auto second = registry.Add({1.5, 0.0, 0.0});
-    EXPECT_NE(first, second);
-    EXPECT_THROW(registry.Add({0.75, 0.0, 0.0}), std::invalid_argument);
+    const auto merged = registry.Add({0.75, 0.0, 0.0});
+    EXPECT_EQ(first, merged);
+    EXPECT_THROW(registry.Add({1.5, 0.0, 0.0}), std::invalid_argument);
 }
 
 TEST(StlIndexedSurfaceTest, RegistryRejectsPointBridgingDistinctClusters)
