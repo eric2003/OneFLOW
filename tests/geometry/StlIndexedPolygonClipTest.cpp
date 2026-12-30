@@ -90,3 +90,69 @@ TEST(StlIndexedPolygonClipTest, SnapPolicyProjectsSourceVertexWithoutChangingIts
     ASSERT_EQ(surface.Registry().Provenance(ids[0]).size(), 2u);
     EXPECT_EQ(surface.Registry().Provenance(ids[0]).back().kind, "plane_projection");
 }
+
+TEST(StlIndexedPolygonClipTest, PlaneThroughExistingVertexReusesItsCanonicalId)
+{
+    const std::vector<ONEFLOW::StlTriangle> triangles{
+        MakeTriangle({0,0,0}, {-1,0,0}, {1,1,0})};
+    auto surface = ONEFLOW::StlIndexedSurface::FromTriangles(triangles, 1.0e-10);
+    const auto ids = surface.Triangles().front();
+    ONEFLOW::StlEdgeIntersectionCache cache;
+
+    const auto clipped = ONEFLOW::ClipStlIndexedPolygon(
+        {ids[0], ids[1], ids[2]}, surface,
+        {0,0,0}, {1,0,0}, "through_vertex", true, 1.0e-10, cache);
+
+    ASSERT_EQ(clipped.size(), 3u);
+    EXPECT_NE(std::find(clipped.begin(), clipped.end(), ids[0]), clipped.end());
+    EXPECT_EQ(surface.Registry().Size(), 3u);
+}
+
+TEST(StlIndexedPolygonClipTest, PlaneCoincidentWithSourceEdgeDoesNotCreateNewVertices)
+{
+    const std::vector<ONEFLOW::StlTriangle> triangles{
+        MakeTriangle({0,0,0}, {0,1,0}, {1,0.5,0})};
+    auto surface = ONEFLOW::StlIndexedSurface::FromTriangles(triangles, 1.0e-10);
+    const auto ids = surface.Triangles().front();
+    ONEFLOW::StlEdgeIntersectionCache cache;
+
+    const auto clipped = ONEFLOW::ClipStlIndexedPolygon(
+        {ids[0], ids[1], ids[2]}, surface,
+        {0,0,0}, {1,0,0}, "coincident_edge", false, 1.0e-10, cache);
+
+    ASSERT_EQ(clipped.size(), 2u);
+    EXPECT_EQ(surface.Registry().Size(), 3u);
+    EXPECT_TRUE(std::find(clipped.begin(), clipped.end(), ids[0]) != clipped.end());
+    EXPECT_TRUE(std::find(clipped.begin(), clipped.end(), ids[1]) != clipped.end());
+}
+
+TEST(StlIndexedPolygonClipTest, KeepNegativeUsesTheSameCanonicalIntersectionCache)
+{
+    const std::vector<ONEFLOW::StlTriangle> triangles{
+        MakeTriangle({-1,0,0}, {1,0,0}, {1,1,0}),
+        MakeTriangle({-1,0,0}, {1,1,0}, {-1,1,0})};
+    auto surface = ONEFLOW::StlIndexedSurface::FromTriangles(triangles, 1.0e-10);
+    ONEFLOW::StlEdgeIntersectionCache cache;
+    const auto ids = surface.Triangles();
+
+    const auto first = ONEFLOW::ClipStlIndexedPolygon(
+        {ids[0][0], ids[0][1], ids[0][2]}, surface,
+        {0,0,0}, {1,0,0}, "negative_half_space", false, 1.0e-10, cache);
+    const auto second = ONEFLOW::ClipStlIndexedPolygon(
+        {ids[1][0], ids[1][1], ids[1][2]}, surface,
+        {0,0,0}, {1,0,0}, "negative_half_space", false, 1.0e-10, cache);
+
+    std::vector<std::size_t> shared;
+    for (std::size_t id : first)
+        if (std::find(second.begin(), second.end(), id) != second.end())
+            shared.push_back(id);
+    bool foundSharedIntersection = false;
+    for (std::size_t id : shared)
+    {
+        const auto& point = surface.Registry().PointAt(id);
+        if (std::abs(point[0]) < 1.0e-12 && std::abs(point[1]-0.5) < 1.0e-12)
+            foundSharedIntersection = true;
+    }
+    EXPECT_TRUE(foundSharedIntersection);
+}
+
