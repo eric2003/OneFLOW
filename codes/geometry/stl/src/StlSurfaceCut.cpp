@@ -234,8 +234,13 @@ std::vector<std::array<Point,3>> TriangulateCap(
     const std::vector<Point>& loop,const Point& planeNormal,
     const Point& outward,double tolerance)
 {
-    Point reference{1,0,0};
-    if(std::abs(Dot(reference,planeNormal))>0.8) reference={0,1,0};
+    const std::array<Point, 3> axes{
+        Point{1.0, 0.0, 0.0}, Point{0.0, 1.0, 0.0}, Point{0.0, 0.0, 1.0}};
+    Point reference = axes[0];
+    for (std::size_t axis = 1; axis < axes.size(); ++axis)
+        if (std::abs(Dot(axes[axis], planeNormal)) <
+            std::abs(Dot(reference, planeNormal)))
+            reference = axes[axis];
     const Point u=Unit(Cross(reference,planeNormal),"cap projection basis");
     const Point v=Cross(planeNormal,u);
     std::vector<Point2> projected;
