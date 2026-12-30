@@ -435,6 +435,121 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                     f"Python and C++ {region} surface areas disagree",
                 )
 
+    def test_cpp_and_python_three_plane_cut_match_on_identical_source(self):
+        """Cross-check the native multi-plane path against the Python reference."""
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except (RuntimeError, FileNotFoundError) as error:
+            self.skipTest(f"Prebuilt OneFLOW_Geometry_CLI is unavailable: {error}")
+
+        planes = [
+            {"name": "left", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": True},
+            {"name": "right", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": False},
+            {"name": "upper", "point": [0.0, 0.0, 0.35], "normal": [0.0, 0.0, 1.0],
+             "keep_positive": False},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request = root / "three-plane-request.json"
+            request.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request",
+                "version": 1,
+                "planes": planes,
+                "tolerance": 1.0e-8,
+                "generate_caps": True,
+                "source_vertex_policy": "preserve",
+            }), encoding="utf-8")
+            outputs = {"python": root / "python", "cpp": root / "cpp"}
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(self.stl),
+                    "--output-directory", str(outputs["python"]),
+                    "--planes-json", str(request),
+                ]), 0)
+
+            native = subprocess.run(
+                [str(executable), "cut",
+                 "--input", str(self.stl),
+                 "--output-directory", str(outputs["cpp"]),
+                 "--planes-json", str(request)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(
+                native.returncode, 0,
+                "Native three-plane cutter failed on the Python reference input. "
+                f"stdout={native.stdout[-4000:]}; stderr={native.stderr[-4000:]}",
+            )
+
+            reports = {
+                name: json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+                for name, output in outputs.items()
+            }
+            self.assertEqual(
+                reports["python"]["counts"]["source_triangle_count"],
+                reports["cpp"]["counts"]["source_triangle_count"],
+            )
+            for plane in planes:
+                name = plane["name"]
+                py_plane = reports["python"]["cutting_planes"][name]
+                cpp_plane = reports["cpp"]["cutting_planes"][name]
+                self.assertEqual(
+                    py_plane["boundary_loop_vertex_count"],
+                    cpp_plane["boundary_loop_vertex_count"],
+                    f"{name}: boundary-loop vertex counts differ",
+                )
+                self.assertEqual(
+                    py_plane["cap_reused_from_source"],
+                    cpp_plane["cap_reused_from_source"],
+                    f"{name}: source-cap reuse decisions differ",
+                )
+                self.assertEqual(
+                    py_plane["cap_triangle_count"],
+                    cpp_plane["cap_triangle_count"],
+                    f"{name}: cap triangle counts differ",
+                )
+
+            def area(triangles):
+                total = 0.0
+                for a, b, c in triangles:
+                    ab = tuple(b[i] - a[i] for i in range(3))
+                    ac = tuple(c[i] - a[i] for i in range(3))
+                    cross = (
+                        ab[1] * ac[2] - ab[2] * ac[1],
+                        ab[2] * ac[0] - ab[0] * ac[2],
+                        ab[0] * ac[1] - ab[1] * ac[0],
+                    )
+                    total += 0.5 * math.sqrt(sum(value * value for value in cross))
+                return total
+
+            for region in ("wall", "plane_left", "plane_right", "plane_upper"):
+                py_triangles = read_stl(outputs["python"] / f"{region}.stl")
+                cpp_triangles = read_stl(outputs["cpp"] / f"{region}.stl")
+                scale = max(area(py_triangles), 1.0)
+                self.assertLessEqual(
+                    abs(area(py_triangles) - area(cpp_triangles)),
+                    scale * 2.0e-5,
+                    f"{region}: Python and C++ surface areas differ",
+                )
+
+            py_closed = read_stl(outputs["python"] / "closed_surface.stl")
+            cpp_closed = read_stl(outputs["cpp"] / "closed_surface.stl")
+            py_topology = validate_closed_genus_zero_surface(py_closed, 1.0e-8)
+            cpp_topology = validate_closed_genus_zero_surface(cpp_closed, 1.0e-8)
+            for topology in (py_topology, cpp_topology):
+                self.assertEqual(topology["euler_characteristic"], 2)
+                self.assertGreater(topology["signed_volume"], 0.0)
+            volume_scale = max(abs(py_topology["signed_volume"]), 1.0)
+            self.assertLessEqual(
+                abs(py_topology["signed_volume"] - cpp_topology["signed_volume"]),
+                volume_scale * 2.0e-5,
+                "Python and C++ three-plane retained volumes differ",
+            )
+
     def test_s_bend_cutters_are_cross_checked_on_both_generator_outputs(self):
         """Separate source-mesher differences from Python/C++ cutter differences."""
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
