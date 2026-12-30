@@ -176,10 +176,10 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
             (output / "port.stl").write_text(
-                "solid port\\n"
-                "facet normal 0 0 1\\nouter loop\\n"
-                "vertex 0 0 0\\nvertex 1 0 0\\nvertex 0 1 0\\n"
-                "endloop\\nendfacet\\nendsolid port\\n",
+                "solid port\n"
+                "facet normal 0 0 1\nouter loop\n"
+                "vertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\n"
+                "endloop\nendfacet\nendsolid port\n",
                 encoding="ascii",
             )
             reference = {
