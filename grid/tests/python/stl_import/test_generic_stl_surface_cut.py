@@ -564,6 +564,108 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 "Python and C++ three-plane retained volumes differ",
             )
 
+    def test_cpp_and_python_zero_inset_reuse_the_same_source_caps(self):
+        """Zero-inset parity must reuse the original terminal caps in both cutters."""
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except (RuntimeError, FileNotFoundError) as error:
+            self.skipTest(f"Prebuilt OneFLOW_Geometry_CLI is unavailable: {error}")
+
+        xs = [point[0] for triangle in self.source for point in triangle]
+        left_x, right_x = min(xs), max(xs)
+        planes = [
+            {"name": "left", "point": [left_x, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": True,
+             "boundary": {"subregion_name": "left_port", "parent_region": "inflow"}},
+            {"name": "right", "point": [right_x, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": False,
+             "boundary": {"subregion_name": "right_port", "parent_region": "outflow"}},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request = root / "zero-inset-request.json"
+            request.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request",
+                "version": 1,
+                "planes": planes,
+                "tolerance": 1.0e-8,
+                "generate_caps": True,
+                "source_vertex_policy": "preserve",
+            }), encoding="utf-8")
+            outputs = {"python": root / "python", "cpp": root / "cpp"}
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(self.stl),
+                    "--output-directory", str(outputs["python"]),
+                    "--planes-json", str(request),
+                ]), 0)
+
+            native = subprocess.run(
+                [str(executable), "cut-request",
+                 "--input", str(self.stl),
+                 "--output-directory", str(outputs["cpp"]),
+                 "--request", str(request)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(
+                native.returncode, 0,
+                "Native zero-inset cutter failed on the Python reference input. "
+                f"stdout={native.stdout[-4000:]}; stderr={native.stderr[-4000:]}",
+            )
+
+            python_report = json.loads(
+                (outputs["python"] / "cut_report.json").read_text(encoding="utf-8")
+            )
+            cpp_report = json.loads(
+                (outputs["cpp"] / "cut_report.json").read_text(encoding="utf-8")
+            )
+            cpp_manifest = json.loads(
+                (outputs["cpp"] / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                python_report["counts"]["source_triangle_count"],
+                cpp_report["source_triangle_count"],
+            )
+            for plane in planes:
+                name = plane["name"]
+                py_plane = python_report["cutting_planes"][name]
+                cpp_plane = cpp_manifest["cutting_planes"][name]
+                self.assertTrue(
+                    py_plane["cap_reused"],
+                    f"Python did not reuse the zero-inset {name} source cap",
+                )
+                self.assertTrue(
+                    cpp_plane["cap_reused_from_source"],
+                    f"C++ did not reuse the zero-inset {name} source cap",
+                )
+                self.assertEqual(
+                    py_plane["loop_vertex_count"],
+                    cpp_plane["boundary_loop_vertex_count"],
+                    f"{name}: zero-inset boundary-loop vertex counts differ",
+                )
+                self.assertEqual(
+                    py_plane["cap_triangle_count"],
+                    cpp_plane["cap_triangle_count"],
+                    f"{name}: zero-inset source-cap triangle counts differ",
+                )
+
+            python_closed = read_stl(outputs["python"] / "closed_surface.stl")
+            cpp_closed = read_stl(outputs["cpp"] / "closed_surface.stl")
+            python_topology = validate_closed_genus_zero_surface(python_closed, 1.0e-8)
+            cpp_topology = validate_closed_genus_zero_surface(cpp_closed, 1.0e-8)
+            for topology in (python_topology, cpp_topology):
+                self.assertEqual(topology["euler_characteristic"], 2)
+                self.assertGreater(topology["signed_volume"], 0.0)
+            volume_scale = max(abs(python_topology["signed_volume"]), 1.0)
+            self.assertLessEqual(
+                abs(python_topology["signed_volume"] - cpp_topology["signed_volume"]),
+                volume_scale * 2.0e-5,
+                "Python and C++ zero-inset retained volumes differ",
+            )
+
     def test_s_bend_cutters_are_cross_checked_on_both_generator_outputs(self):
         """Separate source-mesher differences from Python/C++ cutter differences."""
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
