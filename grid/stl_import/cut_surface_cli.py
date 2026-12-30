@@ -201,6 +201,8 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         "closed_surface_is_closed": result["closed_surface_is_closed"],
         "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": result["planes"],
+        "boundary_vertex_ids": result["boundary_vertex_ids"],
+        "boundary_edge_ids": result["boundary_edge_ids"],
         "boundary_vertex_provenance": result["boundary_vertex_provenance"],
         "port_parent_regions": cap_regions if assignment_by_plane else None,
         "boundary_mapping_present": bool(assignment_by_plane),
