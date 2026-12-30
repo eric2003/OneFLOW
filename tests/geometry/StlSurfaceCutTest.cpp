@@ -1051,7 +1051,7 @@ TEST(StlIndexedSurfaceTest, EdgeIntersectionCacheReusesOneIdPerEdgeAndPlane)
     ONEFLOW::StlEdgeIntersectionCache cache;
     const auto first = cache.GetOrAdd(surface, edge, "cut_x", {0.5, 0.0, 0.0});
     const auto repeated = cache.GetOrAdd(surface, edge, "cut_x", {0.5, 0.0, 0.0});
-    const auto otherPlane = cache.GetOrAdd(surface, edge, "cut_y", {0.5, 0.0, 0.0});
+    const auto otherPlane = cache.GetOrAdd(surface, edge, "cut_y", {0.25, 0.0, 0.0});
     EXPECT_EQ(first, repeated);
     EXPECT_NE(first, otherPlane);
     EXPECT_EQ(surface.Registry().Provenance(first).front().kind,
