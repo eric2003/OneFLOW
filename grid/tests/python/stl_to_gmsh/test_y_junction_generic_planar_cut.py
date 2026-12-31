@@ -465,25 +465,59 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
                          "set ONEFLOW_RUN_GMSH_TESTS=1 to run the Gmsh integration route")
-    def test_default_inset_cut_audits_source_edge_intersections(self) -> None:
-        diagnostics=os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
-        context=tempfile.TemporaryDirectory(prefix="oneflow-y-junction-default-inset-") if not diagnostics else None
+    def test_default_zero_inset_cut_audits_source_port_boundary_topology(self) -> None:
+        diagnostics = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+        context = (
+            tempfile.TemporaryDirectory(prefix="oneflow-y-junction-zero-inset-")
+            if not diagnostics else None
+        )
         try:
-            workspace=Path(diagnostics)/"crawford_y_junction_default_inset" if diagnostics else Path(context.name)
-            workspace.mkdir(parents=True,exist_ok=True)
-            mesh=MODULE.run_case(workspace,gmsh="gmsh",flow_configuration="dividing",
-                cut_inset_diameter_factor=MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR,timeout_seconds=120.0)
-            report_path=workspace/"results"/"crawford_2005_y_junction_dividing.generic_planar_cut.route-report.json"
-            self.assertTrue(mesh.is_file()); report=json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["cut_inset_diameter_factor"],MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR)
-            self.assertEqual(set(report["port_boundary_topology"]),set(MODULE.LEG_IDS))
-            for port,topology in report["port_boundary_topology"].items():
-                self.assertTrue(topology["passed"],f"{port}: {topology}")
-                self.assertEqual(topology["validation_mode"],"source_edge_intersection_provenance")
-                self.assertGreater(topology["boundary_vertex_count"],0)
-                self.assertEqual(topology["unique_boundary_vertex_count"],topology["boundary_vertex_count"])
+            workspace = (
+                Path(diagnostics) / "crawford_y_junction_zero_inset"
+                if diagnostics else Path(context.name)
+            )
+            workspace.mkdir(parents=True, exist_ok=True)
+            mesh = MODULE.run_case(
+                workspace,
+                gmsh="gmsh",
+                flow_configuration="dividing",
+                cut_inset_diameter_factor=MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR,
+                timeout_seconds=120.0,
+            )
+            report_path = (
+                workspace / "results"
+                / "crawford_2005_y_junction_dividing.generic_planar_cut.route-report.json"
+            )
+            self.assertTrue(mesh.is_file())
+            self.assertTrue(report_path.is_file())
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["cut_inset_diameter_factor"], 0.0)
+            self.assertEqual(set(report["port_boundary_topology"]), set(MODULE.LEG_IDS))
+            for port, topology in report["port_boundary_topology"].items():
+                with self.subTest(port=port):
+                    self.assertTrue(topology["passed"], f"{port}: {topology}")
+                    self.assertEqual(
+                        topology["schema"],
+                        "oneflow.port-boundary-topology-comparison",
+                    )
+                    self.assertEqual(topology["expected_feature_vertex_count"], 16)
+                    self.assertEqual(topology["source_feature_vertex_count"], 16)
+                    self.assertEqual(topology["cut_preserved_feature_vertex_count"], 16)
+                    self.assertEqual(topology["source_boundary_vertex_count"], 16)
+                    self.assertEqual(topology["cut_boundary_vertex_count"], 16)
+                    self.assertEqual(
+                        topology["source_boundary_edge_count"],
+                        topology["cut_boundary_edge_count"],
+                    )
+                    self.assertEqual(topology["additional_boundary_vertex_count"], 0)
+                    self.assertEqual(topology["edge_subdivision_vertex_count"], 0)
+                    self.assertEqual(topology["off_perimeter_vertex_count"], 0)
+                    self.assertEqual(topology["missing_feature_vertices"], [])
+                    self.assertEqual(topology["unmatched_cut_boundary_vertices"], [])
+                    self.assertEqual(topology["unexplained_cut_boundary_edges"], [])
         finally:
-            if context is not None: context.cleanup()
+            if context is not None:
+                context.cleanup()
 
     def _run_generic_gmsh_modes(self, workspace_root: Path) -> None:
         for configuration in ("dividing", "combining"):
