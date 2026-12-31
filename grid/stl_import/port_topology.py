@@ -103,110 +103,207 @@ def _boundary_graph(
 
 
 
-def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_name: str,
-                                     plane_point: Point, plane_normal: Point,
-                                     tolerance: float) -> dict:
-    """Require inset-loop vertices to lie on the cut plane with source-edge lineage."""
-    if not isinstance(boundary_vertices,list) or not boundary_vertices:
-        return {"schema":"oneflow.cut-boundary-provenance-validation","version":1,
-                "validation_mode":"source_edge_intersection_provenance","passed":False,
-                "boundary_vertex_count":0,"errors":["boundary vertex provenance is missing or empty"]}
-    if len(plane_point)!=3 or len(plane_normal)!=3: raise ValueError("cut plane point and normal must each contain three coordinates")
-    length=math.sqrt(sum(float(v)**2 for v in plane_normal))
-    if not math.isfinite(length) or length<=0 or not math.isfinite(tolerance) or tolerance<=0:
+def validate_cut_boundary_provenance(
+    boundary_vertices: list[dict], *, plane_name: str,
+    plane_point: Point, plane_normal: Point, tolerance: float,
+    source_edge_records: list[dict] | None = None,
+    source_edge_count: int | None = None,
+) -> dict:
+    """Validate cut-plane lineage against the original indexed STL edge table."""
+    errors: list[str] = []
+    if not isinstance(boundary_vertices, list) or not boundary_vertices:
+        return {
+            "schema": "oneflow.cut-boundary-provenance-validation",
+            "version": 2,
+            "validation_mode": "source_edge_intersection_provenance",
+            "passed": False,
+            "boundary_vertex_count": 0,
+            "errors": ["boundary vertex provenance is missing or empty"],
+        }
+    if len(plane_point) != 3 or len(plane_normal) != 3:
+        raise ValueError("cut plane point and normal must each contain three coordinates")
+    length = math.sqrt(sum(float(value) ** 2 for value in plane_normal))
+    if not math.isfinite(length) or length <= 0 or not math.isfinite(tolerance) or tolerance <= 0:
         raise ValueError("cut plane normal and tolerance must be finite and positive")
-    normal=tuple(float(v)/length for v in plane_normal); origin=tuple(float(v) for v in plane_point)
-    errors=[]; ids=set(); roots=Counter(); kinds=Counter()
-    def visit(node,label,represented_point=None):
-        if not isinstance(node,dict):
+    normal = tuple(float(value) / length for value in plane_normal)
+    origin = tuple(float(value) for value in plane_point)
+
+    if not isinstance(source_edge_count, int) or source_edge_count < 0:
+        errors.append("source edge count is missing or invalid")
+        source_edge_count = 0
+    edge_table: dict[int, tuple[int, int]] = {}
+    if not isinstance(source_edge_records, list):
+        errors.append("referenced source edge records are missing")
+    else:
+        for index, record in enumerate(source_edge_records):
+            if not isinstance(record, dict):
+                errors.append(f"source edge record {index} is malformed")
+                continue
+            edge_id = record.get("edge_id")
+            endpoints = record.get("vertex_ids")
+            if not isinstance(edge_id, int) or edge_id < 0 or edge_id >= source_edge_count:
+                errors.append(f"source edge record {index} has an out-of-range edge ID")
+                continue
+            if (not isinstance(endpoints, list) or len(endpoints) != 2
+                    or any(not isinstance(value, int) or value < 0 for value in endpoints)
+                    or endpoints[0] == endpoints[1]):
+                errors.append(f"source edge {edge_id} has invalid endpoint vertex IDs")
+                continue
+            if edge_id in edge_table:
+                errors.append(f"duplicate source edge record {edge_id}")
+                continue
+            edge_table[edge_id] = tuple(sorted(endpoints))
+
+    ids: set[int] = set()
+    roots: Counter = Counter()
+    kinds: Counter = Counter()
+
+    def visit(node, label, represented_point=None):
+        if not isinstance(node, dict):
             errors.append(f"{label}: malformed provenance node")
             return
-        # A vertex wrapper carries the coordinate represented by its origins.
-        if "kind" not in node and isinstance(node.get("origins"),list):
-            point=node.get("point")
-            if not isinstance(point,list) or len(point)!=3:
-                errors.append(f"{label}: parent vertex has no three-dimensional coordinate")
-                point=None
+        if "kind" not in node and isinstance(node.get("origins"), list):
+            point = node.get("point")
+            parent_point = None
+            if (isinstance(point, list) and len(point) == 3
+                    and all(isinstance(value, (int, float)) and math.isfinite(float(value)) for value in point)):
+                parent_point = tuple(float(value) for value in point)
+            else:
+                errors.append(f"{label}: parent vertex has no valid three-dimensional coordinate")
             for provenance_origin in node["origins"]:
-                visit(provenance_origin,label,point)
+                visit(provenance_origin, label, parent_point)
             return
-        kind=node.get("kind")
-        if kind not in {"source_vertex","edge_plane_intersection","plane_projection"}:
+
+        kind = node.get("kind")
+        if kind not in {"source_vertex", "edge_plane_intersection", "plane_projection"}:
             errors.append(f"{label}: unsupported provenance kind {kind!r}")
             return
-        kinds[kind]+=1
-        if kind=="source_vertex":
-            occurrence=node.get("source_occurrence")
-            if not isinstance(occurrence,list) or len(occurrence)!=2 or any(
-                not isinstance(value,int) or value<0 for value in occurrence
+        kinds[kind] += 1
+        if kind == "source_vertex":
+            occurrence = node.get("source_occurrence")
+            if not isinstance(occurrence, list) or len(occurrence) != 2 or any(
+                not isinstance(value, int) or value < 0 for value in occurrence
             ):
                 errors.append(f"{label}: source vertex has no valid source occurrence")
             return
-        if node.get("plane_name")!=plane_name:
+        if node.get("plane_name") != plane_name:
             errors.append(f"{label}: {kind} belongs to plane {node.get('plane_name')!r}, not {plane_name!r}")
-        parents=node.get("parents",[])
-        if kind=="edge_plane_intersection":
-            edge=node.get("intersected_edge_id")
-            source_edge=node.get("source_edge_id")
-            if not isinstance(edge,int) or edge<0:
+
+        parents = node.get("parents", [])
+        if kind == "edge_plane_intersection":
+            edge_id = node.get("intersected_edge_id")
+            source_edge_id = node.get("source_edge_id")
+            if not isinstance(edge_id, int) or edge_id < 0:
                 errors.append(f"{label}: edge intersection has no valid indexed edge ID")
-            if source_edge is not None and (
-                not isinstance(source_edge,int) or source_edge<0 or source_edge!=edge
-            ):
-                errors.append(f"{label}: source edge ID does not match its indexed source edge")
-            if not isinstance(parents,list) or len(parents)!=2:
+            if not isinstance(parents, list) or len(parents) != 2:
                 errors.append(f"{label}: edge intersection must have two endpoint parents")
                 return
-            parent_points=[]
+
+            parent_points = []
+            parent_ids = []
             for parent in parents:
-                if not isinstance(parent,dict) or not isinstance(parent.get("point"),list) or len(parent["point"])!=3:
-                    errors.append(f"{label}: edge intersection parent has no three-dimensional coordinate")
+                if not isinstance(parent, dict):
+                    errors.append(f"{label}: edge intersection parent is malformed")
                     continue
-                parent_points.append(tuple(float(v) for v in parent["point"]))
-            if len(parent_points)==2:
-                first,second=parent_points
-                if math.dist(first,second)<=tolerance:
+                parent_id = parent.get("vertex_id")
+                if not isinstance(parent_id, int) or parent_id < 0:
+                    errors.append(f"{label}: edge intersection parent has no valid vertex ID")
+                else:
+                    parent_ids.append(parent_id)
+                point = parent.get("point")
+                if (not isinstance(point, list) or len(point) != 3
+                        or any(not isinstance(value, (int, float)) or not math.isfinite(float(value)) for value in point)):
+                    errors.append(f"{label}: edge intersection parent has no valid three-dimensional coordinate")
+                    continue
+                parent_points.append(tuple(float(value) for value in point))
+
+            if source_edge_id is not None:
+                if not isinstance(source_edge_id, int) or source_edge_id < 0 or source_edge_id != edge_id:
+                    errors.append(f"{label}: source edge ID does not match its indexed edge")
+                elif source_edge_id >= source_edge_count:
+                    errors.append(f"{label}: source edge ID is outside the original source edge table")
+                else:
+                    recorded = edge_table.get(source_edge_id)
+                    if recorded is None:
+                        errors.append(f"{label}: source edge record {source_edge_id} is missing")
+                    elif len(parent_ids) == 2 and tuple(sorted(parent_ids)) != recorded:
+                        errors.append(f"{label}: parent vertex IDs do not match source edge {source_edge_id}")
+            elif isinstance(edge_id, int) and edge_id < source_edge_count:
+                errors.append(f"{label}: original source edge {edge_id} is incorrectly marked as generated")
+
+            if len(parent_points) == 2:
+                first, second = parent_points
+                edge_length = math.dist(first, second)
+                if edge_length <= tolerance:
                     errors.append(f"{label}: edge intersection parents do not define a nonzero edge")
-                if represented_point is not None:
-                    direction=tuple(second[a]-first[a] for a in range(3))
-                    length2=sum(v*v for v in direction)
-                    parameter=sum((represented_point[a]-first[a])*direction[a] for a in range(3))/length2 if length2 else math.inf
-                    projection=tuple(first[a]+parameter*direction[a] for a in range(3)) if math.isfinite(parameter) else first
-                    if not math.isfinite(parameter) or parameter < -tolerance/math.sqrt(length2) or parameter > 1.0+tolerance/math.sqrt(length2) or math.dist(represented_point,projection)>2*tolerance:
+                elif represented_point is not None:
+                    direction = tuple(second[axis] - first[axis] for axis in range(3))
+                    length2 = sum(value * value for value in direction)
+                    parameter = sum((represented_point[axis] - first[axis]) * direction[axis] for axis in range(3)) / length2
+                    projection = tuple(first[axis] + parameter * direction[axis] for axis in range(3))
+                    if (parameter < -tolerance / edge_length or parameter > 1.0 + tolerance / edge_length
+                            or math.dist(represented_point, projection) > 2 * tolerance):
                         errors.append(f"{label}: intersection point is not on its recorded parent edge")
-                    plane_distance=abs(sum((represented_point[a]-origin[a])*normal[a] for a in range(3)))
-                    if plane_distance>2*tolerance:
+                    plane_distance = abs(sum((represented_point[axis] - origin[axis]) * normal[axis] for axis in range(3)))
+                    if plane_distance > 2 * tolerance:
                         errors.append(f"{label}: intersection point is not on its recorded cut plane")
             for parent in parents:
-                visit(parent,label)
+                visit(parent, label)
             return
-        if parents and not isinstance(parents,list):
+
+        if parents and not isinstance(parents, list):
             errors.append(f"{label}: {kind} parents are malformed")
             return
         for parent in parents:
-            visit(parent,label)
-    for i,vertex in enumerate(boundary_vertices):
-        label=f"boundary vertex {i}"
-        if not isinstance(vertex,dict): errors.append(f"{label}: malformed vertex record"); continue
-        vid=vertex.get("vertex_id"); point=vertex.get("point"); origins=vertex.get("origins")
-        if not isinstance(vid,int) or vid<0: errors.append(f"{label}: missing indexed vertex ID")
-        elif vid in ids: errors.append(f"{label}: duplicate indexed vertex ID {vid}")
-        else: ids.add(vid)
-        if not isinstance(point,list) or len(point)!=3: errors.append(f"{label}: missing three-dimensional coordinate")
+            visit(parent, label)
+
+    for index, vertex in enumerate(boundary_vertices):
+        label = f"boundary vertex {index}"
+        if not isinstance(vertex, dict):
+            errors.append(f"{label}: malformed vertex record")
+            continue
+        vertex_id = vertex.get("vertex_id")
+        point = vertex.get("point")
+        origins = vertex.get("origins")
+        if not isinstance(vertex_id, int) or vertex_id < 0:
+            errors.append(f"{label}: missing indexed vertex ID")
+        elif vertex_id in ids:
+            errors.append(f"{label}: duplicate indexed vertex ID {vertex_id}")
         else:
-            distance=abs(sum((float(point[a])-origin[a])*normal[a] for a in range(3)))
-            if not math.isfinite(distance) or distance>2*tolerance:
+            ids.add(vertex_id)
+        valid_point = (
+            isinstance(point, list) and len(point) == 3
+            and all(isinstance(value, (int, float)) and math.isfinite(float(value)) for value in point)
+        )
+        if not valid_point:
+            errors.append(f"{label}: missing valid three-dimensional coordinate")
+        else:
+            distance = abs(sum((float(point[axis]) - origin[axis]) * normal[axis] for axis in range(3)))
+            if distance > 2 * tolerance:
                 errors.append(f"{label}: distance to {plane_name} is {distance:.12g}, above {2*tolerance:.12g}")
-        if not isinstance(origins,list) or not origins: errors.append(f"{label}: no geometric provenance was recorded"); continue
+        if not isinstance(origins, list) or not origins:
+            errors.append(f"{label}: no geometric provenance was recorded")
+            continue
         for node in origins:
-            if isinstance(node,dict): roots[str(node.get("kind"))]+=1
-            visit(node,label,tuple(float(value) for value in point) if isinstance(point,list) and len(point)==3 else None)
-    return {"schema":"oneflow.cut-boundary-provenance-validation","version":1,
-            "validation_mode":"source_edge_intersection_provenance","plane_name":plane_name,
-            "boundary_vertex_count":len(boundary_vertices),"unique_boundary_vertex_count":len(ids),
-            "root_provenance_kind_counts":dict(sorted(roots.items())),
-            "recursive_provenance_kind_counts":dict(sorted(kinds.items())),
-            "passed":not errors and len(ids)==len(boundary_vertices),"errors":errors,"tolerance":tolerance}
+            if isinstance(node, dict):
+                roots[str(node.get("kind"))] += 1
+            visit(node, label, tuple(float(value) for value in point) if valid_point else None)
+
+    return {
+        "schema": "oneflow.cut-boundary-provenance-validation",
+        "version": 2,
+        "validation_mode": "source_edge_intersection_provenance",
+        "plane_name": plane_name,
+        "boundary_vertex_count": len(boundary_vertices),
+        "unique_boundary_vertex_count": len(ids),
+        "source_edge_count": source_edge_count,
+        "referenced_source_edge_count": len(edge_table),
+        "root_provenance_kind_counts": dict(sorted(roots.items())),
+        "recursive_provenance_kind_counts": dict(sorted(kinds.items())),
+        "passed": not errors and len(ids) == len(boundary_vertices),
+        "errors": errors,
+        "tolerance": tolerance,
+    }
 
 
 def compare_port_boundary_topology(
