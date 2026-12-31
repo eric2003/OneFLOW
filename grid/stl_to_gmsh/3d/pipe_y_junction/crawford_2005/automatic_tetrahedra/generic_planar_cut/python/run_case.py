@@ -374,6 +374,8 @@ def run_case(
                 plane_name=port, plane_point=tuple(float(v) for v in plane["point"]),
                 plane_normal=tuple(float(v) for v in plane["normal"]),
                 tolerance=CUT_TOLERANCE_MM,
+                source_edge_records=cut_summary.get("source_edge_records"),
+                source_edge_count=cut_summary.get("source_edge_count"),
             )
         port_topology_reports[port] = topology_report
         if not topology_report["passed"]:
