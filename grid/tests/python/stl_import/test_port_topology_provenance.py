@@ -41,6 +41,8 @@ class CutBoundaryProvenanceTest(unittest.TestCase):
             plane_point=(0.5, 0.0, 0.0),
             plane_normal=(1.0, 0.0, 0.0),
             tolerance=1.0e-8,
+            source_edge_records=[{"edge_id": 7, "vertex_ids": [2, 9]}],
+            source_edge_count=8,
         )
 
     def test_accepts_intersection_on_recorded_parent_edge_and_plane(self):
@@ -51,6 +53,35 @@ class CutBoundaryProvenanceTest(unittest.TestCase):
         report = self._validate(_boundary(source_edge_id=8))
         self.assertFalse(report["passed"])
         self.assertTrue(any("source edge ID" in error for error in report["errors"]))
+
+    def test_rejects_source_edge_record_with_wrong_endpoint_pair(self):
+        report = validate_cut_boundary_provenance(
+            _boundary(), plane_name="port", plane_point=(0.5, 0.0, 0.0),
+            plane_normal=(1.0, 0.0, 0.0), tolerance=1.0e-8,
+            source_edge_records=[{"edge_id": 7, "vertex_ids": [2, 10]}],
+            source_edge_count=8,
+        )
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("do not match source edge" in error for error in report["errors"]))
+
+    def test_rejects_missing_source_edge_record(self):
+        report = validate_cut_boundary_provenance(
+            _boundary(), plane_name="port", plane_point=(0.5, 0.0, 0.0),
+            plane_normal=(1.0, 0.0, 0.0), tolerance=1.0e-8,
+            source_edge_records=[], source_edge_count=8,
+        )
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("record 7 is missing" in error for error in report["errors"]))
+
+    def test_rejects_source_edge_id_outside_source_edge_table(self):
+        report = validate_cut_boundary_provenance(
+            _boundary(edge_id=8, source_edge_id=8), plane_name="port",
+            plane_point=(0.5, 0.0, 0.0), plane_normal=(1.0, 0.0, 0.0),
+            tolerance=1.0e-8, source_edge_records=[],
+            source_edge_count=8,
+        )
+        self.assertFalse(report["passed"])
+        self.assertTrue(any("outside the original source edge table" in error for error in report["errors"]))
 
     def test_rejects_intersection_not_on_recorded_parent_edge(self):
         report = self._validate(_boundary(point=(0.5, 0.2, 0.0)))
