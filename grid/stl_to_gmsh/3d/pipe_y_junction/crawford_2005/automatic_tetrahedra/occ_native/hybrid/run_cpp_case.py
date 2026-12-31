@@ -26,9 +26,13 @@ def run_case(case_directory: Path, **kwargs):
         report = json.loads(report_path.read_text(encoding="utf-8"))
         if report.get("implementation") != "cpp" or report.get("validated") is not True:
             raise RuntimeError(f"native CORE report is invalid: {report_path}")
+        report["implementation"] = "hybrid"
+        report["implementation_id"] = "pipe_y_junction.crawford_2005.occ_native.hybrid"
         roles = report.get("port_boundary_roles", {})
         if set(roles) != {"leg_1", "leg_2", "leg_3"}:
             raise RuntimeError(f"Python hybrid contract check failed: {roles}")
+        report["hybrid_python_contract_validation"] = True
+        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return meshes
 
 def main():
