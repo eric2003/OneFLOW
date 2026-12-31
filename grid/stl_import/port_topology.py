@@ -127,8 +127,8 @@ def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_nam
             if not isinstance(point,list) or len(point)!=3:
                 errors.append(f"{label}: parent vertex has no three-dimensional coordinate")
                 point=None
-            for origin in node["origins"]:
-                visit(origin,label,point)
+            for provenance_origin in node["origins"]:
+                visit(provenance_origin,label,point)
             return
         kind=node.get("kind")
         if kind not in {"source_vertex","edge_plane_intersection","plane_projection"}:
