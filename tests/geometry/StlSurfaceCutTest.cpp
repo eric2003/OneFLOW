@@ -790,6 +790,8 @@ TEST(StlSurfaceCutTest, ReadsGeometryOnlyVersionedJsonRequest)
         ASSERT_TRUE(config.good());
         config << R"({
             "schema": "oneflow.generic-multi-plane-cut-request", "version": 1,
+            "source_vertex_policy": "snap",
+            "regenerate_coincident_caps": true,
             "planes": [
                 {"name": "left", "point": [0,0,0], "normal": [1,0,0]},
                 {"name": "right", "point": [1,0,0], "normal": [1,0,0], "keep_positive": false}
@@ -799,6 +801,8 @@ TEST(StlSurfaceCutTest, ReadsGeometryOnlyVersionedJsonRequest)
     const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
     std::filesystem::remove(configPath);
     EXPECT_EQ(request.planes.size(), 2u);
+    EXPECT_EQ(request.sourceVertexPolicy, "snap");
+    EXPECT_TRUE(request.regenerateCoincidentCaps);
     EXPECT_TRUE(ONEFLOW::GetStlCutRegionAssignments(request).empty());
     EXPECT_NO_THROW(request.Validate());
 }

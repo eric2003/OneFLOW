@@ -96,6 +96,17 @@ plane caps and closed surface, but deliberately omits the CFD
 and legacy per-plane `subregion` / `parent_region` fields remain readable for
 compatibility, but new Python and C++ writers emit only the nested form.
 
+Two optional request-level numerical controls are also supported:
+`source_vertex_policy` accepts `preserve` (default) or `snap`. In
+`snap` mode, vertices within the configured plane tolerance are projected
+onto each cutting plane; generated intersection vertices are projected in
+either mode to maintain a consistent plane boundary.
+`regenerate_coincident_caps` defaults to false. When true, a complete
+coplanar source cap is removed from the retained surface but its perimeter is
+kept, and a new cap is triangulated from that perimeter. This is useful when
+the cut plane must define the exact output end face rather than reuse the
+source cap triangulation.
+
 The C++ `cut-request` command reads this format directly.
 `cut-three` is a T-junction compatibility adapter that accepts the same
 request format while retaining its case-specific three-port checks.

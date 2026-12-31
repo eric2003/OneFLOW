@@ -53,7 +53,8 @@
       "Create distinct Gmsh Physical Surface groups named wall, inflow and outflow and a fluid_domain Physical Volume.",
       "Use the 30-degree inlet-plane cylinder fixture to verify that an oblique plane/cylinder intersection produces an elliptical inlet loop (major/minor ratio approximately 1.1547) while the perpendicular outlet remains circular.",
       "Pass the clipped and capped STL plus checksum-bound region manifest through the region-aware Gmsh converter and verify non-empty wall/inflow/outflow/fluid_domain Physical Groups.",
-      "Register the generated oblique-cut MSH as an existing-mesh validation input; hand it to the shared Gmsh-to-CGNS-to-OneFLOW-to-CFD workflow without rerunning the mesh producer."
+      "Register the generated oblique-cut MSH as an existing-mesh validation input; hand it to the shared Gmsh-to-CGNS-to-OneFLOW-to-CFD workflow without rerunning the mesh producer.",
+      "Honor the shared request-level source_vertex_policy (preserve or snap) and regenerate_coincident_caps controls in both Python and native C++ execution."
     ],
     "limitations": [
       "One boundary loop per cutting plane.",
@@ -128,6 +129,18 @@
       "reference": "ObliqueCylinderCutDialogTest.test_existing_mesh_is_handed_to_mesh_to_cfd_validation",
       "status": "not_run",
       "scope": "tools/oneflow_gui/test_oblique_cylinder_cut_dialog.py; Confirms the GUI passes the generated MSH, project root and oblique mesh validation Case ID to MeshValidationDialog."
+    },
+    {
+      "kind": "google_test",
+      "reference": "StlSurfaceCutTest.RegeneratesCompleteCoincidentSourceCapWhenRequested",
+      "status": "not_run",
+      "scope": "tests/geometry/StlSurfaceCutTest.cpp; Confirms a complete coplanar source cap is removed and regenerated from the retained side-surface perimeter."
+    },
+    {
+      "kind": "google_test",
+      "reference": "StlSurfaceCutTest.SnapPolicyProjectsNearPlaneSourceVertices",
+      "status": "not_run",
+      "scope": "tests/geometry/StlSurfaceCutTest.cpp; Confirms near-plane source vertices are projected onto the configured cut plane under snap policy."
     }
   ],
   "execution_boundary": {
