@@ -54,7 +54,7 @@ class CutBoundaryProvenanceTest(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertTrue(any("source edge ID" in error for error in report["errors"]))
 
-    def test_accepts_generated_edge_with_source_edge_ancestor_chain(self):
+    def test_accepts_generated_edge_without_source_edge_record(self):
         report = self._validate(_boundary(edge_id=8, source_edge_id=None))
         self.assertTrue(report["passed"], report["errors"])
 
