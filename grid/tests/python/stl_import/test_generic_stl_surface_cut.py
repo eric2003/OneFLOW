@@ -517,9 +517,19 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                     f"{name}: indexed boundary vertex identities differ",
                 )
                 self.assertEqual(
+                    cpp_report["boundary_vertex_ids"][name],
+                    cpp_plane["boundary_vertex_ids"],
+                    f"{name}: C++ report and manifest vertex identities differ",
+                )
+                self.assertEqual(
                     python_report["boundary_edge_ids"][name],
                     cpp_plane["boundary_edge_ids"],
                     f"{name}: indexed boundary edge identities differ",
+                )
+                self.assertEqual(
+                    cpp_report["boundary_edge_ids"][name],
+                    cpp_plane["boundary_edge_ids"],
+                    f"{name}: C++ report and manifest edge identities differ",
                 )
                 self.assertEqual(
                     python_report["boundary_vertex_provenance"][name],
@@ -654,9 +664,19 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                     f"{name}: zero-inset boundary vertex identities differ",
                 )
                 self.assertEqual(
+                    cpp_report["boundary_vertex_ids"][name],
+                    cpp_plane["boundary_vertex_ids"],
+                    f"{name}: zero-inset C++ report and manifest vertex identities differ",
+                )
+                self.assertEqual(
                     python_report["boundary_edge_ids"][name],
                     cpp_plane["boundary_edge_ids"],
                     f"{name}: zero-inset boundary edge identities differ",
+                )
+                self.assertEqual(
+                    cpp_report["boundary_edge_ids"][name],
+                    cpp_plane["boundary_edge_ids"],
+                    f"{name}: zero-inset C++ report and manifest edge identities differ",
                 )
                 self.assertEqual(
                     python_report["boundary_vertex_provenance"][name],

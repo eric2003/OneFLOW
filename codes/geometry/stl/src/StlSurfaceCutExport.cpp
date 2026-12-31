@@ -244,9 +244,13 @@ StlCutExportSummary ExportStlCutResult(
     for (const auto& [planeName, planeResult] : result.planeResults)
         report["counts"]["cut_plane_cap_triangle_counts"][planeName] =
             planeResult.cap.triangles.size();
+    report["boundary_vertex_ids"] = Json::object();
+    report["boundary_edge_ids"] = Json::object();
     report["boundary_vertex_provenance"] = Json::object();
     for (const auto& [planeName, planeResult] : result.planeResults)
     {
+        report["boundary_vertex_ids"][planeName] = planeResult.boundaryVertexIds;
+        report["boundary_edge_ids"][planeName] = planeResult.boundaryEdgeIds;
         Json vertices = Json::array();
         std::function<Json(const StlCutBoundaryVertex&)> serializeVertex;
         std::function<Json(const StlCutVertexOrigin&)> serializeOrigin;
