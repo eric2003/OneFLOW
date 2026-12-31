@@ -18,6 +18,7 @@
 #include "RectangularCBendDiffuserGeometryCLI.h"
 #include "VariableSectionPipeGeometryCLI.h"
 #include "OECDNEAVattenfallTeeGeometryCLI.h"
+#include "CrawfordYJunctionGeometryCLI.h"
 #include "CircularTeeGeometryCLI.h"
 #include "SquarePipeTeeGeometryCLI.h"
 #include <algorithm>
@@ -3135,6 +3136,8 @@ int run_oecd_nea_vattenfall_case(
 
 int main(int argc,char** argv){
  try{
+  if(argc>1 && std::string(argv[1])=="crawford-y-junction-geometry")
+    return RunCrawfordYJunctionGeometryCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-occ-native-case")
     return run_oecd_nea_vattenfall_case(argc,argv,"occ_native");
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-occ-to-stl-case")

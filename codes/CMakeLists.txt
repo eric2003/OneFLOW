@@ -553,6 +553,8 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OECDNEAVattenfallTeeGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/CrawfordYJunctionGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/CrawfordYJunctionGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/CircularTeeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/CircularTeeGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.cpp
