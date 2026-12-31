@@ -994,7 +994,28 @@ def _cut_closed_surface(
         for ids in closed_ids
     ]
     used_side_vertices = {vertex_id for ids in side_ids for vertex_id in ids}
+
+    # Export only original indexed edges actually referenced by boundary
+    # provenance. Generated edges remain distinguishable by source_edge_id=None.
+    referenced_source_edge_ids: set[int] = set()
+    def collect_source_edges(vertex_record: dict) -> None:
+        for provenance in vertex_record.get("origins", []):
+            if provenance.get("kind") == "edge_plane_intersection":
+                source_edge_id = provenance.get("source_edge_id")
+                if source_edge_id is not None:
+                    referenced_source_edge_ids.add(source_edge_id)
+            for parent in provenance.get("parents", []):
+                collect_source_edges(parent)
+    for records in boundary_vertex_provenance.values():
+        for vertex_record in records:
+            collect_source_edges(vertex_record)
+    source_edge_records = [
+        {"edge_id": edge_id, "vertex_ids": list(indexed_source.edge_vertices[edge_id])}
+        for edge_id in sorted(referenced_source_edge_ids)
+    ]
     return {
+        "source_edge_count": indexed_source.source_edge_count,
+        "source_edge_records": source_edge_records,
         "side_triangles": side_triangles,
         "cap_triangles": caps,
         "boundary_loops": boundary_loops,
