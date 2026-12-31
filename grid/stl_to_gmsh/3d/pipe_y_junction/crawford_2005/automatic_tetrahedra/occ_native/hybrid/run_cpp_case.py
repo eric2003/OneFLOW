@@ -11,6 +11,8 @@ import sys
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "grid/case_catalog.json").is_file())
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+import grid  # noqa: F401  # initialize the shared Python runtime/cache policy before local loading
+
 CPP_RUNNER = Path(__file__).resolve().parents[2] / "cpp" / "run_cpp_case.py"
 SPEC = importlib.util.spec_from_file_location("crawford_cpp_route_runner", CPP_RUNNER)
 if SPEC is None or SPEC.loader is None:
