@@ -1096,3 +1096,59 @@ TEST(StlIndexedSurfaceTest, SourceVertexAndEdgeIdsAreDeterministicAcrossFacetOrd
     EXPECT_EQ(forward.Registry().Points(), reverse.Registry().Points());
     EXPECT_EQ(forward.Edges(), reverse.Edges());
 }
+
+TEST(StlSurfaceCutTest, RegeneratesCompleteCoincidentSourceCapWhenRequested)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.tolerance = 1.0e-8;
+    request.regenerateCoincidentCaps = true;
+
+    ONEFLOW::StlCutPlane inlet;
+    inlet.name = "inlet";
+    inlet.point = {0.0, 0.0, 0.0};
+    inlet.normal = {1.0, 0.0, 0.0};
+    inlet.keepPositive = true;
+    ONEFLOW::StlCutPlane outlet;
+    outlet.name = "outlet";
+    outlet.point = {0.6, 0.0, 0.0};
+    outlet.normal = {1.0, 0.0, 0.0};
+    outlet.keepPositive = false;
+    request.planes = {inlet, outlet};
+
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
+    const auto& inletResult = result.planeResults.at("inlet");
+    ASSERT_FALSE(inletResult.cap.triangles.empty());
+    EXPECT_FALSE(inletResult.capReusedFromSource);
+    EXPECT_EQ(inletResult.boundaryLoop.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedGenusZeroShell());
+    EXPECT_TRUE(result.topology.HasConsistentOutwardOrientation());
+}
+
+TEST(StlSurfaceCutTest, SnapPolicyProjectsNearPlaneSourceVertices)
+{
+    const auto source = MakeStationedRectangularPrism();
+    ONEFLOW::StlCutRequest request;
+    request.tolerance = 1.0e-8;
+    request.sourceVertexPolicy = "snap";
+
+    ONEFLOW::StlCutPlane inlet;
+    inlet.name = "inlet";
+    inlet.point = {1.0 + 5.0e-9, 0.0, 0.0};
+    inlet.normal = {1.0, 0.0, 0.0};
+    inlet.keepPositive = true;
+    ONEFLOW::StlCutPlane outlet;
+    outlet.name = "outlet";
+    outlet.point = {2.5, 0.0, 0.0};
+    outlet.normal = {1.0, 0.0, 0.0};
+    outlet.keepPositive = false;
+    request.planes = {inlet, outlet};
+
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
+    const auto& loop = result.planeResults.at("inlet").boundaryLoop;
+    ASSERT_EQ(loop.size(), 4u);
+    for (const auto& point : loop)
+        EXPECT_NEAR(point[0], inlet.point[0], 1.0e-12);
+    EXPECT_TRUE(result.topology.IsClosedGenusZeroShell());
+}
+
