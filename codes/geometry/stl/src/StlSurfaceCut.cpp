@@ -408,8 +408,9 @@ StlCutResult CutStlSurfaceByPlanes(
     StlIndexedSurface indexedSource =
         StlIndexedSurface::FromTriangles(source.triangles, request.tolerance);
     std::set<std::size_t> sourceVertexIds;
-    for (std::size_t id = 0; id < indexedSource.Registry().Size(); ++id)
-        sourceVertexIds.insert(id);
+    if (request.sourceVertexPolicy == "preserve")
+        for (std::size_t id = 0; id < indexedSource.Registry().Size(); ++id)
+            sourceVertexIds.insert(id);
     StlEdgeIntersectionCache intersectionCache;
 
     using TriangleIds = std::array<std::size_t, 3>;
@@ -434,7 +435,9 @@ StlCutResult CutStlSurfaceByPlanes(
                 request.tolerance,
                 intersectionCache,
                 &sourceVertexIds,
-                StlIndexedSourceVertexPolicy::Preserve);
+                request.sourceVertexPolicy == "snap"
+                    ? StlIndexedSourceVertexPolicy::Snap
+                    : StlIndexedSourceVertexPolicy::Preserve);
         }
 
         for (std::size_t index = 1; index + 1 < polygonIds.size(); ++index)
@@ -481,7 +484,8 @@ StlCutResult CutStlSurfaceByPlanes(
             if (index < remainingIds.size())
             {
                 removeIndices.insert(index);
-                reusedCapsIds[planeIndex].push_back(remainingIds[index]);
+                if (!request.regenerateCoincidentCaps)
+                    reusedCapsIds[planeIndex].push_back(remainingIds[index]);
             }
 
         std::vector<TriangleIds> retained;
@@ -668,6 +672,9 @@ void StlCutRequest::Validate() const
 {
     if (planes.empty())
         throw std::invalid_argument("STL cut request requires at least one plane");
+    if (sourceVertexPolicy != "preserve" && sourceVertexPolicy != "snap")
+        throw std::invalid_argument(
+            "STL source_vertex_policy must be 'preserve' or 'snap'");
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("STL cut tolerance must be positive and finite");
 
@@ -764,6 +771,12 @@ StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
         request.tolerance = document.at("tolerance").get<double>();
     if (document.contains("generate_caps"))
         request.generateCaps = document.at("generate_caps").get<bool>();
+    if (document.contains("source_vertex_policy"))
+        request.sourceVertexPolicy =
+            document.at("source_vertex_policy").get<std::string>();
+    if (document.contains("regenerate_coincident_caps"))
+        request.regenerateCoincidentCaps =
+            document.at("regenerate_coincident_caps").get<bool>();
 
     const auto readVector = [](const nlohmann::json& value, const char* label)
     {

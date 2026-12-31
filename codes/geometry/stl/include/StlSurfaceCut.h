@@ -65,6 +65,9 @@ struct StlCutRequest
     // separately named welding, classification and intersection tolerances.
     double tolerance{1.0e-8};
     bool generateCaps{true};
+    // Matches the Python generic cutter request contract.
+    std::string sourceVertexPolicy{"preserve"};
+    bool regenerateCoincidentCaps{false};
 
     void Validate() const;
 };
