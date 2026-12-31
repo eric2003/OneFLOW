@@ -439,7 +439,7 @@ TEST(StlSurfaceCutTest, PlaneSetCutterSupportsOneObliquePlane)
     EXPECT_GT(result.topology.signedVolume, 0.0);
 }
 
-TEST(StlSurfaceCutTest, PlaneSetCutterDoesNotReuseOrAppendCapsWhenDisabled)
+TEST(StlSurfaceCutTest, ReusesCompleteSourceCapWhenCapGenerationIsDisabled)
 {
     const auto source = MakeOutwardTetrahedron();
     ONEFLOW::StlCutRequest request;
@@ -454,13 +454,13 @@ TEST(StlSurfaceCutTest, PlaneSetCutterDoesNotReuseOrAppendCapsWhenDisabled)
     const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
     ASSERT_EQ(result.planeResults.size(), 1u);
     const auto& planeResult = result.planeResults.at("existing_source_cap");
-    EXPECT_TRUE(planeResult.boundaryLoop.empty());
-    EXPECT_TRUE(planeResult.cap.triangles.empty());
-    EXPECT_FALSE(planeResult.capReusedFromSource);
-    EXPECT_EQ(result.closedSurface.triangles.size(), result.wall.triangles.size());
+    EXPECT_FALSE(planeResult.boundaryLoop.empty());
+    EXPECT_EQ(planeResult.cap.triangles.size(), 1u);
+    EXPECT_TRUE(planeResult.capReusedFromSource);
+    EXPECT_EQ(result.wall.triangles.size() + planeResult.cap.triangles.size(),
+              source.triangles.size());
     EXPECT_EQ(result.closedSurface.triangles.size(), source.triangles.size());
 }
-
 TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
 {
     const auto source = MakeOutwardTetrahedron();
