@@ -1132,9 +1132,8 @@ TEST(StlSurfaceCutTest, RegeneratesCompleteCoincidentSourceCapWhenRequested)
 TEST(StlSurfaceCutTest, SnapPolicyProjectsNearPlaneSourceVertices)
 {
     const auto source = MakeStationedRectangularPrism();
-    ONEFLOW::StlCutRequest request;
-    request.tolerance = 1.0e-8;
-    request.sourceVertexPolicy = "snap";
+    ONEFLOW::StlCutRequest preserveRequest;
+    preserveRequest.tolerance = 1.0e-8;
 
     ONEFLOW::StlCutPlane inlet;
     inlet.name = "inlet";
@@ -1146,13 +1145,21 @@ TEST(StlSurfaceCutTest, SnapPolicyProjectsNearPlaneSourceVertices)
     outlet.point = {2.5, 0.0, 0.0};
     outlet.normal = {1.0, 0.0, 0.0};
     outlet.keepPositive = false;
-    request.planes = {inlet, outlet};
+    preserveRequest.planes = {inlet, outlet};
+    const auto preserved = ONEFLOW::ExecuteStlCutRequest(source, preserveRequest);
+    const auto& preservedLoop =
+        preserved.planeResults.at("inlet").boundaryLoop;
+    ASSERT_EQ(preservedLoop.size(), 4u);
+    for (const auto& point : preservedLoop)
+        EXPECT_NEAR(point[0], 1.0, 1.0e-12);
 
-    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
-    const auto& loop = result.planeResults.at("inlet").boundaryLoop;
-    ASSERT_EQ(loop.size(), 4u);
-    for (const auto& point : loop)
+    ONEFLOW::StlCutRequest snapRequest = preserveRequest;
+    snapRequest.sourceVertexPolicy = "snap";
+    const auto snapped = ONEFLOW::ExecuteStlCutRequest(source, snapRequest);
+    const auto& snappedLoop = snapped.planeResults.at("inlet").boundaryLoop;
+    ASSERT_EQ(snappedLoop.size(), 4u);
+    for (const auto& point : snappedLoop)
         EXPECT_NEAR(point[0], inlet.point[0], 1.0e-12);
-    EXPECT_TRUE(result.topology.IsClosedGenusZeroShell());
+    EXPECT_TRUE(snapped.topology.IsClosedGenusZeroShell());
 }
 
