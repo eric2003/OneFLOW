@@ -110,16 +110,28 @@ class PortBoundaryTopologyTest(unittest.TestCase):
 
     def test_accepts_additional_inset_vertices_with_source_edge_provenance(self):
         points=_boundary(20); boundary=[]
+        source_edge_records = []
         for i,point in enumerate(points):
             following=points[(i+1)%len(points)]
+            first_vertex_id = i * 2
+            second_vertex_id = i * 2 + 1
+            source_edge_records.append({
+                "edge_id": i,
+                "vertex_ids": [first_vertex_id, second_vertex_id],
+            })
             boundary.append({"vertex_id":i+100,"point":[point[0],point[1],0.0],"origins":[{
-                "kind":"edge_plane_intersection","intersected_edge_id":i,"plane_name":"leg_1",
+                "kind":"edge_plane_intersection","intersected_edge_id":i,
+                "source_edge_id":i,"plane_name":"leg_1",
                 "parents":[
-                    {"vertex_id":i*2,"point":list(point),"origins":[{"kind":"source_vertex","source_occurrence":[i,0]}]},
-                    {"vertex_id":i*2+1,"point":list(following),"origins":[{"kind":"source_vertex","source_occurrence":[i,1]}]},
+                    {"vertex_id":first_vertex_id,"point":list(point),"origins":[{"kind":"source_vertex","source_occurrence":[i,0]}]},
+                    {"vertex_id":second_vertex_id,"point":list(following),"origins":[{"kind":"source_vertex","source_occurrence":[i,1]}]},
                 ]}]})
-        report=validate_cut_boundary_provenance(boundary,plane_name="leg_1",plane_point=(0,0,0),
-                                                plane_normal=(0,0,1),tolerance=1.0e-6)
+        report=validate_cut_boundary_provenance(
+            boundary,plane_name="leg_1",plane_point=(0,0,0),
+            plane_normal=(0,0,1),tolerance=1.0e-6,
+            source_edge_records=source_edge_records,
+            source_edge_count=len(source_edge_records),
+        )
         self.assertTrue(report["passed"],report); self.assertEqual(report["boundary_vertex_count"],20)
         self.assertEqual(report["root_provenance_kind_counts"],{"edge_plane_intersection":20})
         self.assertEqual(report["recursive_provenance_kind_counts"]["source_vertex"],40)
