@@ -204,6 +204,8 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         "boundary_vertex_ids": result["boundary_vertex_ids"],
         "boundary_edge_ids": result["boundary_edge_ids"],
         "boundary_vertex_provenance": result["boundary_vertex_provenance"],
+        "source_edge_count": result["source_edge_count"],
+        "source_edge_records": result["source_edge_records"],
         "port_parent_regions": cap_regions if assignment_by_plane else None,
         "boundary_mapping_present": bool(assignment_by_plane),
         "tolerance": tolerance,
