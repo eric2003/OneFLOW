@@ -348,6 +348,12 @@ def run_case(
     # 16 feature vertices. A nonzero inset intersects the triangulated side
     # wall; its boundary may have more vertices, each with auditable lineage.
     cut_summary = json.loads(cut_report.read_text(encoding="utf-8"))
+    expected_source_sha256 = sha256_file(source_stl)
+    if cut_summary.get("input_stl_sha256") != expected_source_sha256:
+        raise RuntimeError(
+            "Cut provenance report does not identify the exact source STL "
+            "used by the Y-junction route"
+        )
     port_topology_reports = {}
     inset_mm = junction["diameter_mm"] * cut_inset_diameter_factor
     plane_by_name = {plane["name"]: plane for plane in planes}
