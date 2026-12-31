@@ -68,7 +68,16 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         )
 
     def test_zero_inset_degenerate_cut_planes_coincide_with_benchmark_end_planes(self) -> None:
-        self.assertEqual(MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR, 0.5)
+        self.assertEqual(MODULE.DEFAULT_CUT_INSET_DIAMETER_FACTOR, 0.0)
+        # The default route must place each cut plane exactly on its benchmark
+        # terminal plane; zero inset also exercises regenerated coincident caps.
+        for configuration in ("dividing", "combining"):
+            domain, _mapping, default_planes = self._build(configuration)
+            for plane in default_planes:
+                self.assertEqual(
+                    plane["point"],
+                    list(domain["legs"][plane["name"]]["endpoint_mm"]),
+                )
         for configuration in ("dividing", "combining"):
             domain, _mapping, planes = self._build(configuration, inset_diameter_factor=0.0)
             for plane in planes:
