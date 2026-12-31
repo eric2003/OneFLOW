@@ -200,7 +200,7 @@ def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_nam
         if not isinstance(origins,list) or not origins: errors.append(f"{label}: no geometric provenance was recorded"); continue
         for node in origins:
             if isinstance(node,dict): roots[str(node.get("kind"))]+=1
-            visit(node,label)
+            visit(node,label,tuple(float(value) for value in point) if isinstance(point,list) and len(point)==3 else None)
     return {"schema":"oneflow.cut-boundary-provenance-validation","version":1,
             "validation_mode":"source_edge_intersection_provenance","plane_name":plane_name,
             "boundary_vertex_count":len(boundary_vertices),"unique_boundary_vertex_count":len(ids),
