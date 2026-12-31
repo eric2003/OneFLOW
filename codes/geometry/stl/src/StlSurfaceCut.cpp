@@ -469,7 +469,7 @@ StlCutResult CutStlSurfaceByPlanes(
         const StlCutPlane& plane = request.planes[planeIndex];
         outwardNormals.push_back(
             Mul(normals[planeIndex], plane.keepPositive ? -1.0 : 1.0));
-        if (!request.generateCaps) continue;
+        if (!request.generateCaps && !request.regenerateCoincidentCaps) continue;
 
         std::vector<TriangleIds> retainedSurfaceIds = remainingIds;
         for (const auto& previousCap : reusedCapsIds)
