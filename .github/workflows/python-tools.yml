@@ -664,7 +664,7 @@ jobs:
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut.YJunctionGenericPlanarCutTest.test_default_inset_cut_audits_source_edge_intersections
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut.YJunctionGenericPlanarCutTest.test_default_zero_inset_cut_audits_source_port_boundary_topology
       # setup-gmsh rejects Homebrew's 4.15.2-git build and uninstalls it
       # before selecting the official DMG. Homebrew may autoremove libomp as
       # an orphaned dependency, but the native geometry CLI still needs it.
