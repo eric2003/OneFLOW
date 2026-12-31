@@ -117,18 +117,18 @@ def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_nam
         raise ValueError("cut plane normal and tolerance must be finite and positive")
     normal=tuple(float(v)/length for v in plane_normal); origin=tuple(float(v) for v in plane_point)
     errors=[]; ids=set(); roots=Counter(); kinds=Counter()
-    def visit(node,label):
+    def visit(node,label,represented_point=None):
         if not isinstance(node,dict):
             errors.append(f"{label}: malformed provenance node")
             return
-        # _trace_vertex_provenance() wraps each parent vertex as
-        # {vertex_id, point, origins:[...]} rather than flattening its origins.
-        # Unwrap that vertex record before validating the provenance operation.
+        # A vertex wrapper carries the coordinate represented by its origins.
         if "kind" not in node and isinstance(node.get("origins"),list):
-            if not node["origins"]:
-                errors.append(f"{label}: parent vertex has no provenance origins")
+            point=node.get("point")
+            if not isinstance(point,list) or len(point)!=3:
+                errors.append(f"{label}: parent vertex has no three-dimensional coordinate")
+                point=None
             for origin in node["origins"]:
-                visit(origin,label)
+                visit(origin,label,point)
             return
         kind=node.get("kind")
         if kind not in {"source_vertex","edge_plane_intersection","plane_projection"}:
@@ -136,20 +136,51 @@ def validate_cut_boundary_provenance(boundary_vertices: list[dict], *, plane_nam
             return
         kinds[kind]+=1
         if kind=="source_vertex":
-            if not isinstance(node.get("source_occurrence"),list) or len(node["source_occurrence"])!=2:
-                errors.append(f"{label}: source vertex has no source occurrence")
+            occurrence=node.get("source_occurrence")
+            if not isinstance(occurrence,list) or len(occurrence)!=2 or any(
+                not isinstance(value,int) or value<0 for value in occurrence
+            ):
+                errors.append(f"{label}: source vertex has no valid source occurrence")
             return
         if node.get("plane_name")!=plane_name:
             errors.append(f"{label}: {kind} belongs to plane {node.get('plane_name')!r}, not {plane_name!r}")
         parents=node.get("parents",[])
         if kind=="edge_plane_intersection":
             edge=node.get("intersected_edge_id")
+            source_edge=node.get("source_edge_id")
             if not isinstance(edge,int) or edge<0:
                 errors.append(f"{label}: edge intersection has no valid indexed edge ID")
+            if source_edge is not None and (
+                not isinstance(source_edge,int) or source_edge<0 or source_edge!=edge
+            ):
+                errors.append(f"{label}: source edge ID does not match its indexed source edge")
             if not isinstance(parents,list) or len(parents)!=2:
                 errors.append(f"{label}: edge intersection must have two endpoint parents")
                 return
-        elif parents and not isinstance(parents,list):
+            parent_points=[]
+            for parent in parents:
+                if not isinstance(parent,dict) or not isinstance(parent.get("point"),list) or len(parent["point"])!=3:
+                    errors.append(f"{label}: edge intersection parent has no three-dimensional coordinate")
+                    continue
+                parent_points.append(tuple(float(v) for v in parent["point"]))
+            if len(parent_points)==2:
+                first,second=parent_points
+                if math.dist(first,second)<=tolerance:
+                    errors.append(f"{label}: edge intersection parents do not define a nonzero edge")
+                if represented_point is not None:
+                    direction=tuple(second[a]-first[a] for a in range(3))
+                    length2=sum(v*v for v in direction)
+                    parameter=sum((represented_point[a]-first[a])*direction[a] for a in range(3))/length2 if length2 else math.inf
+                    projection=tuple(first[a]+parameter*direction[a] for a in range(3)) if math.isfinite(parameter) else first
+                    if not math.isfinite(parameter) or parameter < -tolerance/math.sqrt(length2) or parameter > 1.0+tolerance/math.sqrt(length2) or math.dist(represented_point,projection)>2*tolerance:
+                        errors.append(f"{label}: intersection point is not on its recorded parent edge")
+                    plane_distance=abs(sum((represented_point[a]-origin[a])*normal[a] for a in range(3)))
+                    if plane_distance>2*tolerance:
+                        errors.append(f"{label}: intersection point is not on its recorded cut plane")
+            for parent in parents:
+                visit(parent,label)
+            return
+        if parents and not isinstance(parents,list):
             errors.append(f"{label}: {kind} parents are malformed")
             return
         for parent in parents:
