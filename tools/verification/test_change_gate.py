@@ -86,6 +86,19 @@ class ChangeGateSelectionTest(unittest.TestCase):
             if len(arguments) >= 3 and arguments[:2] == ("-m", "unittest")
         ))
 
+    def test_crawford_y_junction_native_cpp_test_is_registered_and_selected(self):
+        module = "grid.tests.python.stl_to_gmsh.test_y_junction_cpp_native"
+        self.assertTrue(any(
+            len(arguments) >= 3 and arguments[:2] == ("-m", "unittest")
+            and arguments[2] == module
+            for _, arguments in _PYTHON_UNIT_TESTS
+        ))
+        selected = select_test_commands(("grid/tests/python/stl_to_gmsh/test_y_junction_cpp_native.py",))
+        self.assertIn(module, tuple(
+            arguments[2] for _, arguments in selected
+            if len(arguments) >= 3 and arguments[:2] == ("-m", "unittest")
+        ))
+
     def test_stl_to_gmsh_selects_mesh_and_surface_dependents(self):
         selected = select_test_commands(("grid/stl_to_gmsh/converter.py",), self.registry)
         self.assertEqual(
