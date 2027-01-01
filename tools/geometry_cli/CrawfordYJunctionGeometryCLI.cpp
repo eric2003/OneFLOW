@@ -108,44 +108,44 @@ int RunCrawfordYJunctionGeometryCommand(int argc, char** argv) {
 
   std::ofstream out(outputPath);
   if (!out) throw std::runtime_error("cannot create GEO output: "+outputPath);
-  out << "SetFactory(\\"OpenCASCADE\\");\\nGeometry.OCCBooleanPreserveNumbering = 0;\\n"
-      << "Mesh.MshFileVersion = 4.1;\\nMesh.MeshSizeMin = " << num(mesh*.5)
-      << ";\\nMesh.MeshSizeMax = " << num(mesh)
-      << ";\\nMesh.MeshSizeFromCurvature = 0;\\nMesh.MeshSizeExtendFromBoundary = 1;\\n"
-      << "Mesh.Algorithm = 6;\\nMesh.Algorithm3D = 10;\\nMesh.Optimize = 1;\\n";
+  out << "SetFactory(\"OpenCASCADE\");\nGeometry.OCCBooleanPreserveNumbering = 0;\n"
+      << "Mesh.MshFileVersion = 4.1;\nMesh.MeshSizeMin = " << num(mesh*.5)
+      << ";\nMesh.MeshSizeMax = " << num(mesh)
+      << ";\nMesh.MeshSizeFromCurvature = 0;\nMesh.MeshSizeExtendFromBoundary = 1;\n"
+      << "Mesh.Algorithm = 6;\nMesh.Algorithm3D = 10;\nMesh.Optimize = 1;\n";
   for (int i=0;i<3;++i) {
     const double ld=(lengthRole[i]=="upstream"?upstreamD:downstreamD)*d;
     const V a=scale(directions[i],ld);
     out << "Cylinder(" << i+1 << ") = {0,0,0," << num(a.x) << "," << num(a.y)
-        << ",0," << num(radius) << "};\\n";
+        << ",0," << num(radius) << "};\n";
   }
   for (int i=0;i<3;++i) {
     const V start=scale(directions[i],-halfCore), axis=scale(directions[i],2*halfCore);
     out << "Cylinder(" << i+4 << ") = {" << num(start.x) << "," << num(start.y) << ",0,"
-        << num(axis.x) << "," << num(axis.y) << ",0," << num(radius) << "};\\n";
+        << num(axis.x) << "," << num(axis.y) << ",0," << num(radius) << "};\n";
   }
-  out << "core_12[] = BooleanIntersection{ Volume{4}; Delete; }{ Volume{5}; Delete; };\\n"
-      << "core[] = BooleanIntersection{ Volume{core_12[]}; Delete; }{ Volume{6}; Delete; };\\n"
-      << "If (#core[] != 1) Error(\\"Crawford Y-junction core must be one volume.\\"); EndIf\\n"
-      << "fluid[] = BooleanUnion{ Volume{1,2,3}; Delete; }{ Volume{core[]}; Delete; };\\n"
-      << "If (#fluid[] != 1) Error(\\"Crawford Y-junction fluid must be one volume.\\"); EndIf\\n"
-      << "surfaces[] = Boundary{ Volume{fluid[]}; };\\neps = " << num(eps) << ";\\n";
+  out << "core_12[] = BooleanIntersection{ Volume{4}; Delete; }{ Volume{5}; Delete; };\n"
+      << "core[] = BooleanIntersection{ Volume{core_12[]}; Delete; }{ Volume{6}; Delete; };\n"
+      << "If (#core[] != 1) Error(\"Crawford Y-junction core must be one volume.\"); EndIf\n"
+      << "fluid[] = BooleanUnion{ Volume{1,2,3}; Delete; }{ Volume{core[]}; Delete; };\n"
+      << "If (#fluid[] != 1) Error(\"Crawford Y-junction fluid must be one volume.\"); EndIf\n"
+      << "surfaces[] = Boundary{ Volume{fluid[]}; };\neps = " << num(eps) << ";\n";
   for (int i=0;i<3;++i) {
     const double ld=(lengthRole[i]=="upstream"?upstreamD:downstreamD)*d;
     const V end=scale(directions[i],ld);
     out << ids[i] << "[] = Surface In BoundingBox{" << num(end.x-radius-eps) << ","
         << num(end.y-radius-eps) << "," << num(-radius-eps) << ","
         << num(end.x+radius+eps) << "," << num(end.y+radius+eps) << ","
-        << num(radius+eps) << "};\\nIf (#" << ids[i]
-        << "[] != 1) Error(\\"Crawford port end-cap must be unique.\\"); EndIf\\n";
+        << num(radius+eps) << "};\nIf (#" << ids[i]
+        << "[] != 1) Error(\"Crawford port end-cap must be unique.\"); EndIf\n";
   }
-  out << "wall[] = surfaces[];\\n";
+  out << "wall[] = surfaces[];\n";
   for (int i=0;i<3;++i)
-    out << "wall[] -= " << ids[i] << "[];\\nPhysical Surface(\\""
-        << ids[i] << "_" << boundaryRole[i] << "\\", " << i+2 << ") = {"
-        << ids[i] << "[]};\\n";
-  out << "Physical Surface(\\"wall\\",1) = {wall[]};\\n"
-      << "Physical Volume(\\"fluid_domain\\",1) = {fluid[]};\\n";
+    out << "wall[] -= " << ids[i] << "[];\nPhysical Surface(\""
+        << ids[i] << "_" << boundaryRole[i] << "\", " << i+2 << ") = {"
+        << ids[i] << "[]};\n";
+  out << "Physical Surface(\"wall\",1) = {wall[]};\n"
+      << "Physical Volume(\"fluid_domain\",1) = {fluid[]};\n";
   if (!out) throw std::runtime_error("failed writing Crawford GEO output");
   std::cout << "PASS: Crawford Y-junction " << flow << " GEO generated: " << outputPath << std::endl;
   return 0;
