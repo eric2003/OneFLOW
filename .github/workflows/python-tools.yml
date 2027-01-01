@@ -268,6 +268,7 @@ jobs:
           test -n "$executable"
           export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
           echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_cpp_native
           python -m unittest tools.oneflow_gui.test_native_stl_conversion_cli
           "$executable" list
           "$executable" pipe-bend --output "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
@@ -338,6 +339,8 @@ jobs:
           if (!$executable) { throw "CMake did not produce OneFLOW_Geometry_CLI.exe" }
           $env:ONEFLOW_GEOMETRY_EXECUTABLE = $executable
           "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_cpp_native
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest tools.oneflow_gui.test_native_stl_conversion_cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $executable list
