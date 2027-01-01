@@ -1,11 +1,18 @@
 # generic_planar_cut — hybrid
 
-Apply the geometry-neutral multi-plane cutter to blind source STL and preserve three terminal port regions.
+The Hybrid route is not implemented yet. It must orchestrate the Python
+reference workflow and the native C++ `cut-request` core against the same
+source STL and canonical three-plane request, then compare the resulting
+closed surfaces, port boundary loops, cap areas, and region assignments.
 
-Implementation language: `hybrid`.
+The geometric port identities are `leg_1`, `leg_2`, and `leg_3`.
+Flow-dependent `inflow` / `outflow` roles belong in each port's boundary
+assignment and must be derived from the selected Crawford benchmark
+configuration, not hard-coded from spatial orientation.
 
-Status: scaffold only; no runnable implementation is registered yet.
+Required end-to-end output is Gmsh MSH 4.1 with `wall`, all three
+flow-specific port Physical Groups, and `fluid_domain`.
 
-Required port identities: `inlet`, `outlet_1`, `outlet_2`. Keep them as separate geometric regions; assign flow roles in the CFD boundary adapter.
-
-Required output: Gmsh MSH 4.1 with `wall`, the three port Physical Groups and `fluid_domain`. Add route-specific stage events and tests before marking this implementation complete.
+Status: **Not Implemented.** Do not enable this implementation in the GUI
+until both real cores execute, their cut results pass parity checks, and the
+complete route passes both `dividing` and `combining` validation.
