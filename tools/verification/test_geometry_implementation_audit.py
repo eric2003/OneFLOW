@@ -624,6 +624,21 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(cpp["native_dispatch"], "CONNECTED")
         self.assertEqual(cpp["native_build_status"], "REGISTERED_SHARED_KERNEL")
 
+    def test_crawford_generic_planar_cut_cpp_core_is_recognized(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text(
+            "from run_case import main\\n"
+            "raise SystemExit(main(use_cpp_core=True))\\n",
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertFalse(any("no recognizable native dispatch" in item
+                             for item in report["structural_issues"]))
+        cpp = report["cases"][0]["implementations"][1]
+        self.assertEqual(cpp["native_dispatch"], "CONNECTED")
+        self.assertEqual(cpp["native_build_status"], "REGISTERED_SHARED_KERNEL")
+
     def test_per_case_cpp_compile_is_reported_as_build_registration_gap(self):
         root = self._repository()
         runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"

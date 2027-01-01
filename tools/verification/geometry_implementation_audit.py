@@ -26,6 +26,7 @@ GEOMETRY_CASE_PREFIX = "grid/stl_to_gmsh/3d/"
 NATIVE_DISPATCH_MARKERS = (
     "OneFLOW_Geometry_CLI", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
     "geometry_cli", "discover_geometry_executable", "use_cpp_geometry=True",
+    "use_cpp_core=True",
 )
 
 def _read_json(path: Path) -> dict[str, Any]:
