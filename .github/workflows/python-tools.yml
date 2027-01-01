@@ -601,7 +601,7 @@ jobs:
           build_dir="$RUNNER_TEMP/crawford-native-cpp-build"
           cmake -S . -B "$build_dir" -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
           cmake --build "$build_dir" --config Release --target OneFLOW_Geometry_CLI --parallel 2
-          executable="$(find "$build_dir/bin" -type f \\( -name 'OneFLOW_Geometry_CLI' -o -name 'OneFLOW_Geometry_CLI.exe' \\) -print -quit)"
+          executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI*' -print -quit)"
           test -n "$executable"
           export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
           python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/cpp/run_cpp_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_cpp" --gmsh gmsh --flow-configuration both --timeout-seconds 60
