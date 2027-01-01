@@ -50,7 +50,6 @@ from tools.verification.implementation_events import (  # noqa: E402
     prepare_implementation_event_directory,
 )
 
-IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.generic_planar_cut.python"
 DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM = 5.08
 DEFAULT_VOLUME_MESH_SIZE_MM = 5.08
 # Crawford's current acceptance target is an exact zero-inset terminal cut.
