@@ -5243,7 +5243,7 @@
             "label": "Hybrid (Not Implemented)",
             "kind": "hybrid",
             "workspace_component": "hybrid",
-            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing.",
+            "reason": "The native C++ cut core is available, but the Hybrid route still lacks a runnable workflow that executes both Python and C++ cores on identical Y-junction inputs and verifies cut-surface and port-topology parity before volume meshing.",
             "work_languages": [
               "python",
               "cpp"
@@ -5256,7 +5256,7 @@
             "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
             "workspace_component": "cpp",
-            "reason": "The native C++ implementation has not yet implemented multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing.",
+            "reason": "The native C++ multi-plane STL cutting core is available through the generic cut-request CLI, but this route still lacks a runnable Y-junction workflow that generates the source STL, validates all three flow-mapped ports, and produces an accepted MSH 4.1 volume mesh.",
             "work_languages": [
               "cpp"
             ],
