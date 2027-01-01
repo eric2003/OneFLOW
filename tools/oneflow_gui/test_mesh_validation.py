@@ -4064,6 +4064,22 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertTrue(cpp.get("reason"), entry["id"])
                     self.assertTrue(hybrid.get("reason"), entry["id"])
                     continue
+                if hybrid.get("implementation_status") in {"Not Implemented", "Not Applicable"}:
+                    # Hybrid is an independent implementation, not a required
+                    # mirror of the CPP migration state. A CPP route may be
+                    # implemented while its Python+C++ parity workflow remains
+                    # intentionally unavailable.
+                    self.assertIsNone(hybrid.get("script"), entry["id"])
+                    self.assertIsNone(hybrid.get("command"), entry["id"])
+                    self.assertTrue(hybrid.get("reason"), entry["id"])
+                    if cpp.get("runner") == "native_cli":
+                        self.assertTrue(cpp.get("command"), entry["id"])
+                        self.assertIsNone(cpp.get("script"), entry["id"])
+                    else:
+                        self.assertTrue(cpp.get("script"), entry["id"])
+                        cpp_script = root / cpp["script"]
+                        self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
+                    continue
                 self.assertTrue(hybrid.get("script"), entry["id"])
                 hybrid_script = root / hybrid["script"]
                 self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
@@ -4632,9 +4648,21 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                     }
                     self.assertEqual(set(by_implementation), expected_implementations)
                     if case_id in route_ids:
-                        self.assertFalse(by_implementation["python_reference"].isDisabled())
-                        self.assertTrue(by_implementation["hybrid"].isDisabled())
-                        self.assertTrue(by_implementation["native_cpp_geometry"].isDisabled())
+                        records = {
+                            item["id"]: item
+                            for item in next(
+                                entry for entry in catalog["cases"] if entry["id"] == case_id
+                            )["execution"]["implementations"]
+                        }
+                        for implementation_id, record in records.items():
+                            unavailable = record["implementation_status"] in {
+                                "Not Implemented", "Not Applicable",
+                            }
+                            self.assertEqual(
+                                by_implementation[implementation_id].isDisabled(),
+                                unavailable,
+                                f"{case_id}: GUI availability must follow the Catalog implementation status for {implementation_id}",
+                            )
                         python_record = next(
                             item for item in next(
                                 entry for entry in catalog["cases"] if entry["id"] == case_id
