@@ -85,6 +85,8 @@ def run_case(case_directory: Path, *, gmsh: str = "gmsh", mesh_size_mm: float = 
                    "benchmark_sha256": hashlib.sha256(BENCHMARK.read_bytes()).hexdigest(),
                    "geometry_file": str(geo), "mesh_file": str(mesh), "mesh_summary": summary,
                    "native_executable": str(cli),
+                   "geometry_generator": {"stdout_tail": geo_process.stdout[-4000:],
+                                          "stderr_tail": geo_process.stderr[-4000:]},
                    "gmsh": {"executable": gmsh_exe, "stdout_tail": gmsh_process.stdout[-4000:],
                             "stderr_tail": gmsh_process.stderr[-4000:]},
                    "validated": True}
