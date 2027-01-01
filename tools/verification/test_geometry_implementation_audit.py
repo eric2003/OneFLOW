@@ -628,8 +628,8 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         root = self._repository()
         runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
         runner.write_text(
-            "from run_case import main\\n"
-            "raise SystemExit(main(use_cpp_core=True))\\n",
+            "from run_case import main\n"
+            "raise SystemExit(main(use_cpp_core=True))\n",
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
