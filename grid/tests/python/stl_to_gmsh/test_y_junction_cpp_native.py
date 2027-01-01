@@ -34,7 +34,7 @@ class CrawfordYJunctionCppNativeTest(unittest.TestCase):
                 'Physical Surface("leg_3_inflow", 4)',
             ),
             "combining": (
-                "Cylinder(3) = {0,0,0,635,-1100.182,0,12.7};",
+                "Cylinder(3) = {0,0,0,1778,0,0,12.7};",
                 'Physical Surface("leg_1_inflow", 2)',
                 'Physical Surface("leg_2_inflow", 3)',
                 'Physical Surface("leg_3_outflow", 4)',
