@@ -5253,15 +5253,17 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (Not Implemented)",
+            "label": "Native C++ (Runtime Verification Pending)",
             "kind": "cpp",
             "workspace_component": "cpp",
-            "reason": "The native C++ multi-plane STL cutting core is available through the generic cut-request CLI, but this route still lacks a runnable Y-junction workflow that generates the source STL, validates all three flow-mapped ports, and produces an accepted MSH 4.1 volume mesh.",
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
             "work_languages": [
               "cpp"
             ],
-            "implementation_status": "Not Implemented",
-            "verification_status": "Not Applicable"
+            "implementation_status": "Implemented",
+            "verification_status": "Not Verified",
+            "verification_reason": "The runnable route uses the native C++ cut-request CORE with independent three-port surface validation and shared MSH 4.1 volume meshing; runtime acceptance for both dividing and combining is pending."
           }
         ],
         "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/python/run_case.py"
