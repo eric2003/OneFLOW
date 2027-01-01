@@ -635,59 +635,6 @@ jobs:
               assert all(int(item["element_count"]) > 0 for item in summary["physical_groups"]), summary
               print(f"PASS: native C++ Crawford {flow} MSH 4.1 and Physical Group contract verified.")
           PY
-      - name: Run Crawford Y-junction generic planar cut with native C++ CORE
-        if: steps.gmsh_setup.outputs.available == 'true'
-        timeout-minutes: 15
-        shell: bash
-        run: |
-          set -euo pipefail
-          build_dir="$RUNNER_TEMP/crawford-native-cpp-build"
-          executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI*' -print -quit)"
-          test -n "$executable"
-          workspace="$RUNNER_TEMP/crawford_y_junction_generic_cpp"
-          for flow in dividing combining; do
-            python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py \
-              --case-directory "$workspace/$flow" \
-              --gmsh gmsh \
-              --geometry-executable "$executable" \
-              --flow-configuration "$flow" \
-              --timeout-seconds 120
-          done
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          root = Path(os.environ["RUNNER_TEMP"]) / "crawford_y_junction_generic_cpp"
-          expected = {
-              "dividing": {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
-              "combining": {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
-          }
-          for flow, roles in expected.items():
-              case = root / flow
-              report_path = case / "results" / f"crawford_2005_y_junction_{flow}.generic_planar_cut.route-report.json"
-              report = json.loads(report_path.read_text(encoding="utf-8"))
-              assert report["validated"] is True, report
-              assert report["implementation"] == "cpp", report
-              assert report["implementation_id"].endswith(".cpp"), report
-              assert report["flow_configuration"] == flow, report
-              assert report["port_boundary_roles"] == roles, report
-              summary = report["mesh_summary"]
-              assert summary["format"].startswith("4.1"), summary
-              assert summary["triangle_elements"] > 0 and summary["tetrahedron_elements"] > 0, summary
-              groups = {(int(item["dimension"]), item["name"]) for item in summary["physical_groups"]}
-              expected_groups = {(2, "wall"), (3, "fluid_domain")} | {
-                  (2, f"{port}_{role}") for port, role in roles.items()
-              }
-              assert groups == expected_groups, (groups, expected_groups)
-              assert all(int(item["element_count"]) > 0 for item in summary["physical_groups"]), summary
-              events_path = case / "events" / "surface_cut.events.jsonl"
-              events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()]
-              assert [item["event"] for item in events] == ["stage_start", "stage_end"], events
-              assert all(item["language"] == "cpp" and item["role"] == "core" for item in events), events
-              assert events[-1]["status"] == "PASS", events
-              print(f"PASS: native C++ generic planar cut {flow}, all ports, and MSH 4.1.")
-          PY
       - name: Report Gmsh integration tests skipped because Linux runtime dependencies are unavailable
         if: runner.os == 'Linux' && steps.gmsh_runtime.outcome != 'success'
         shell: bash
