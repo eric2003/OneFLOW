@@ -162,6 +162,20 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         self.assertIn('"surface_validation"', source)
         self.assertIn('"volume_mesh_generation"', source)
 
+    def test_native_cpp_runner_selects_cpp_cut_core_and_keeps_shared_validation(self) -> None:
+        route_root = RUNNER.parent.parent
+        cpp_runner = route_root / "cpp/run_case.py"
+        self.assertTrue(cpp_runner.is_file())
+        cpp_source = cpp_runner.read_text(encoding="utf-8")
+        self.assertIn("main(use_cpp_core=True)", cpp_source)
+        python_source = RUNNER.read_text(encoding="utf-8")
+        self.assertIn('geometry_executable, "cut-request"', python_source)
+        self.assertIn('events / "surface_cut.events.jsonl"', python_source)
+        self.assertIn('language=implementation_language', python_source)
+        self.assertIn('"implementation": implementation_language', python_source)
+        self.assertIn("validate_surface_cut_artifacts(", python_source)
+        self.assertIn("generate_volume_mesh(", python_source)
+
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
