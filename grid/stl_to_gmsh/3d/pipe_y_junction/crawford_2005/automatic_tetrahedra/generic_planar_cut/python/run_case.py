@@ -262,7 +262,7 @@ def run_case(
     with ImplementationStageEvent(
         events / "source_surface_mesh_generation.events.jsonl",
         "source_surface_mesh_generation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="y_junction_occ",
     ):
         started = time.perf_counter()
@@ -275,7 +275,7 @@ def run_case(
     with ImplementationStageEvent(
         events / "source_stl_export.events.jsonl",
         "source_stl_export",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="grid.stl_to_gmsh.surface_mesh_export",
     ):
         nodes, grouped_faces, msh_version = read_surface_triangles(
@@ -355,7 +355,7 @@ def run_case(
     with ImplementationStageEvent(
         events / "surface_validation.events.jsonl",
         "surface_validation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="grid.stl_import.surface_validation",
     ):
         validation_report = validate_surface_cut_artifacts(
@@ -417,7 +417,7 @@ def run_case(
     with ImplementationStageEvent(
         events / "volume_mesh_generation.events.jsonl",
         "volume_mesh_generation",
-        implementation_id=IMPLEMENTATION_ID,
+        implementation_id=implementation_id,
         module="grid.stl_to_gmsh.generate_volume_mesh",
     ):
         started = time.perf_counter()
@@ -579,7 +579,7 @@ def run_case(
     return mesh
 
 
-def main() -> int:
+def main(*, use_cpp_core: bool = False) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", default="gmsh")
@@ -591,6 +591,10 @@ def main() -> int:
     parser.add_argument("--geometry-executable", type=Path)
     args = parser.parse_args()
     try:
+        geometry_executable = args.geometry_executable
+        if use_cpp_core and geometry_executable is None:
+            from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+            geometry_executable = discover_geometry_executable(ROOT)
         run_case(
             args.case_directory,
             args.gmsh,
@@ -599,7 +603,7 @@ def main() -> int:
             args.source_surface_mesh_size_mm,
             args.cut_inset_diameter_factor,
             args.timeout_seconds,
-            args.geometry_executable,
+            geometry_executable,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"Crawford Y-junction Generic Planar Cut failed: {error}\n")
