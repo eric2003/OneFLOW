@@ -23,9 +23,20 @@ The request must use the geometric identities `leg_1`, `leg_2`, and
 flow-dependent parent region (`inflow` or `outflow`). Do not encode flow
 roles into geometric port identities.
 
-Status: **C++ cutting core implemented; end-to-end route runner not yet
-implemented or registered as runnable.** This command alone does not generate
-the source STL, validate the three port perimeters, generate the MSH 4.1
-volume mesh, or prove GUI execution. Keep the Catalog implementation status
-Not Implemented until those steps and both `dividing` and `combining`
-runtime tests are complete.
+The runnable route entry point is:
+
+```console
+python grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py ^
+  --case-directory <external-workspace> ^
+  --gmsh <gmsh-executable> ^
+  --geometry-executable <OneFLOW_Geometry_CLI> ^
+  --flow-configuration dividing
+```
+
+Use `--flow-configuration combining` for the inverse flow mapping. The shared
+route runner builds the benchmark source surface and request, but the
+`surface_cut` CORE is the native C++ `cut-request` command. It independently
+validates the C++ artifacts, checks all three source-port perimeters and
+zero-inset cap regeneration, then generates and inspects the MSH 4.1 volume
+mesh. Runtime acceptance for both flow configurations is still required
+before the implementation is marked verified or enabled by default in GUI.
