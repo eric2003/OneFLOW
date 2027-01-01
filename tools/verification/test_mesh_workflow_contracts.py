@@ -122,14 +122,27 @@ class MeshWorkflowContractTest(unittest.TestCase):
                 {"Not Assessed", "Not Verified", "Verified"},
             )
             for implementation_id in ("hybrid", "native_cpp_geometry"):
-                self.assertEqual(
-                    by_id[implementation_id]["implementation_status"], "Not Implemented"
+                implementation = by_id[implementation_id]
+                cpp_generic_cut_is_implemented = (
+                    implementation_id == "native_cpp_geometry"
+                    and route.get("geometry_source") == "generic_planar_cut"
+                )
+                expected_status = (
+                    "Implemented" if cpp_generic_cut_is_implemented else "Not Implemented"
+                )
+                expected_verification = (
+                    "Not Verified" if cpp_generic_cut_is_implemented else "Not Applicable"
                 )
                 self.assertEqual(
-                    by_id[implementation_id]["verification_status"], "Not Applicable"
+                    implementation["implementation_status"], expected_status
                 )
-                self.assertFalse(by_id[implementation_id].get("script"))
-                self.assertFalse(by_id[implementation_id].get("command"))
+                self.assertEqual(
+                    implementation["verification_status"], expected_verification
+                )
+                self.assertEqual(
+                    bool(implementation.get("script")), cpp_generic_cut_is_implemented
+                )
+                self.assertFalse(implementation.get("command"))
 
     def test_crawford_manual_stl_uses_shared_graph_for_both_flow_roles(self):
         case_id = next(
