@@ -176,6 +176,20 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("validate_surface_cut_artifacts(", python_source)
         self.assertIn("generate_volume_mesh(", python_source)
 
+    def test_native_cpp_cut_request_reports_blind_input_contract(self) -> None:
+        cpp_source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+            encoding="utf-8"
+        )
+        start = cpp_source.index("int run_cut_request(")
+        end = cpp_source.index("\nint run_validate_square_tee(", start)
+        command = cpp_source[start:end]
+        self.assertIn("ReadStlCutRequestJson(requestPath.string())", command)
+        self.assertIn("StlMeshReader::Read(inputPath.string())", command)
+        self.assertIn("ExecuteStlCutRequest(source, request)", command)
+        self.assertIn("exportOptions.reportMetadata", command)
+        self.assertIn('{"analytic_geometry_metadata_read", false}', command)
+        self.assertIn('{"source_region_manifest_read", false}', command)
+
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
