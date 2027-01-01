@@ -312,16 +312,14 @@ def run_case(
         encoding="utf-8",
     )
 
-    with ImplementationStageEvent(
-        events / "surface_cut.events.jsonl",
-        "surface_cut",
-        implementation_id=implementation_id,
-        module=("OneFLOW_Geometry_CLI" if geometry_executable is not None
-                else "grid.stl_import.cut_surface_cli"),
-        language=implementation_language,
-    ):
-        started = time.perf_counter()
-        if geometry_executable is None:
+    started = time.perf_counter()
+    if geometry_executable is None:
+        with ImplementationStageEvent(
+            events / "surface_cut.events.jsonl",
+            "surface_cut",
+            implementation_id=implementation_id,
+            module="grid.stl_import.cut_surface_cli",
+        ):
             cut_execution = _run(
                 [
                     sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
@@ -335,20 +333,20 @@ def run_case(
                 ],
                 "Generic three-plane STL cutting", ROOT, timeout_seconds,
             )
-        else:
-            cut_execution = _run(
-                [
-                    str(geometry_executable), "cut-request",
-                    "--input", str(source_stl),
-                    "--request", str(planes_file),
-                    "--output-directory", str(cut_directory),
-                    "--events", str(events / "surface_cut.events.jsonl"),
-                    "--implementation-id", implementation_id,
-                    "--stage-id", "surface_cut",
-                ],
-                "Native C++ generic three-plane STL cutting", ROOT, timeout_seconds,
-            )
-        timings["surface_cut"] = time.perf_counter() - started
+    else:
+        cut_execution = _run(
+            [
+                str(geometry_executable), "cut-request",
+                "--input", str(source_stl),
+                "--request", str(planes_file),
+                "--output-directory", str(cut_directory),
+                "--events", str(events / "surface_cut.events.jsonl"),
+                "--implementation-id", implementation_id,
+                "--stage-id", "surface_cut",
+            ],
+            "Native C++ generic three-plane STL cutting", ROOT, timeout_seconds,
+        )
+    timings["surface_cut"] = time.perf_counter() - started
 
     cut_stl = cut_directory / "closed_surface.stl"
     cut_manifest = cut_directory / "region_manifest.json"
