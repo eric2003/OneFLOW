@@ -17,9 +17,9 @@ class CrawfordYJunctionCppNativeTest(unittest.TestCase):
     def setUpClass(cls):
         configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
         if not configured:
-            raise RuntimeError(
-                "ONEFLOW_GEOMETRY_EXECUTABLE must point to the CMake-built "
-                "OneFLOW_Geometry_CLI for this integration test."
+            raise unittest.SkipTest(
+                "Native C++ integration requires the CMake-built "
+                "OneFLOW_Geometry_CLI; run this test from the native CLI build job."
             )
         cls.executable = Path(configured).expanduser().resolve()
         if not cls.executable.is_file():
