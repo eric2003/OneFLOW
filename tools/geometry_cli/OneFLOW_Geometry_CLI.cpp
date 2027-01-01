@@ -1209,6 +1209,11 @@ int run_cut_request(int argc, char** argv) {
   exportOptions.operation = "generic_cpp_plane_set_stl_surface_cut";
   exportOptions.regionFileNames = {
       {"inflow", "region_inflow.stl"}, {"outflow", "region_outflow.stl"}};
+  // This entry point consumes only the source STL and explicit plane request.
+  // Record the guarantee explicitly: independent validation rejects omissions.
+  exportOptions.reportMetadata = {
+      {"analytic_geometry_metadata_read", false},
+      {"source_region_manifest_read", false}};
   const auto exported = ONEFLOW::ExportStlCutResult(
       source, request, result, exportOptions);
   const auto closedPath = exported.closedSurfaceFile;
