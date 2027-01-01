@@ -590,6 +590,50 @@ jobs:
         id: gmsh_setup
         if: runner.os != 'Linux' || steps.gmsh_runtime.outcome == 'success'
         uses: ./.github/actions/setup-gmsh
+      - name: Build and run Crawford Y-junction native C++ OCC integration
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          build_dir="$RUNNER_TEMP/crawford-native-cpp-build"
+          cmake -S . -B "$build_dir" -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          cmake --build "$build_dir" --config Release --target OneFLOW_Geometry_CLI --parallel 2
+          executable="$(find "$build_dir/bin" -type f \\( -name 'OneFLOW_Geometry_CLI' -o -name 'OneFLOW_Geometry_CLI.exe' \\) -print -quit)"
+          test -n "$executable"
+          export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
+          python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/cpp/run_cpp_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_cpp" --gmsh gmsh --flow-configuration both --timeout-seconds 60
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          workspace = Path(os.environ["RUNNER_TEMP"]) / "crawford_y_junction_cpp"
+          expected = {
+              "dividing": {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
+              "combining": {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
+          }
+          for flow, roles in expected.items():
+              report_path = workspace / "results" / f"crawford_y_junction_{flow}.report.json"
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              assert report["validated"] is True, report
+              assert report["implementation"] == "cpp", report
+              assert report["flow_configuration"] == flow, report
+              assert report["port_boundary_roles"] == roles, report
+              summary = report["mesh_summary"]
+              assert summary["format"].startswith("4.1"), summary
+              assert summary["triangle_elements"] > 0, summary
+              assert summary["tetrahedron_elements"] > 0, summary
+              groups = {(int(item["dimension"]), item["name"]) for item in summary["physical_groups"]}
+              expected_groups = {(2, "wall"), (3, "fluid_domain")} | {
+                  (2, f"{port}_{role}") for port, role in roles.items()
+              }
+              assert groups == expected_groups, (groups, expected_groups)
+              assert all(int(item["element_count"]) > 0 for item in summary["physical_groups"]), summary
+              print(f"PASS: native C++ Crawford {flow} MSH 4.1 and Physical Group contract verified.")
+          PY
       - name: Report Gmsh integration tests skipped because Linux runtime dependencies are unavailable
         if: runner.os == 'Linux' && steps.gmsh_runtime.outcome != 'success'
         shell: bash
