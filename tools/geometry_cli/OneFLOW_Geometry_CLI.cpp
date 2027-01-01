@@ -1159,7 +1159,9 @@ int run_cut_three(int argc, char** argv) {
 
 
 int run_cut_request(int argc, char** argv) {
-  fs::path inputPath, requestPath, outputDirectory;
+  fs::path inputPath, requestPath, outputDirectory, implementationEvents;
+  std::string implementationId = "generic_planar_cut.cpp";
+  std::string stageId = "surface_cut";
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
     if (i + 1 >= argc)
@@ -1168,20 +1170,32 @@ int run_cut_request(int argc, char** argv) {
     if (option == "--input") inputPath = value;
     else if (option == "--request") requestPath = value;
     else if (option == "--output-directory") outputDirectory = value;
+    else if (option == "--events") implementationEvents = value;
+    else if (option == "--implementation-id") implementationId = value;
+    else if (option == "--stage-id") stageId = value;
     else throw std::invalid_argument("unknown cut-request option: " + option);
   }
   if (inputPath.empty() || requestPath.empty() || outputDirectory.empty())
     throw std::invalid_argument(
         "cut-request requires --input, --request and --output-directory");
+  if (implementationId.empty() || stageId.empty())
+    throw std::invalid_argument("cut-request implementation and stage IDs must not be empty");
 
   inputPath = fs::absolute(inputPath);
   requestPath = fs::absolute(requestPath);
   outputDirectory = fs::absolute(outputDirectory);
+  if (!implementationEvents.empty()) implementationEvents = fs::absolute(implementationEvents);
   const fs::path root = find_repository_root();
   const fs::path relative = fs::weakly_canonical(outputDirectory).lexically_relative(root);
   if (!relative.empty() && *relative.begin() != fs::path(".."))
     throw std::invalid_argument(
         "cut-request output must be outside the current source working tree");
+
+  std::unique_ptr<ImplementationStageScope> implementationStage;
+  if (!implementationEvents.empty())
+    implementationStage = std::make_unique<ImplementationStageScope>(
+        implementationEvents, stageId,
+        "Generic native C++ PlaneSet STL cut started.", nullptr, implementationId);
 
   const ONEFLOW::StlCutRequest request =
       ONEFLOW::ReadStlCutRequestJson(requestPath.string());
@@ -1199,7 +1213,10 @@ int run_cut_request(int argc, char** argv) {
       source, request, result, exportOptions);
   const auto closedPath = exported.closedSurfaceFile;
   std::cout << "PASS: generic C++ PlaneSet cut wrote " << closedPath
-            << " using " << request.planes.size() << " configured planes\n";
+            << " using " << request.planes.size() << " configured planes\\n";
+  if (implementationStage)
+    implementationStage->Complete(
+        "PASS", "Generic native C++ PlaneSet STL cut and export completed.");
   return 0;
 }
 
