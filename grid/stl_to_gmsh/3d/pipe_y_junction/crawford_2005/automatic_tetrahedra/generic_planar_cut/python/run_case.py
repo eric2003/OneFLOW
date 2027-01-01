@@ -182,8 +182,9 @@ def run_case(
     source_surface_mesh_size_mm: float = DEFAULT_SOURCE_SURFACE_MESH_SIZE_MM,
     cut_inset_diameter_factor: float = DEFAULT_CUT_INSET_DIAMETER_FACTOR,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    geometry_executable: Path | None = None,
 ) -> Path:
-    """Generate a source STL, cut it blindly, validate regions, then mesh its volume."""
+    """Generate a source STL, cut it with the selected CORE, validate, then mesh."""
     for value, label in (
         (volume_mesh_size_mm, "volume_mesh_size_mm"),
         (source_surface_mesh_size_mm, "source_surface_mesh_size_mm"),
@@ -202,7 +203,16 @@ def run_case(
     )
     if not executable:
         raise FileNotFoundError(f"Gmsh executable was not found: {gmsh}")
+    if geometry_executable is not None:
+        geometry_executable = Path(geometry_executable).expanduser().resolve()
+        if not geometry_executable.is_file():
+            raise FileNotFoundError(f"OneFLOW_Geometry_CLI does not exist: {geometry_executable}")
 
+    implementation_language = "cpp" if geometry_executable is not None else "python"
+    implementation_id = (
+        "pipe_y_junction.crawford_2005.generic_planar_cut."
+        + implementation_language
+    )
     workspace = Path(case_directory).expanduser().resolve()
     if workspace == ROOT or ROOT in workspace.parents:
         raise ValueError("Generated Y-junction assets must stay outside the OneFLOW source tree")
@@ -305,23 +315,39 @@ def run_case(
     with ImplementationStageEvent(
         events / "surface_cut.events.jsonl",
         "surface_cut",
-        implementation_id=IMPLEMENTATION_ID,
-        module="grid.stl_import.cut_surface_cli",
+        implementation_id=implementation_id,
+        module=("OneFLOW_Geometry_CLI" if geometry_executable is not None
+                else "grid.stl_import.cut_surface_cli"),
+        language=implementation_language,
     ):
         started = time.perf_counter()
-        cut_execution = _run(
-            [
-                sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
-                "--input", str(source_stl),
-                "--output-directory", str(cut_directory),
-                "--planes-json", str(planes_file),
-                "--events-file", str(events / "surface_cut_cli.events.jsonl"),
-                "--implementation-id", IMPLEMENTATION_ID,
-                "--stage-id", "surface_cut",
-                *(["--regenerate-coincident-caps"] if cut_inset_diameter_factor == 0.0 else []),
-            ],
-            "Generic three-plane STL cutting", ROOT, timeout_seconds,
-        )
+        if geometry_executable is None:
+            cut_execution = _run(
+                [
+                    sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
+                    "--input", str(source_stl),
+                    "--output-directory", str(cut_directory),
+                    "--planes-json", str(planes_file),
+                    "--events-file", str(events / "surface_cut_cli.events.jsonl"),
+                    "--implementation-id", implementation_id,
+                    "--stage-id", "surface_cut",
+                    *(["--regenerate-coincident-caps"] if cut_inset_diameter_factor == 0.0 else []),
+                ],
+                "Generic three-plane STL cutting", ROOT, timeout_seconds,
+            )
+        else:
+            cut_execution = _run(
+                [
+                    str(geometry_executable), "cut-request",
+                    "--input", str(source_stl),
+                    "--request", str(planes_file),
+                    "--output-directory", str(cut_directory),
+                    "--events", str(events / "surface_cut.events.jsonl"),
+                    "--implementation-id", implementation_id,
+                    "--stage-id", "surface_cut",
+                ],
+                "Native C++ generic three-plane STL cutting", ROOT, timeout_seconds,
+            )
         timings["surface_cut"] = time.perf_counter() - started
 
     cut_stl = cut_directory / "closed_surface.stl"
@@ -336,8 +362,8 @@ def run_case(
     ):
         validation_report = validate_surface_cut_artifacts(
             cut_stl, cut_manifest, cut_report, planes,
-            implementation_id=IMPLEMENTATION_ID,
-            language="python",
+            implementation_id=implementation_id,
+            language=implementation_language,
         )
         validation_report_path.write_text(
             json.dumps(validation_report, indent=2, sort_keys=True) + "\n",
@@ -506,8 +532,8 @@ def run_case(
         "schema": "oneflow.y-junction.route-validation",
         "version": 1,
         "route": "generic_planar_cut",
-        "implementation": "python",
-        "implementation_id": IMPLEMENTATION_ID,
+        "implementation": implementation_language,
+        "implementation_id": implementation_id,
         "flow_configuration": flow_configuration,
         "geometry_source": "independently meshed source STL; blind-input shared multi-plane cutter",
         "geometric_port_identities": list(LEG_IDS),
@@ -564,6 +590,7 @@ def main() -> int:
     parser.add_argument("--volume-mesh-size-mm", type=float, default=DEFAULT_VOLUME_MESH_SIZE_MM)
     parser.add_argument("--cut-inset-diameter-factor", type=float, default=DEFAULT_CUT_INSET_DIAMETER_FACTOR)
     parser.add_argument("--timeout-seconds", type=float, default=DEFAULT_TIMEOUT_SECONDS)
+    parser.add_argument("--geometry-executable", type=Path)
     args = parser.parse_args()
     try:
         run_case(
@@ -574,6 +601,7 @@ def main() -> int:
             args.source_surface_mesh_size_mm,
             args.cut_inset_diameter_factor,
             args.timeout_seconds,
+            args.geometry_executable,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"Crawford Y-junction Generic Planar Cut failed: {error}\n")
