@@ -259,6 +259,7 @@ _PYTHON_UNIT_TESTS = (
     ("Crawford 2005 Y-junction OCC-to-STL tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_y_junction_occ_to_stl")),
     ("Crawford 2005 Y-junction Generic Planar Cut tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_y_junction_generic_planar_cut")),
     ("Crawford 2005 Y-junction Manual STL tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_crawford_manual_stl")),
+    ("Crawford 2005 Y-junction native C++ tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_y_junction_cpp_native")),
     ("Circular-duct Manual STL remeshing and volume-mesh tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_manual_remeshing")),
     ("STL surface validation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation")),
     ("STL surface validation contract tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation_contract")),
