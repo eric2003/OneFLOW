@@ -202,11 +202,62 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             "occ_geometry_generation", "cpp", "OneFLOW_Geometry_CLI"
         ):
             _run(command, label="C++ OCC Native GEO generation")
-        gmsh_command = [gmsh, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
-        with record_stage("volume_mesh_generation", "python", "gmsh"):
-            _run(gmsh_command, label="Gmsh OCC Native volume meshing")
         artifacts["geometry_file"] = str(geo)
-        command_records.update(geometry=command, gmsh=gmsh_command)
+        command_records["geometry"] = command
+        if native_cpp_volume_mesh:
+            native_report_path = results_dir / "rectangular_straight_diffuser.volume-mesh.report.json"
+            native_events_path = events_directory / "volume_mesh.events.jsonl"
+            native_implementation_events = events_directory / "volume_mesh_generation.events.jsonl"
+            for stale in (native_report_path, native_events_path, native_implementation_events):
+                stale.unlink(missing_ok=True)
+            mesh_volume_command = [
+                str(executable), "mesh-volume",
+                "--geo", str(geo),
+                "--msh", str(mesh),
+                "--gmsh", gmsh,
+                "--msh-version", "4.1",
+                "--working-directory", str(workspace),
+                "--report", str(native_report_path),
+                "--events", str(native_events_path),
+                "--implementation-id", implementation_id,
+                "--stage-id", "volume_mesh_generation",
+                "--exact-physical-groups",
+                "--require-group", "wall:2",
+                "--require-group", "inflow:2",
+                "--require-group", "outflow:2",
+                "--require-group", "fluid_domain:3",
+            ]
+            with record_stage(
+                "volume_mesh_generation", "cpp", "OneFLOW_Geometry_CLI"
+            ):
+                _run(mesh_volume_command, label="Native C++ OCC volume meshing and validation")
+            native_report = json.loads(native_report_path.read_text(encoding="utf-8"))
+            if native_report.get("validated") is not True or native_report.get("status") != "success":
+                raise RuntimeError("Native C++ OCC volume pipeline did not validate")
+            metrics = native_report["mesh_metrics"]
+            native_summary = {
+                "format_version": metrics.get("format_version"),
+                "node_count": metrics.get("node_count", 0),
+                "element_count": metrics.get("element_count", 0),
+                "tetrahedron_elements": metrics.get("tetra_4_geometry", {}).get("count", 0),
+                "physical_group_count": metrics.get("physical_group_count", 0),
+                "physical_groups": native_report.get("physical_groups", []),
+                "element_type_counts": metrics.get("element_type_counts", {}),
+                "validated": True,
+            }
+            if native_summary["tetrahedron_elements"] <= 0:
+                raise RuntimeError("Native C++ OCC volume pipeline produced no tetrahedra")
+            artifacts.update(
+                native_volume_mesh_report=str(native_report_path),
+                native_volume_mesh_events=str(native_events_path),
+                native_volume_mesh_status=native_report["status"],
+            )
+            command_records["volume_mesh"] = mesh_volume_command
+        else:
+            gmsh_command = [gmsh, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
+            with record_stage("volume_mesh_generation", "python", "gmsh"):
+                _run(gmsh_command, label="Gmsh OCC Native volume meshing")
+            command_records["gmsh"] = gmsh_command
 
     elif route == "occ_to_stl":
         geo = input_dir / "rectangular_straight_diffuser_occ_to_stl.geo"
@@ -307,9 +358,9 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                          region_manifest=str(cut_dir / "region_manifest.json"))
         command_records.update(source_geometry=source_command, cutter=cut_command)
 
-    if native_cpp_volume_mesh and route == "manual_stl":
+    if native_cpp_volume_mesh and route in {"manual_stl", "occ_native"}:
         if native_summary is None or native_summary.get("validated") is not True:
-            raise RuntimeError("Native C++ Manual STL route has no validated native mesh summary")
+            raise RuntimeError(f"Native C++ {route} route has no validated native mesh summary")
         summary = native_summary
     else:
         summary = _validate_mesh(mesh)
