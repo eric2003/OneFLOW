@@ -115,13 +115,9 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     input_dir, results_dir = workspace / "input", workspace / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-    events_directory = (
-        refresh_implementation_event_directory(workspace / "events")
-        if implementation_mode == "HYBRID" or (
-            route == "manual_stl" and native_cpp_volume_mesh
-        )
-        else None
-    )
+    # Every implementation workspace gets the same execution log contract.
+    # Stage producers decide which language/module owns each real operation.
+    events_directory = refresh_implementation_event_directory(workspace / "events")
     effective_mode = implementation_mode or (
         "CPP" if native_cpp_volume_mesh else "HYBRID"
     )
