@@ -103,7 +103,7 @@ public:
         if (eventKind == "stage_start" || eventKind == "stage_end") {
             const std::string label = eventKind == "stage_start" ? "START" : "END";
             const std::string line =
-                "[IMPLEMENTATION][" + label + "] language=CPP role=CORE stage=" +
+                "[IMPLEMENTATION][" + label + "] mode=CPP language=CPP role=CORE stage=" +
                 stageId_ + " status=" + status +
                 " implementation_id=" + implementationId_ +
                 " module=NativeVolumeMeshPipeline message=" + message;
