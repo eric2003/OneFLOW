@@ -96,7 +96,7 @@ A route can be marked CPP COMPLETE only with at least Runtime verified evidence.
 | Variable Section / Rectangular C-Bend Diffuser | Manual STL | **AUDIT REQUIRED** | CPP adapter exists; verify source and downstream stages. | Initial inventory only |
 | Variable Section / Rectangular C-Bend Diffuser | Generic Planar Cut | **AUDIT REQUIRED** | CPP adapter exists; verify cut request and downstream stages. | Initial inventory only |
 | Variable Section / Rectangular Straight Diffuser | OCC Native | **CPP PARTIAL** | Current adapter uses native C++ OCC GEO generation and Gmsh; verify whether native validation/reporting fully replaces remaining Python checks. | Source verified for geometry + Gmsh invocation |
-| Variable Section / Rectangular Straight Diffuser | OCC → STL | **CPP PARTIAL** | Current adapter invokes native C++ geometry, but calls Python `occ_surface_export` and Python `generate_volume_mesh`. Replace/adapt these stages to shared C++ APIs. | Source verified |
+| Variable Section / Rectangular Straight Diffuser | OCC → STL | **CPP PARTIAL** | CPP adapter now invokes native Gmsh surface meshing, shared C++ `export-named-surface-msh` / `ExportNamedSurfaceMesh`, and shared C++ `mesh-stl-volume`; Hybrid retains its independent Python export and volume-mesh path. Runtime and acceptance evidence are still required before marking complete. | Source verified after migration; runtime pending |
 | Variable Section / Rectangular Straight Diffuser | Manual STL | **CPP PARTIAL** | Current adapter invokes native C++ geometry but calls Python `generate_volume_mesh`. | Source verified |
 | Variable Section / Rectangular Straight Diffuser | Generic Planar Cut | **AUDIT REQUIRED** | Inspect remaining stages and stage events. | Initial inventory only |
 | Variable Section / Straight Circular Diffuser | OCC Native | **AUDIT REQUIRED** | CPP adapter exists; inspect call graph and stage events. | Initial inventory only |
@@ -126,7 +126,7 @@ A route's overall state is derived from this stage row:
 2. Audit the other OECD routes against the same stage IDs and retain the Manual STL alias note.
 3. Audit Circular Tee and Pipe Bend routes; prioritize direct call-site replacement where the shared native interfaces already fit.
 4. Audit the two Straight Duct examples.
-5. Audit the three Variable Section examples, starting with the known Python surface-export and volume-meshing boundaries in Rectangular Straight Diffuser.
+5. Audit the three Variable Section examples. Rectangular Straight Diffuser OCC → STL now has a CPP-only source path through native Gmsh, shared C++ named-surface export, and shared C++ STL volume meshing; run its focused runtime acceptance test and update the evidence level before promotion.
 6. Audit Cylinder Internal Flow and the remaining 3-D fixtures separately; do not force fixture-only workflows into the four-route matrix.
 7. For every completed route, run its independent Python Reference and compare semantic outputs (boundary/region sets, mesh element families/counts, quality summaries and downstream handoff), not binary-identical mesh files.
 
