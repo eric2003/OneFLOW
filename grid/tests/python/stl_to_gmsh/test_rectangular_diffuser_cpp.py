@@ -164,6 +164,55 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertNotIn("generic_planar_cut_source", runner)
         self.assertNotIn("rectangular_straight_diffuser_untrimmed_source.stl", runner)
 
+    def test_manual_stl_python_adapter_records_preflight_failure_before_config_load(self):
+        adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "manual_stl/automatic_tetrahedra/python/run_case.py"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "python" / "stl_to_gmsh"
+            missing_config = Path(temporary) / "missing-config.json"
+            result = subprocess.run(
+                [
+                    sys.executable, str(adapter),
+                    "--case-directory", str(workspace),
+                    "--gmsh", "gmsh",
+                    "--config", str(missing_config),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            events = workspace / "events"
+            log = (events / "implementation_execution.log").read_text(encoding="utf-8")
+            self.assertIn("mode=PYTHON language=PYTHON", log)
+            self.assertIn("stage=implementation_preflight status=RUNNING", log)
+            self.assertIn("stage=implementation_preflight status=FAIL", log)
+            lifecycle = [
+                json.loads(line)
+                for line in (events / "implementation_preflight.events.jsonl")
+                .read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(
+                [event["event"] for event in lifecycle],
+                ["stage_start", "stage_end"],
+            )
+            self.assertEqual(lifecycle[-1]["status"], "FAIL")
+
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "manual_stl/automatic_tetrahedra/run_case.py"
+        ).read_text(encoding="utf-8")
+        for stage in (
+            "implementation_preflight",
+            "source_stl_generation",
+            "volume_mesh_generation",
+            "mesh_validation",
+        ):
+            self.assertIn(f'record_stage("{stage}"', runner)
+
     def test_straight_diffuser_hybrid_adapters_record_both_core_languages(self):
         families = (
             (
