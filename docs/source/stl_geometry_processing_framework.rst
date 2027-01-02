@@ -163,11 +163,21 @@ files are complementary: the root event identifies the route execution, while
 component event files identify the actual work performed.
 
 Each stage event stream must contain one ``stage_start`` and one
-``stage_end`` record, with ``language``, ``role``, ``stage``,
+``stage_end`` record, with ``mode``, ``language``, ``role``, ``stage``,
 ``implementation_id`` and terminal ``status``. A failed stage must close with
 ``FAIL``; a missing terminal event is incomplete evidence, not a pass.
 Console output and ``implementation_execution.log`` are useful diagnostics,
 but the machine-readable ``*.events.jsonl`` files are the detector input.
+
+``mode`` identifies the selected implementation (PYTHON, HYBRID, or CPP);
+it does not express migration or acceptance progress. ``language`` records
+the language that actually performs each stage. ``role=core`` identifies
+substantive geometry/mesh work, while ``role=orchestration`` identifies
+configuration, preflight, and process coordination. A CPP implementation may
+therefore contain Python orchestration events, but it must not retain Python
+CORE stages when its migration is complete. A CPP mode with Python CORE events
+is still a CPP-target implementation that is incomplete, not a reason to
+rewrite its mode as HYBRID.
 
 The implementation detector groups evidence by execution identity when the
 version-2 execution context is present, or by the first implementation
