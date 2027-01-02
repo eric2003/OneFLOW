@@ -2632,6 +2632,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
 
 int run_mesh_volume(int argc, char** argv) {
   ONEFLOW::NativeVolumeMeshOptions options;
+  options.interruptionRequested = [] { return g_implementationInterrupted != 0; };
   ONEFLOW::TjunctionContainmentOptions tJunction;
   bool hasTjunctionContract = false;
   std::vector<std::string> requiredGroups;
