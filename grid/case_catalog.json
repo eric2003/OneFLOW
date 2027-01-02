@@ -3141,18 +3141,20 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "target_kind": "cpp",
             "migration": {
               "status": "in_progress"
             },
-            "work_languages": ["cpp"],
+            "work_languages": [
+              "cpp"
+            ],
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Applicable",
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
@@ -3232,18 +3234,20 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "target_kind": "cpp",
             "migration": {
               "status": "in_progress"
             },
-            "work_languages": ["cpp"],
+            "work_languages": [
+              "cpp"
+            ],
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Applicable",
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
@@ -3324,16 +3328,16 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "work_languages": [
               "cpp"
             ],
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Applicable",
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
@@ -3413,18 +3417,20 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "target_kind": "cpp",
             "migration": {
               "status": "in_progress"
             },
-            "work_languages": ["cpp"],
+            "work_languages": [
+              "cpp"
+            ],
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Applicable",
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
@@ -3827,9 +3833,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "work_languages": [
@@ -3838,11 +3843,12 @@
             ],
             "notes": "The selected implementation mode is CPP; native C++ owns OCC geometry generation and the volume-mesh pipeline. Python is limited to preflight and orchestration; runtime acceptance remains pending.",
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed",
+            "verification_status": "Not Applicable",
             "target_kind": "cpp",
             "migration": {
               "status": "in_progress"
-            }
+            },
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
@@ -3922,9 +3928,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "work_languages": [
@@ -3937,7 +3942,8 @@
               "status": "in_progress"
             },
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Applicable",
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
@@ -4018,9 +4024,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "work_languages": [
@@ -4028,7 +4033,8 @@
             ],
             "notes": "C++ generates the named-region STL and the shared native C++ STL volume pipeline generates and validates the MSH.",
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Applicable",
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
@@ -4108,9 +4114,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (runtime pending)",
+            "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "work_languages": [
@@ -4123,7 +4128,8 @@
               "status": "in_progress"
             },
             "implementation_status": "Not Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Applicable",
+            "reason": "Native C++ source-level implementation is present, but runtime and mesh-acceptance evidence has not yet passed. Keep the GUI implementation unavailable until the native C++ runtime acceptance tests pass."
           }
         ]
       },
