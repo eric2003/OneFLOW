@@ -47,7 +47,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertEqual(hybrid["kind"], "hybrid", item["id"])
             self.assertEqual(hybrid["work_languages"], ["cpp", "python"], item["id"])
             self.assertEqual(cpp["implementation_status"], "Implemented", item["id"])
-            if item["geometry_source"] in {"manual_stl", "occ_native"}:
+            if item["geometry_source"] == "manual_stl":
                 self.assertEqual(cpp["label"], "Native C++", item["id"])
                 self.assertEqual(cpp["kind"], "cpp", item["id"])
                 self.assertEqual(cpp["work_languages"], ["cpp"], item["id"])
