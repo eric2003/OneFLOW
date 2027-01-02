@@ -220,10 +220,10 @@ def run_case(
     final_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     _copy_core_events(
-        python_workspace, events_workspace / "python" / "surface_cut.events.jsonl", "python",
+        python_workspace, events_workspace / "python_surface_cut.events.jsonl", "python",
     )
     _copy_core_events(
-        cpp_workspace, events_workspace / "cpp" / "surface_cut.events.jsonl", "cpp",
+        cpp_workspace, events_workspace / "cpp_surface_cut.events.jsonl", "cpp",
     )
     from tools.verification.implementation_detection import scan_implementation_logs
     evidence = scan_implementation_logs(hybrid_workspace)
