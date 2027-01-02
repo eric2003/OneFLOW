@@ -503,6 +503,11 @@ int run_cut(int argc, char** argv) {
   std::string implementationId = "generic_planar_cut.cpp";
   std::string stageId = "surface_cut";
   std::string units = "m";
+  double pipeInletLength = 0.0, pipeDiffuserLength = 0.0, pipeOutletLength = 0.0;
+  int pipeInletDivisions = 0, pipeOutletDivisions = 0;
+  bool havePipeInletLength = false, havePipeDiffuserLength = false,
+       havePipeOutletLength = false, havePipeInletDivisions = false,
+       havePipeOutletDivisions = false;
   bool haveInletPoint = false, haveInletNormal = false;
   bool haveOutletPoint = false, haveOutletNormal = false;
 
@@ -528,7 +533,17 @@ int run_cut(int argc, char** argv) {
     else if (option == "--events") implementationEvents = value();
     else if (option == "--implementation-id") implementationId = value();
     else if (option == "--stage-id") stageId = value();
-    else if (option == "--export-request") { /* retained legacy no-op flag */ }
+    else if (option == "--inlet-length") {
+      pipeInletLength = std::stod(value()); havePipeInletLength = true;
+    } else if (option == "--diffuser-length") {
+      pipeDiffuserLength = std::stod(value()); havePipeDiffuserLength = true;
+    } else if (option == "--outlet-length") {
+      pipeOutletLength = std::stod(value()); havePipeOutletLength = true;
+    } else if (option == "--inlet-divisions") {
+      pipeInletDivisions = std::stoi(value()); havePipeInletDivisions = true;
+    } else if (option == "--outlet-divisions") {
+      pipeOutletDivisions = std::stoi(value()); havePipeOutletDivisions = true;
+    } else if (option == "--export-request") { /* retained legacy no-op flag */ }
     else if (option == "--inlet-point") {
       options.inlet.point = readVector(i, option); haveInletPoint = true;
     } else if (option == "--inlet-normal") {
@@ -619,6 +634,38 @@ int run_cut(int argc, char** argv) {
     options.outlet.keepPositive = false;
     haveInletPoint = haveInletNormal = haveOutletPoint = haveOutletNormal = true;
     units = config.value("units", units);
+  }
+  const bool anyPipeCutParameter =
+      havePipeInletLength || havePipeDiffuserLength || havePipeOutletLength ||
+      havePipeInletDivisions || havePipeOutletDivisions;
+  if (anyPipeCutParameter) {
+    if (havePipeInletLength != havePipeDiffuserLength ||
+        havePipeInletLength != havePipeOutletLength ||
+        havePipeInletLength != havePipeInletDivisions ||
+        havePipeInletLength != havePipeOutletDivisions)
+      throw std::invalid_argument(
+          "variable-section-pipe cut requires all five length/division parameters");
+    if (!std::isfinite(pipeInletLength) || !std::isfinite(pipeDiffuserLength) ||
+        !std::isfinite(pipeOutletLength) || pipeInletLength <= 0.0 ||
+        pipeDiffuserLength <= 0.0 || pipeOutletLength <= 0.0 ||
+        pipeInletDivisions < 1 || pipeOutletDivisions < 1)
+      throw std::invalid_argument("variable-section-pipe cut parameters must be positive and finite");
+    if (!configPath.empty())
+      throw std::invalid_argument("cut accepts either --config or variable-section-pipe parameters, not both");
+    const double inletX =
+        -pipeInletLength + pipeInletLength / static_cast<double>(pipeInletDivisions);
+    const double outletX =
+        pipeDiffuserLength + pipeOutletLength -
+        pipeOutletLength / static_cast<double>(pipeOutletDivisions);
+    if (!(inletX < outletX))
+      throw std::invalid_argument("variable-section-pipe cut planes must be strictly ordered");
+    options.inlet.point = {inletX, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {outletX, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+    haveInletPoint = haveInletNormal = haveOutletPoint = haveOutletNormal = true;
   }
   if (!haveInletPoint || !haveInletNormal ||
       !haveOutletPoint || !haveOutletNormal) {
