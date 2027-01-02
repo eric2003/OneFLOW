@@ -59,6 +59,8 @@ void append_implementation_event(const fs::path& path,
   const auto now = std::chrono::system_clock::now();
   const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
       now.time_since_epoch()).count();
+  // The route runner encodes its selected mode in the canonical implementation ID.
+  // Preserve HYBRID for native C++ stages launched by the independent Hybrid adapter.
   const std::string mode =
       implementationId.size() >= 7 &&
       implementationId.compare(implementationId.size() - 7, 7, ".hybrid") == 0
