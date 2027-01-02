@@ -222,7 +222,25 @@ StlCutExportSummary ExportStlCutResult(
     report["wall_triangle_count"] = result.wall.triangles.size();
     report["closed_surface_triangle_count"] = result.closedSurface.triangles.size();
     report["generate_caps"] = request.generateCaps;
+    report["regenerate_coincident_caps"] = request.regenerateCoincidentCaps;
+    report["source_vertex_policy"] = request.sourceVertexPolicy;
     report["tolerance"] = request.tolerance;
+    // Keep the shared cut-report contract identical for Python and C++ COREs.
+    // The manifest is canonical for cap files/counts; this summary exposes
+    // the actual generated-versus-reused decision to route validators.
+    report["caps"] = Json::object();
+    for (const auto& [planeName, planeResult] : result.planeResults) {
+        const auto assignment = assignmentByPlane.find(planeName);
+        const std::string capName = assignment == assignmentByPlane.end()
+            ? planeName : assignment->second.subregionName;
+        const bool hasTriangles = !planeResult.cap.triangles.empty();
+        report["caps"][capName] = {
+            {"reused_from_source", planeResult.capReusedFromSource},
+            {"generated", !planeResult.capReusedFromSource && hasTriangles},
+            {"omitted", !hasTriangles},
+            {"region", assignment == assignmentByPlane.end()
+                ? Json(nullptr) : Json(assignment->second.parentRegion)}};
+    }
     report["region_manifest"] = summary.regionManifestFile.empty()
         ? Json(nullptr) : Json(summary.regionManifestFile.filename().string());
     report["boundary_mapping_present"] = !regionAssignments.empty();
