@@ -166,9 +166,10 @@ def run_case(
     # writable workspace and neither can overwrite the other's intermediates.
     python_workspace = workspace / "python"
     cpp_workspace = workspace / "cpp"
-    events_workspace = workspace / "events"
+    hybrid_workspace = workspace / "hybrid"
+    events_workspace = hybrid_workspace / "events"
     results_workspace = workspace / "results"
-    for owned in (python_workspace, cpp_workspace, events_workspace, results_workspace):
+    for owned in (python_workspace, cpp_workspace, hybrid_workspace, results_workspace):
         if owned.exists():
             shutil.rmtree(owned)
         owned.mkdir(parents=True)
@@ -225,7 +226,7 @@ def run_case(
         cpp_workspace, events_workspace / "cpp" / "surface_cut.events.jsonl", "cpp",
     )
     from tools.verification.implementation_detection import scan_implementation_logs
-    evidence = scan_implementation_logs(workspace)
+    evidence = scan_implementation_logs(hybrid_workspace)
     if evidence.get("status") != "PASS" or len(evidence.get("implementations", [])) != 1:
         raise RuntimeError(f"Hybrid CORE event evidence is incomplete: {json.dumps(evidence, sort_keys=True)}")
     implementation = evidence["implementations"][0]
