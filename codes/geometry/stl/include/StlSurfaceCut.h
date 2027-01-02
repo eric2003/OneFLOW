@@ -126,12 +126,22 @@ struct StlCutPlaneResult
     bool capReusedFromSource{false};
 };
 
+struct StlCutSourceEdgeRecord
+{
+    std::size_t edgeId{0};
+    std::array<std::size_t, 2> vertexIds{};
+};
+
 struct StlCutResult
 {
     StlMesh wall;
     std::map<std::string, StlCutPlaneResult> planeResults;
     StlMesh closedSurface;
     StlSurfaceTopologyReport topology;
+    std::size_t removedDegenerateTriangleCount{0};
+    std::size_t weldedVertexCount{0};
+    std::size_t sourceEdgeCount{0};
+    std::vector<StlCutSourceEdgeRecord> sourceEdgeRecords;
 };
 
 class IStlSurfaceCutter

@@ -140,7 +140,10 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
 
     py_report = _json(py_cut / "cut_report.json")
     cpp_report = _json(cpp_cut / "cut_report.json")
-    for field in ("counts", "caps", "boundary_vertex_provenance", "source_edge_records", "source_edge_count"):
+    for field in (
+        "counts", "caps", "boundary_vertex_ids", "boundary_edge_ids",
+        "boundary_vertex_provenance", "source_edge_records", "source_edge_count",
+    ):
         if field in py_report or field in cpp_report:
             python_value = py_report.get(field)
             cpp_value = cpp_report.get(field)

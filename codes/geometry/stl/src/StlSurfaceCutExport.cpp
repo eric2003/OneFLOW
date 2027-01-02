@@ -262,12 +262,15 @@ StlCutExportSummary ExportStlCutResult(
     report["closed_surface_signed_volume"] = result.topology.signedVolume;
     report["counts"] = {
         {"source_triangle_count", source.triangles.size()},
-        {"wall_triangle_count", result.wall.triangles.size()},
-        {"closed_surface_triangle_count", result.closedSurface.triangles.size()},
-        {"cut_plane_cap_triangle_counts", Json::object()}};
-    for (const auto& [planeName, planeResult] : result.planeResults)
-        report["counts"]["cut_plane_cap_triangle_counts"][planeName] =
-            planeResult.cap.triangles.size();
+        {"side_triangle_count", result.wall.triangles.size()},
+        {"removed_degenerate_triangle_count", result.removedDegenerateTriangleCount},
+        {"welded_vertex_count", result.weldedVertexCount}};
+    report["source_edge_count"] = result.sourceEdgeCount;
+    report["source_edge_records"] = Json::array();
+    for (const auto& edge : result.sourceEdgeRecords)
+        report["source_edge_records"].push_back({
+            {"edge_id", edge.edgeId},
+            {"vertex_ids", {edge.vertexIds[0], edge.vertexIds[1]}}});
     report["boundary_vertex_ids"] = Json::object();
     report["boundary_edge_ids"] = Json::object();
     report["boundary_vertex_provenance"] = Json::object();

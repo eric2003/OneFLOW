@@ -407,6 +407,7 @@ StlCutResult CutStlSurfaceByPlanes(
     // only when the public StlMesh result is assembled.
     StlIndexedSurface indexedSource =
         StlIndexedSurface::FromTriangles(source.triangles, request.tolerance);
+    result.sourceEdgeCount = indexedSource.SourceEdgeCount();
     std::set<std::size_t> sourceVertexIds;
     if (request.sourceVertexPolicy == "preserve")
         for (std::size_t id = 0; id < indexedSource.Registry().Size(); ++id)
@@ -503,13 +504,19 @@ StlCutResult CutStlSurfaceByPlanes(
     for (const TriangleIds& ids : remainingIds)
     {
         if (ids[0] == ids[1] || ids[1] == ids[2] || ids[2] == ids[0])
+        {
+            ++result.removedDegenerateTriangleCount;
             continue;
+        }
         const Point& a = indexedSource.Registry().PointAt(ids[0]);
         const Point& b = indexedSource.Registry().PointAt(ids[1]);
         const Point& c = indexedSource.Registry().PointAt(ids[2]);
         if (Norm(Cross(Sub(b, a), Sub(c, a))) <=
             request.tolerance * request.tolerance)
+        {
+            ++result.removedDegenerateTriangleCount;
             continue;
+        }
         sideIds.push_back(ids);
     }
     if (sideIds.empty())
@@ -570,6 +577,11 @@ StlCutResult CutStlSurfaceByPlanes(
         return mesh;
     };
 
+    std::set<std::size_t> usedSideVertices;
+    for (const TriangleIds& ids : sideIds)
+        usedSideVertices.insert(ids.begin(), ids.end());
+    result.weldedVertexCount = usedSideVertices.size();
+
     result.wall = buildMesh(sideIds, "oneflow_stl_cut_wall");
     result.closedSurface = result.wall;
     for (std::size_t planeIndex = 0;
@@ -629,6 +641,36 @@ StlCutResult CutStlSurfaceByPlanes(
             !reusedCapsIds[planeIndex].empty();
         AppendTriangles(result.closedSurface, planeResult.cap);
         result.planeResults.emplace(plane.name, std::move(planeResult));
+    }
+
+    // Export the same auditable source-edge subset as the Python CORE: every
+    // original indexed edge referenced recursively by boundary provenance.
+    std::set<std::size_t> referencedSourceEdgeIds;
+    std::vector<const StlCutBoundaryVertex*> pendingVertices;
+    for (const auto& [planeName, planeResult] : result.planeResults)
+        for (const auto& vertex : planeResult.boundaryVertexProvenance)
+            pendingVertices.push_back(&vertex);
+    while (!pendingVertices.empty())
+    {
+        const StlCutBoundaryVertex* vertex = pendingVertices.back();
+        pendingVertices.pop_back();
+        for (const auto& origin : vertex->origins)
+        {
+            if (origin.kind == "edge_plane_intersection" &&
+                origin.sourceEdgeId.has_value())
+                referencedSourceEdgeIds.insert(*origin.sourceEdgeId);
+            for (const auto& parent : origin.parents)
+                pendingVertices.push_back(&parent);
+        }
+    }
+    for (std::size_t edgeId : referencedSourceEdgeIds)
+    {
+        if (edgeId >= indexedSource.SourceEdgeCount())
+            throw std::runtime_error(
+                "Boundary provenance references an unknown source edge");
+        const auto& endpoints = indexedSource.Edges().at(edgeId);
+        result.sourceEdgeRecords.push_back({
+            edgeId, {endpoints.first, endpoints.second}});
     }
 
     if (request.generateCaps)
