@@ -207,8 +207,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         if native_cpp_volume_mesh:
             native_report_path = results_dir / "rectangular_straight_diffuser.volume-mesh.report.json"
             native_events_path = events_directory / "volume_mesh.events.jsonl"
-            native_implementation_events = events_directory / "volume_mesh_generation.events.jsonl"
-            for stale in (native_report_path, native_events_path, native_implementation_events):
+            for stale in (native_report_path, native_events_path):
                 stale.unlink(missing_ok=True)
             mesh_volume_command = [
                 str(executable), "mesh-volume",
@@ -227,10 +226,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                 "--require-group", "outflow:2",
                 "--require-group", "fluid_domain:3",
             ]
-            with record_stage(
-                "volume_mesh_generation", "cpp", "OneFLOW_Geometry_CLI"
-            ):
-                _run(mesh_volume_command, label="Native C++ OCC volume meshing and validation")
+            _run(mesh_volume_command, label="Native C++ OCC volume meshing and validation")
             native_report = json.loads(native_report_path.read_text(encoding="utf-8"))
             if native_report.get("validated") is not True or native_report.get("status") != "success":
                 raise RuntimeError("Native C++ OCC volume pipeline did not validate")
