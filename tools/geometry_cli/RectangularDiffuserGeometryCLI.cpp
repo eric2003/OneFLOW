@@ -259,6 +259,18 @@ std::pair<std::filesystem::path, std::filesystem::path> ParsePaths(
 }
 } // namespace
 
+void ValidateRectangularDiffuserConfiguration(const std::string& configPath, double meshSize)
+{
+    const std::filesystem::path path(configPath);
+    // Reuse the exact parameter and validation contract consumed by both
+    // native geometry commands; preflight must not maintain a second schema.
+    (void)ReadParameters(path);
+    (void)ReadUnits(path);
+    (void)ReadVolumeTolerance(path);
+    if (!std::isfinite(meshSize) || meshSize <= 0.0)
+        throw std::invalid_argument("Diffuser mesh_size must be finite and positive");
+}
+
 int RunRectangularDiffuserCommand(int argc, char** argv)
 {
     try {
