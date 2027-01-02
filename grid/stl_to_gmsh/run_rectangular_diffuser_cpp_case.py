@@ -124,7 +124,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
     config_path = config_path.expanduser().resolve()
-    with record_stage("implementation_preflight", "cpp", "rectangular_diffuser.cpp_runner"):
+    with record_stage("implementation_preflight", "python", "rectangular_diffuser.cpp_runner"):
         if not config_path.is_file():
             raise FileNotFoundError(config_path)
         config = json.loads(config_path.read_text(encoding="utf-8"))
