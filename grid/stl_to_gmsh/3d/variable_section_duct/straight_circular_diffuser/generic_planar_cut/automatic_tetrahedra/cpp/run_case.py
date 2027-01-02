@@ -10,4 +10,4 @@ if str(ROOT) not in sys.path:
 from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import main
 
 if __name__ == "__main__":
-    raise SystemExit(main("generic_planar_cut", implementation_mode="CPP"))
+    raise SystemExit(main("generic_planar_cut", use_native_cpp_mesher=True, implementation_mode="CPP"))
