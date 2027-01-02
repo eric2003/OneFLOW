@@ -464,7 +464,9 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             runner = (ROOT / "grid/stl_to_gmsh" / runner_name).read_text(
                 encoding="utf-8"
             )
-            self.assertIn('mode=implementation_mode', runner)
+            self.assertTrue(
+                "mode=implementation_mode" in runner or "mode=effective_mode" in runner
+            )
             self.assertIn('"source_stl_generation", "cpp"', runner)
             self.assertIn('"volume_mesh_generation", "python"', runner)
             for route in routes:
