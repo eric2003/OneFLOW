@@ -59,10 +59,14 @@ void append_implementation_event(const fs::path& path,
   const auto now = std::chrono::system_clock::now();
   const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
       now.time_since_epoch()).count();
+  const std::string mode =
+      implementationId.size() >= 7 &&
+      implementationId.compare(implementationId.size() - 7, 7, ".hybrid") == 0
+          ? "HYBRID" : "CPP";
   nlohmann::json event{
       {"schema", "oneflow.execution-stage-event"},
       {"version", executionContext ? 2 : 1},
-      {"mode", "CPP"}, {"language", "cpp"},
+      {"mode", mode}, {"language", "cpp"},
       {"module", "OneFLOW_Geometry_CLI"}, {"role", "core"},
       {"implementation_id", implementationId},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
@@ -83,7 +87,7 @@ void append_implementation_event(const fs::path& path,
   if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
   const std::string line =
       "[IMPLEMENTATION][" + std::string(eventKind == "stage_start" ? "START" : "END") +
-      "] mode=CPP language=CPP role=CORE stage=" + stageId + " status=" + status +
+      "] mode=" + mode + " language=CPP role=CORE stage=" + stageId + " status=" + status +
       " implementation_id=" + implementationId + " module=OneFLOW_Geometry_CLI message=" + message;
   const fs::path executionLog = path.parent_path() / "implementation_execution.log";
   std::ofstream logStream(executionLog, std::ios::app);
