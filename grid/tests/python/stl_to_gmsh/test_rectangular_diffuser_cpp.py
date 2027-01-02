@@ -196,18 +196,21 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         )[0]
         self.assertIn("run_native_cpp_stl_volume_mesh", generic_branch)
         self.assertIn('region_manifest = cut_dir / "region_manifest.json"', generic_branch)
-        self.assertIn('"--config", str(config_path)', generic_branch)
-        self.assertNotIn("cut_planes import build_cut_planes", generic_branch)
         self.assertIn('"stage-id", "surface_cut"', generic_branch)
         self.assertIn('"stage-id", "surface_validation"', generic_branch)
         self.assertIn('"inspect-stl"', generic_branch)
         self.assertIn('"--require-closed", "true"', generic_branch)
         self.assertIn('role="orchestration"', generic_branch)
-        native_branch = generic_branch.split("if native_cpp_volume_mesh:", 1)[1].split(
+        cut_cpp_branch = generic_branch.split("if native_cpp_volume_mesh:", 1)[1].split(
             "        else:", 1
         )[0]
-        self.assertIn("run_native_cpp_stl_volume_mesh", native_branch)
-        self.assertNotIn('record_stage("volume_mesh_generation", "python"', native_branch)
+        self.assertIn('"--config", str(config_path)', cut_cpp_branch)
+        self.assertNotIn("cut_planes import build_cut_planes", cut_cpp_branch)
+        volume_cpp_branch = generic_branch.rsplit("if native_cpp_volume_mesh:", 1)[1].split(
+            "        else:", 1
+        )[0]
+        self.assertIn("run_native_cpp_stl_volume_mesh", volume_cpp_branch)
+        self.assertNotIn('record_stage("volume_mesh_generation", "python"', volume_cpp_branch)
 
     def test_generic_planar_cut_cpp_route_runs_native_volume_pipeline_when_available(self):
         executable = geometry_executable()
