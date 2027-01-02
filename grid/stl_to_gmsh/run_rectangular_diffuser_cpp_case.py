@@ -350,25 +350,10 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         ):
             _run(source_command, label="C++ untrimmed source STL generation")
 
-        geometry_dir = CASE / "geometry/python"
-        sys.path.insert(0, str(geometry_dir))
-        from cut_planes import build_cut_planes
-        with record_stage(
-            "cut_plane_configuration", "python",
-            "rectangular_diffuser.cut_planes.build_cut_planes",
-            role="orchestration",
-        ):
-            planes = build_cut_planes(config)
         cut_command = [
             str(executable), "cut", "--input", str(source_stl),
             "--output-directory", str(cut_dir),
-            "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
-            "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
-            "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
-            "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
-            "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
-            "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
-            "--units", str(config.get("units", "m")),
+            "--config", str(config_path),
             "--events", str(events_directory / "surface_cut.events.jsonl"),
             "--implementation-id", implementation_id,
             "--stage-id", "surface_cut",
