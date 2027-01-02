@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <sstream>
 #include <cmath>
@@ -46,6 +47,12 @@
 
 namespace fs = std::filesystem;
 namespace {
+
+volatile std::sig_atomic_t g_implementationInterrupted = 0;
+
+void mark_implementation_interrupted(int) {
+  g_implementationInterrupted = 1;
+}
 
 void append_implementation_event(const fs::path& path,
                                  const std::string& stageId,
@@ -121,8 +128,12 @@ public:
   ~ImplementationStageScope() noexcept {
     if (completed_) return;
     try {
-      append_implementation_event(path_, stageId_, "stage_end", "FAIL",
-          "Stage aborted before normal completion.",
+      append_implementation_event(
+          path_, stageId_, "stage_end",
+          g_implementationInterrupted ? "INTERRUPTED" : "FAIL",
+          g_implementationInterrupted
+              ? "Stage interrupted by an external termination signal."
+              : "Stage aborted before normal completion.",
           executionContext_ ? &*executionContext_ : nullptr, implementationId_);
     } catch (...) {}
   }
@@ -3477,6 +3488,8 @@ int run_oecd_nea_vattenfall_case(
 }
 
 int main(int argc,char** argv){
+ std::signal(SIGINT, mark_implementation_interrupted);
+ std::signal(SIGTERM, mark_implementation_interrupted);
  try{
   if(argc>1 && std::string(argv[1])=="crawford-y-junction-geometry")
     return RunCrawfordYJunctionGeometryCommand(argc,argv);
