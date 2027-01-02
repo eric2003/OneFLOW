@@ -110,7 +110,9 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         f"{route}.{effective_mode.lower()}"
     )
 
-    def record_stage(stage_id: str, language: str, module: str):
+    def record_stage(
+        stage_id: str, language: str, module: str, role: str = "core"
+    ):
         return ImplementationStageEvent(
             events_directory / f"{stage_id}.events.jsonl",
             stage_id,
@@ -118,14 +120,14 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             implementation_id=implementation_id,
             module=module,
             mode=effective_mode,
-            role="orchestration" if stage_id == "implementation_preflight" else "core",
+            role=role,
         )
 
     input_dir, results_dir = workspace / "input", workspace / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
     config_path = config_path.expanduser().resolve()
-    with record_stage("implementation_preflight", "python", "rectangular_diffuser.cpp_runner"):
+    with record_stage("implementation_preflight", "python", "rectangular_diffuser.cpp_runner", role="orchestration"):
         if not config_path.is_file():
             raise FileNotFoundError(config_path)
         config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -351,7 +353,12 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         geometry_dir = CASE / "geometry/python"
         sys.path.insert(0, str(geometry_dir))
         from cut_planes import build_cut_planes
-        planes = build_cut_planes(config)
+        with record_stage(
+            "cut_plane_configuration", "python",
+            "rectangular_diffuser.cut_planes.build_cut_planes",
+            role="orchestration",
+        ):
+            planes = build_cut_planes(config)
         cut_command = [
             str(executable), "cut", "--input", str(source_stl),
             "--output-directory", str(cut_dir),
