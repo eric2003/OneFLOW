@@ -53,28 +53,27 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
         )
         return domain, mapping, planes
 
-    def test_hybrid_workspace_has_only_events_hybrid_and_results_at_root(self) -> None:
+    def test_hybrid_workspace_has_only_events_input_and_results_at_root(self) -> None:
         with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-layout-") as directory:
             workspace = Path(directory) / "stl_to_gmsh"
-            # Simulate the legacy layout so the helper proves it removes the
-            # old root-level CORE directories as part of the migration.
-            (workspace / "python" / "events").mkdir(parents=True)
-            (workspace / "cpp" / "events").mkdir(parents=True)
+            # Simulate both legacy layouts so the helper proves it removes
+            # stale implementation directories before creating the canonical layout.
+            for stale in ("python", "cpp", "hybrid"):
+                (workspace / stale / "events").mkdir(parents=True)
 
             (
                 python_workspace,
                 cpp_workspace,
-                hybrid_workspace,
                 events_workspace,
                 results_workspace,
             ) = HYBRID_MODULE._prepare_workspace_directories(workspace)
 
             self.assertEqual(
                 {path.name for path in workspace.iterdir()},
-                {"events", "hybrid", "results"},
+                {"events", "input", "results"},
             )
-            self.assertEqual(python_workspace, hybrid_workspace / "python")
-            self.assertEqual(cpp_workspace, hybrid_workspace / "cpp")
+            self.assertEqual(python_workspace, workspace / "input" / "python")
+            self.assertEqual(cpp_workspace, workspace / "input" / "cpp")
             self.assertEqual(events_workspace, workspace / "events")
             self.assertEqual(results_workspace, workspace / "results")
             self.assertTrue(python_workspace.is_dir())

@@ -243,37 +243,39 @@ def _copy_core_events(source: Path, destination: Path, language: str) -> None:
     destination.write_text("\n".join(records) + "\n", encoding="utf-8")
 
 
-def _prepare_workspace_directories(workspace: Path) -> tuple[Path, Path, Path, Path, Path]:
-    """Create the public Hybrid workspace layout and isolate both COREs below hybrid/."""
+def _prepare_workspace_directories(
+    workspace: Path,
+) -> tuple[Path, Path, Path, Path]:
+    """Prepare the OECD-style Hybrid workspace: events/, input/, and results/."""
     workspace.mkdir(parents=True, exist_ok=True)
 
-    # Remove only directories owned by this route. python/ and cpp/ at the
-    # workspace root are legacy outputs from the previous, incorrect layout.
-    for stale in (workspace / "python", workspace / "cpp"):
+    # Remove only known legacy Hybrid layouts and this route's owned output
+    # directories. The public workspace has exactly three top-level folders.
+    for stale in (
+        workspace / "python",
+        workspace / "cpp",
+        workspace / "hybrid",
+    ):
         if stale.exists():
             shutil.rmtree(stale)
 
     events_workspace = workspace / "events"
-    hybrid_workspace = workspace / "hybrid"
+    input_workspace = workspace / "input"
     results_workspace = workspace / "results"
-    for owned in (events_workspace, hybrid_workspace, results_workspace):
+    for owned in (events_workspace, input_workspace, results_workspace):
         if owned.exists():
             shutil.rmtree(owned)
         owned.mkdir(parents=True)
 
-    # Keep independent writable inputs/results for the two real COREs, but
-    # do not expose their implementation details as top-level siblings.
-    python_workspace = hybrid_workspace / "python"
-    cpp_workspace = hybrid_workspace / "cpp"
+    # Each CORE gets a separate case root under input/. Its own runner creates
+    # private input/, results/, and events/ below that root. The final selected
+    # mesh/report and merged event evidence remain at the three public roots.
+    python_workspace = input_workspace / "python"
+    cpp_workspace = input_workspace / "cpp"
     python_workspace.mkdir()
     cpp_workspace.mkdir()
-    return (
-        python_workspace,
-        cpp_workspace,
-        hybrid_workspace,
-        events_workspace,
-        results_workspace,
-    )
+    return python_workspace, cpp_workspace, events_workspace, results_workspace
+
 
 
 def run_case(
@@ -302,7 +304,6 @@ def run_case(
     (
         python_workspace,
         cpp_workspace,
-        hybrid_workspace,
         events_workspace,
         results_workspace,
     ) = _prepare_workspace_directories(workspace)
