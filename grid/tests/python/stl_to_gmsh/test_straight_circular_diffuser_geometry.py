@@ -307,7 +307,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         and os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE"),
         "Native C++ route integration is enabled in the dedicated geometry CI job",
     )
-    def test_all_four_native_cpp_routes_generate_valid_gmsh_volume_meshes(self):
+    def test_all_four_hybrid_routes_generate_valid_gmsh_volume_meshes(self):
         from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
 
         executable = Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"])
@@ -351,6 +351,86 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 elif route == "generic_planar_cut":
                     self.assertTrue(report["python_reference_parity"]["blind_input_contract"])
 
+
+    def test_cpp_adapters_declare_cpp_mode_and_native_core_ownership(self):
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        for route in routes:
+            adapter = (
+                ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser"
+                / route / "automatic_tetrahedra" / "cpp" / "run_case.py"
+            ).read_text(encoding="utf-8")
+            self.assertIn('implementation_mode="CPP"', adapter, route)
+            if route in {"occ_to_stl", "manual_stl", "generic_planar_cut"}:
+                self.assertIn("use_native_cpp_mesher=True", adapter, route)
+        runner = (ROOT / "grid/stl_to_gmsh/run_variable_section_pipe_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"implementation_preflight", "python"', runner)
+        self.assertIn('role=role', runner)
+        self.assertIn('"cpp", "gmsh"', runner)
+        self.assertIn('"export-named-surface-msh"', runner)
+        self.assertIn('"inspect-stl"', runner)
+        self.assertIn('"--inlet-length"', runner)
+        self.assertIn("run_native_cpp_stl_volume_mesh", runner)
+        self.assertIn('role="verification"', runner)
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "Gmsh integration is enabled in the dedicated geometry CI job",
+    )
+    def test_cpp_generic_planar_cut_uses_native_plane_cut_and_volume_pipeline(self):
+        from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
+
+        executable = Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"])
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            mesh = run_case(
+                workspace,
+                route="generic_planar_cut",
+                gmsh=shutil.which("gmsh"),
+                mesh_size=0.25,
+                executable=executable,
+                native_cpp_volume_mesh=True,
+                implementation_mode="CPP",
+            )
+            self.assertTrue(mesh.is_file())
+            report = json.loads(
+                mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["implementation_mode"], "CPP")
+            self.assertEqual(
+                report["implementation"],
+                "native_cpp_geometry_cut_and_native_cpp_stl_volume_pipeline",
+            )
+            self.assertTrue(report["volume_mesh_report"].endswith(".volume-mesh.report.json"))
+            self.assertEqual(
+                {(item["dimension"], item["name"])
+                 for item in report["mesh_summary"]["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
+            self.assertIn("mode=CPP language=CPP role=CORE", log)
+            self.assertNotIn("mode=CPP language=PYTHON role=CORE", log)
+            self.assertIn("stage=surface_cut status=PASS", log)
+            self.assertIn("stage=surface_validation status=PASS", log)
+            self.assertIn("stage=volume_mesh_generation status=PASS", log)
+            manifest = json.loads(
+                (workspace / "input" / "generic_planar_cut" / "region_manifest.json")
+                .read_text(encoding="utf-8")
+            )
+            expected = build_diffuser_cut_planes(DEFAULT_PARAMETERS)
+            for name, plane in expected.items():
+                self.assertEqual(manifest["cutting_planes"][name]["point"], plane["point"])
+                self.assertEqual(manifest["cutting_planes"][name]["normal"], plane["normal"])
+                self.assertEqual(
+                    manifest["cutting_planes"][name]["keep_positive"],
+                    plane["keep_positive"],
+                )
 
     def test_generic_planar_cut_adapter_defines_ordered_transverse_planes(self):
         planes = build_diffuser_cut_planes(DEFAULT_PARAMETERS)
