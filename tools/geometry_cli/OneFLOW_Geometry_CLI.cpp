@@ -2749,6 +2749,7 @@ int run_rectangular_diffuser_occ_native_case(int argc, char** argv) {
     fs::create_directories(inputDirectory);
     fs::create_directories(resultsDirectory);
 
+    double effectiveMeshSize = 0.005;
     const fs::path preflightEvents = eventsDirectory / "implementation_preflight.events.jsonl";
     {
       ImplementationStageScope stage(
@@ -2759,53 +2760,12 @@ int run_rectangular_diffuser_occ_native_case(int argc, char** argv) {
         throw std::runtime_error("rectangular diffuser configuration does not exist: " +
                                  configPath.string());
       const nlohmann::json config = read_json_file(configPath);
-      if (!config.is_object() ||
-          config.value("schema", std::string{}) != "oneflow.rectangular-diffuser" ||
-          config.value("version", 0) != 1)
-        throw std::invalid_argument("unsupported rectangular diffuser configuration schema/version");
-      const auto& geometry = config.at("geometry");
-      if (geometry.value("kind", std::string{}) != "straight_rectangular_diffuser" ||
-          geometry.value("axis", std::string("x")) != "x" ||
-          geometry.value("interpolation", std::string("linear")) != "linear")
-        throw std::invalid_argument("unsupported straight rectangular diffuser geometry contract");
-      const auto& stations = geometry.at("stations");
-      if (!stations.is_array() || stations.size() < 2)
-        throw std::invalid_argument("rectangular diffuser requires at least two geometry stations");
-      double previousX = -std::numeric_limits<double>::infinity();
-      for (const auto& station : stations) {
-        const double x = station.at("x").get<double>();
-        const double yMin = station.at("y_min").get<double>();
-        const double yMax = station.at("y_max").get<double>();
-        const double zMin = station.at("z_min").get<double>();
-        const double zMax = station.at("z_max").get<double>();
-        if (!std::isfinite(x) || !std::isfinite(yMin) || !std::isfinite(yMax) ||
-            !std::isfinite(zMin) || !std::isfinite(zMax) ||
-            !(yMin < yMax) || !(zMin < zMax) || !(x > previousX))
-          throw std::invalid_argument(
-              "rectangular diffuser stations must be finite, ordered and have positive cross-sections");
-        previousX = x;
-        if (station.contains("divisions_to_next") &&
-            station.at("divisions_to_next").get<int>() <= 0)
-          throw std::invalid_argument("station divisions_to_next must be positive");
-      }
-      const double configuredMeshSize = config.value("discretization", nlohmann::json::object())
-          .value("mesh_size", 0.005);
-      const double effectiveMeshSize = meshSizeOverride.value_or(configuredMeshSize);
-      if (!std::isfinite(effectiveMeshSize) || effectiveMeshSize <= 0.0)
-        throw std::invalid_argument("mesh_size must be finite and positive");
-      if (config.contains("units")) {
-        const std::string units = config.at("units").get<std::string>();
-        if (units != "m" && units != "mm" && units != "cm" && units != "in")
-          throw std::invalid_argument("diffuser units must be one of m, mm, cm, in");
-      }
-      if (config.contains("validation")) {
-        const double tolerance = config.at("validation")
-            .value("relative_volume_tolerance", 0.01);
-        if (!std::isfinite(tolerance) || tolerance <= 0.0)
-          throw std::invalid_argument(
-              "relative_volume_tolerance must be finite and positive");
-      }
-      stage.Complete("PASS", "Native C++ rectangular diffuser configuration preflight completed.");
+      const double configuredMeshSize =
+          config.value("discretization", nlohmann::json::object())
+              .value("mesh_size", 0.005);
+      effectiveMeshSize = meshSizeOverride.value_or(configuredMeshSize);
+      ValidateRectangularDiffuserConfiguration(configPath.string(), effectiveMeshSize);
+      stage.Complete("PASS", "Native C++ rectangular diffuser configuration and geometry parameters validated.");
     }
 
     const fs::path geometryFile =
@@ -2814,8 +2774,8 @@ int run_rectangular_diffuser_occ_native_case(int argc, char** argv) {
     const fs::path meshReport = resultsDirectory / "rectangular_straight_diffuser.volume-mesh.report.json";
     const fs::path routeReport = resultsDirectory / "rectangular_straight_diffuser.cpp-route-report.json";
     const fs::path geometryEvents = eventsDirectory / "occ_geometry_generation.events.jsonl";
-    const std::string effectiveMeshSize = meshSizeOverride
-        ? std::to_string(*meshSizeOverride) : std::string{};
+    std::ostringstream meshSizeText;
+    meshSizeText << std::setprecision(17) << effectiveMeshSize;
 
     {
       ImplementationStageScope stage(
@@ -2826,10 +2786,8 @@ int run_rectangular_diffuser_occ_native_case(int argc, char** argv) {
           "OneFLOW_Geometry_CLI", "rectangular-diffuser-occ-geo",
           "--config", configPath.string(),
           "--output", geometryFile.string()};
-      if (!effectiveMeshSize.empty()) {
-        arguments.emplace_back("--mesh-size");
-        arguments.push_back(effectiveMeshSize);
-      }
+      arguments.emplace_back("--mesh-size");
+      arguments.push_back(meshSizeText.str());
       const int status = invoke_cli_handler(RunRectangularDiffuserOccGeoCommand, arguments);
       if (status != 0)
         throw std::runtime_error("Native C++ OCC diffuser geometry generation failed.");
