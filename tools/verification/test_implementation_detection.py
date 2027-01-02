@@ -93,6 +93,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             implementation = report["implementations"][0]
             self.assertEqual(implementation["classification"], "C++")
             self.assertEqual(implementation["implementation_mode"], "CPP")
+            self.assertEqual(implementation["migration_status"], "CPP_CORE_LANGUAGE_CLEAN")
             self.assertEqual(implementation["languages"], ["cpp"])
             orchestration = inspect_event_file(orchestration_path)
             self.assertEqual(orchestration["languages"], [])
@@ -103,6 +104,31 @@ class ImplementationDetectionTest(unittest.TestCase):
             ]
             self.assertTrue(all(record["mode"] == "CPP" for record in records))
             self.assertTrue(all(record["role"] == "orchestration" for record in records))
+
+    def test_cpp_mode_with_python_core_stage_is_reported_as_partial_cpp(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_dir = root / "route" / "cpp" / "events"
+            cpp_path = event_dir / "cpp_core.events.jsonl"
+            python_path = event_dir / "remaining_python_core.events.jsonl"
+            with ImplementationStageEvent(
+                cpp_path, "surface_cut", language="cpp",
+                implementation_id="route.cpp", module="OneFLOW_Geometry_CLI",
+                mode="CPP",
+            ):
+                pass
+            with ImplementationStageEvent(
+                python_path, "volume_mesh_generation", language="python",
+                implementation_id="route.cpp", module="grid.stl_to_gmsh.generate_volume_mesh",
+                mode="CPP",
+            ):
+                pass
+            report = scan_implementation_logs(root)
+            implementation = report["implementations"][0]
+            self.assertEqual(implementation["implementation_mode"], "CPP")
+            self.assertEqual(implementation["migration_status"], "CPP_PARTIAL")
+            self.assertEqual(implementation["classification"], "Hybrid")
+            self.assertEqual(implementation["languages"], ["cpp", "python"])
 
     def test_conflicting_implementation_modes_are_invalid(self):
         with tempfile.TemporaryDirectory() as temporary:
