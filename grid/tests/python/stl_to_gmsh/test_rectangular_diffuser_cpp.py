@@ -56,7 +56,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                 self.assertEqual(cpp["label"], "C++ (migration in progress)", item["id"])
                 self.assertEqual(cpp["kind"], "cpp", item["id"])
                 self.assertEqual(cpp["target_kind"], "cpp", item["id"])
-                self.assertEqual(cpp["work_languages"], ["cpp", "python"], item["id"])
+                self.assertEqual(cpp["work_languages"], ["cpp"], item["id"])
             self.assertTrue((ROOT / cpp["script"]).is_file(), item["id"])
             self.assertTrue(cpp.get("compiler_standard"), item["id"])
             self.assertIn("Straight Rectangular Diffuser:", item["title"])
