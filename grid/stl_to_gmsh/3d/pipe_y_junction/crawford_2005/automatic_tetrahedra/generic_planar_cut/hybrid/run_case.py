@@ -129,7 +129,8 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
     return {
         "source_stl_sha256": _sha256(py_source),
         "plane_request_sha256": _sha256(py_request),
-        "region_manifest_semantics_equal": True,\n        "region_manifest_checksums_compared": False,
+        "region_manifest_semantics_equal": True,
+        "region_manifest_checksums_compared": False,
         "cut_report_fields_equal": [
             field for field in ("counts", "caps", "boundary_vertex_provenance", "source_edge_records", "source_edge_count")
             if field in py_report or field in cpp_report
