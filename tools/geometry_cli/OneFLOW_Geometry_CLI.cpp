@@ -498,6 +498,7 @@ int run_cut(int argc, char** argv) {
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
   std::filesystem::path implementationEvents;
+  std::filesystem::path configPath;
   ONEFLOW::StlSurfaceCutOptions options;
   std::string implementationId = "generic_planar_cut.cpp";
   std::string stageId = "surface_cut";
@@ -523,6 +524,7 @@ int run_cut(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--config") configPath = value();
     else if (option == "--events") implementationEvents = value();
     else if (option == "--implementation-id") implementationId = value();
     else if (option == "--stage-id") stageId = value();
@@ -554,11 +556,61 @@ int run_cut(int argc, char** argv) {
     }
   }
 
+  if (!configPath.empty()) {
+    std::ifstream configStream(configPath);
+    if (!configStream)
+      throw std::runtime_error("cannot open generic cut configuration: " + configPath.string());
+    const nlohmann::json config = nlohmann::json::parse(configStream);
+    const auto& stations = config.at("geometry").at("stations");
+    if (!stations.is_array() || stations.size() < 2)
+      throw std::invalid_argument("generic cut config requires at least two geometry stations");
+    const auto& first = stations.at(0);
+    const auto& second = stations.at(1);
+    const auto& penultimate = stations.at(stations.size() - 2);
+    const auto& last = stations.at(stations.size() - 1);
+    auto coordinate = [](const nlohmann::json& station, const char* field) {
+      const auto& value = station.at(field);
+      if (!value.is_number())
+        throw std::invalid_argument(std::string("station ") + field + " must be numeric");
+      const double result = value.get<double>();
+      if (!std::isfinite(result))
+        throw std::invalid_argument(std::string("station ") + field + " must be finite");
+      return result;
+    };
+    auto divisions = [](const nlohmann::json& station, const char* label) {
+      const auto found = station.find("divisions_to_next");
+      if (found == station.end()) return 1;
+      if (!found->is_number_integer())
+        throw std::invalid_argument(std::string(label) + " divisions_to_next must be an integer");
+      const int result = found->get<int>();
+      if (result < 1)
+        throw std::invalid_argument(std::string(label) + " divisions_to_next must be positive");
+      return result;
+    };
+    const double x0 = coordinate(first, "x");
+    const double x1 = coordinate(second, "x");
+    const double x2 = coordinate(penultimate, "x");
+    const double x3 = coordinate(last, "x");
+    const int inletDivisions = divisions(first, "inlet");
+    const int outletDivisions = divisions(penultimate, "outlet");
+    const double inletX = x0 + (x1 - x0) / static_cast<double>(inletDivisions);
+    const double outletX = x3 - (x3 - x2) / static_cast<double>(outletDivisions);
+    if (!(inletX < outletX))
+      throw std::invalid_argument("generic cut inlet and outlet planes must be strictly ordered");
+    options.inlet.point = {inletX, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {outletX, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+    haveInletPoint = haveInletNormal = haveOutletPoint = haveOutletNormal = true;
+    units = config.value("units", units);
+  }
   if (input.empty() || outputDirectory.empty() ||
       !haveInletPoint || !haveInletNormal ||
       !haveOutletPoint || !haveOutletNormal) {
     throw std::invalid_argument(
-        "cut requires --input, --output-directory, inlet/outlet points and normals");
+        "cut requires --input, --output-directory and either --config or inlet/outlet points and normals");
   }
   if (units != "m" && units != "mm" && units != "cm" && units != "in")
     throw std::invalid_argument("--units must be one of m, mm, cm, in");
