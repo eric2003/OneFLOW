@@ -243,6 +243,39 @@ def _copy_core_events(source: Path, destination: Path, language: str) -> None:
     destination.write_text("\n".join(records) + "\n", encoding="utf-8")
 
 
+def _prepare_workspace_directories(workspace: Path) -> tuple[Path, Path, Path, Path, Path]:
+    """Create the public Hybrid workspace layout and isolate both COREs below hybrid/."""
+    workspace.mkdir(parents=True, exist_ok=True)
+
+    # Remove only directories owned by this route. python/ and cpp/ at the
+    # workspace root are legacy outputs from the previous, incorrect layout.
+    for stale in (workspace / "python", workspace / "cpp"):
+        if stale.exists():
+            shutil.rmtree(stale)
+
+    events_workspace = workspace / "events"
+    hybrid_workspace = workspace / "hybrid"
+    results_workspace = workspace / "results"
+    for owned in (events_workspace, hybrid_workspace, results_workspace):
+        if owned.exists():
+            shutil.rmtree(owned)
+        owned.mkdir(parents=True)
+
+    # Keep independent writable inputs/results for the two real COREs, but
+    # do not expose their implementation details as top-level siblings.
+    python_workspace = hybrid_workspace / "python"
+    cpp_workspace = hybrid_workspace / "cpp"
+    python_workspace.mkdir()
+    cpp_workspace.mkdir()
+    return (
+        python_workspace,
+        cpp_workspace,
+        hybrid_workspace,
+        events_workspace,
+        results_workspace,
+    )
+
+
 def run_case(
     case_directory: Path,
     *,
@@ -266,17 +299,13 @@ def run_case(
     if not executable.is_file():
         raise FileNotFoundError(f"OneFLOW_Geometry_CLI does not exist: {executable}")
 
-    # These are invocation-owned subdirectories; each CORE has an independent
-    # writable workspace and neither can overwrite the other's intermediates.
-    python_workspace = workspace / "python"
-    cpp_workspace = workspace / "cpp"
-    hybrid_workspace = workspace / "hybrid"
-    events_workspace = hybrid_workspace / "events"
-    results_workspace = workspace / "results"
-    for owned in (python_workspace, cpp_workspace, hybrid_workspace, results_workspace):
-        if owned.exists():
-            shutil.rmtree(owned)
-        owned.mkdir(parents=True)
+    (
+        python_workspace,
+        cpp_workspace,
+        hybrid_workspace,
+        events_workspace,
+        results_workspace,
+    ) = _prepare_workspace_directories(workspace)
 
     common = [
         "--gmsh", gmsh,
@@ -330,7 +359,7 @@ def run_case(
         cpp_workspace, events_workspace / "cpp_surface_cut.events.jsonl", "cpp",
     )
     from tools.verification.implementation_detection import scan_implementation_logs
-    evidence = scan_implementation_logs(hybrid_workspace)
+    evidence = scan_implementation_logs(events_workspace)
     if evidence.get("status") != "PASS" or len(evidence.get("implementations", [])) != 1:
         raise RuntimeError(f"Hybrid CORE event evidence is incomplete: {json.dumps(evidence, sort_keys=True)}")
     implementation = evidence["implementations"][0]

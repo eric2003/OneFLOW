@@ -25,6 +25,15 @@ if SPEC is None or SPEC.loader is None:
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
+HYBRID_RUNNER = RUNNER.parents[1] / "hybrid" / "run_case.py"
+HYBRID_SPEC = importlib.util.spec_from_file_location(
+    "y_junction_generic_planar_cut_hybrid", HYBRID_RUNNER
+)
+if HYBRID_SPEC is None or HYBRID_SPEC.loader is None:
+    raise RuntimeError(f"Cannot load Y-junction Hybrid runner: {HYBRID_RUNNER}")
+HYBRID_MODULE = importlib.util.module_from_spec(HYBRID_SPEC)
+HYBRID_SPEC.loader.exec_module(HYBRID_MODULE)
+
 
 class YJunctionGenericPlanarCutTest(unittest.TestCase):
     @classmethod
@@ -43,6 +52,33 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             domain, mapping, self.geometry["diameter_mm"], inset_diameter_factor
         )
         return domain, mapping, planes
+
+    def test_hybrid_workspace_has_only_events_hybrid_and_results_at_root(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-layout-") as directory:
+            workspace = Path(directory) / "stl_to_gmsh"
+            # Simulate the legacy layout so the helper proves it removes the
+            # old root-level CORE directories as part of the migration.
+            (workspace / "python" / "events").mkdir(parents=True)
+            (workspace / "cpp" / "events").mkdir(parents=True)
+
+            (
+                python_workspace,
+                cpp_workspace,
+                hybrid_workspace,
+                events_workspace,
+                results_workspace,
+            ) = HYBRID_MODULE._prepare_workspace_directories(workspace)
+
+            self.assertEqual(
+                {path.name for path in workspace.iterdir()},
+                {"events", "hybrid", "results"},
+            )
+            self.assertEqual(python_workspace, hybrid_workspace / "python")
+            self.assertEqual(cpp_workspace, hybrid_workspace / "cpp")
+            self.assertEqual(events_workspace, workspace / "events")
+            self.assertEqual(results_workspace, workspace / "results")
+            self.assertTrue(python_workspace.is_dir())
+            self.assertTrue(cpp_workspace.is_dir())
 
     def test_dividing_preserves_one_inlet_and_two_outlets_by_port_identity(self) -> None:
         _domain, mapping, planes = self._build("dividing")
