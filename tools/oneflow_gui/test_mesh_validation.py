@@ -1787,6 +1787,34 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(hybrid["verification_status"], "Verified")
         self.assertTrue((repository_root / hybrid["script"]).is_file())
 
+    def test_crawford_y_junction_hybrid_feeds_the_shared_mesh_to_cfd_graph(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut"
+        expected_steps = [
+            "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve",
+        ]
+        for flow_configuration in ("dividing", "combining"):
+            cases = build_mesh_validation_cases(
+                repository_root,
+                case_id,
+                "laminar_flat_plate",
+                implementation_id="hybrid",
+                flow_configuration=flow_configuration,
+            )
+            self.assertEqual([step["id"] for step in cases], expected_steps)
+            self.assertEqual(
+                cases[0]["directory"],
+                "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/"
+                "automatic_tetrahedra/generic_planar_cut/hybrid",
+            )
+            self.assertEqual(
+                cases[0]["outputs"][0]["path"],
+                f"results/crawford_2005_y_junction_{flow_configuration}.generic_planar_cut.msh",
+            )
+            self.assertEqual(cases[1]["inputs"][0]["artifact"], "gmsh_mesh")
+            self.assertEqual(cases[2]["inputs"][0]["artifact"], "cgns_mesh")
+            self.assertEqual(cases[3]["inputs"][0]["artifact"], "oneflow_grid")
+
     def test_geometry_producer_choices_and_case_registration_are_catalog_driven(self):
         from tools.oneflow_gui.mesh_validation import _catalog
 
