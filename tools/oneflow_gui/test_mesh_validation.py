@@ -4771,14 +4771,18 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                             )["execution"]["implementations"]
                         }
                         for implementation_id, record in records.items():
-                            unavailable = record["implementation_status"] in {
-                                "Not Implemented", "Not Applicable",
-                            }
-                            self.assertEqual(
-                                by_implementation[implementation_id].isDisabled(),
-                                unavailable,
-                                f"{case_id}: GUI availability must follow the Catalog implementation status for {implementation_id}",
+                            item = by_implementation[implementation_id]
+                            self.assertFalse(
+                                item.isDisabled(),
+                                f"{case_id}: registered {implementation_id} must remain selectable "
+                                "regardless of implementation status",
                             )
+                            self.assertTrue(
+                                item.flags() & Qt.ItemFlag.ItemIsUserCheckable,
+                                f"{case_id}: registered {implementation_id} must remain checkable",
+                            )
+                            if record["implementation_status"] != "Implemented":
+                                self.assertIn("selectable", item.toolTip(0).lower())
                         python_record = next(
                             item for item in next(
                                 entry for entry in catalog["cases"] if entry["id"] == case_id
@@ -4929,7 +4933,9 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                     candidate for candidate in items
                     if candidate.data(0, Qt.ItemDataRole.UserRole + 1) == implementation_id
                 )
-                self.assertTrue(item.isDisabled())
+                self.assertFalse(item.isDisabled())
+                self.assertTrue(item.flags() & Qt.ItemFlag.ItemIsUserCheckable)
+                self.assertIn("selectable", item.toolTip(0).lower())
         finally:
             dialog.close()
             dialog.deleteLater()
