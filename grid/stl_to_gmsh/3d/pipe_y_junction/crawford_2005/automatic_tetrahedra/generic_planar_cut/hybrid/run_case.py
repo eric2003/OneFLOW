@@ -66,22 +66,38 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
     cpp_manifest = _json(cpp_cut / "region_manifest.json")
 
     def manifest_semantics(manifest: dict[str, Any]) -> dict[str, Any]:
-        # SHA-256 values bind each manifest to its exact serialized STL bytes.
-        # Python and C++ writers may serialize equivalent triangles differently;
-        # compare the manifest contract and partition metadata here, then prove
-        # geometry independently with the canonical triangle signatures below.
-        def without_checksums(value: Any) -> Any:
-            if isinstance(value, dict):
-                return {
-                    key: without_checksums(item)
-                    for key, item in value.items()
-                    if key not in {"sha256", "closed_surface_sha256"}
-                }
-            if isinstance(value, list):
-                return [without_checksums(item) for item in value]
-            return value
+        # Python and C++ currently serialize equivalent region artifacts with
+        # different filenames and different provenance detail. Compare the
+        # shared v1 region contract here; compare every named STL's geometry
+        # independently below, and compare cut provenance through cut_report.
+        if manifest.get("schema") != "oneflow.stl-surface-regions":
+            raise RuntimeError("Unexpected region manifest schema")
+        if manifest.get("version") != 1:
+            raise RuntimeError("Unsupported region manifest version")
+        regions = manifest.get("regions")
+        subregions = manifest.get("subregions", {})
+        if not isinstance(regions, dict) or not isinstance(subregions, dict):
+            raise RuntimeError("Region manifest regions/subregions must be objects")
 
-        return without_checksums(manifest)
+        def records(items: dict[str, Any], *, subregion: bool) -> dict[str, Any]:
+            normalized = {}
+            for name, record in items.items():
+                if not isinstance(record, dict):
+                    raise RuntimeError(f"Invalid region manifest record: {name}")
+                normalized[name] = {
+                    "triangle_count": record.get("triangle_count"),
+                }
+                if subregion:
+                    normalized[name]["parent_region"] = record.get("parent_region")
+            return normalized
+
+        return {
+            "schema": manifest["schema"],
+            "version": manifest["version"],
+            "closed_surface_file": manifest.get("closed_surface_file"),
+            "regions": records(regions, subregion=False),
+            "subregions": records(subregions, subregion=True),
+        }
 
     py_semantics = manifest_semantics(py_manifest)
     cpp_semantics = manifest_semantics(cpp_manifest)
@@ -118,8 +134,8 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
         collect_differences(py_semantics, cpp_semantics)
         detail = "; ".join(differences) or "difference could not be localized"
         raise RuntimeError(
-            "Python/C++ region manifest semantics differ after excluding "
-            f"serialization-specific SHA-256 values; first differences: {detail}"
+            "Python/C++ region manifest contract differs; first differences: "
+            f"{detail}"
         )
 
     py_report = _json(py_cut / "cut_report.json")
@@ -129,21 +145,30 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
             if _canonical(py_report.get(field)) != _canonical(cpp_report.get(field)):
                 raise RuntimeError(f"Python/C++ cut reports differ in {field}")
 
-    compared_surfaces = ["closed_surface.stl"]
-    region_names = sorted(
-        path.name for path in py_cut.glob("*.stl")
-        if path.name != "closed_surface.stl"
-    )
-    cpp_region_names = sorted(
-        path.name for path in cpp_cut.glob("*.stl")
-        if path.name != "closed_surface.stl"
-    )
-    if region_names != cpp_region_names:
-        raise RuntimeError("Python/C++ cut outputs contain different named region STL files")
-    compared_surfaces.extend(region_names)
-    for name in compared_surfaces:
-        if _surface_signature(py_cut / name) != _surface_signature(cpp_cut / name):
-            raise RuntimeError(f"Python/C++ cut surface geometry differs: {name}")
+    def named_surface_files(root: Path, manifest: dict[str, Any]) -> dict[str, Path]:
+        named = {"closed_surface": root / manifest["closed_surface_file"]}
+        for section in ("regions", "subregions"):
+            for name, record in manifest.get(section, {}).items():
+                key = f"{section}:{name}"
+                if key in named:
+                    raise RuntimeError(f"Duplicate semantic STL artifact key: {key}")
+                named[key] = root / record["file"]
+        missing = [str(path) for path in named.values() if not path.is_file()]
+        if missing:
+            raise RuntimeError(f"Region manifest references missing STL artifacts: {missing}")
+        return named
+
+    py_surfaces = named_surface_files(py_cut, py_manifest)
+    cpp_surfaces = named_surface_files(cpp_cut, cpp_manifest)
+    if set(py_surfaces) != set(cpp_surfaces):
+        raise RuntimeError(
+            "Python/C++ cut outputs contain different semantic region/subregion artifacts: "
+            f"Python={sorted(py_surfaces)}, C++={sorted(cpp_surfaces)}"
+        )
+    compared_surfaces = sorted(py_surfaces)
+    for key in compared_surfaces:
+        if _surface_signature(py_surfaces[key]) != _surface_signature(cpp_surfaces[key]):
+            raise RuntimeError(f"Python/C++ cut surface geometry differs: {key}")
 
     py_route = _json(python_root / "results" / f"{stem}.route-report.json")
     cpp_route = _json(cpp_root / "results" / f"{stem}.route-report.json")
@@ -164,6 +189,7 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
         "plane_request_sha256": _sha256(py_request),
         "region_manifest_semantics_equal": True,
         "region_manifest_checksums_compared": False,
+        "region_manifest_filename_parity": "semantic artifact mapping",
         "cut_report_fields_equal": [
             field for field in ("counts", "caps", "boundary_vertex_provenance", "source_edge_records", "source_edge_count")
             if field in py_report or field in cpp_report
