@@ -88,6 +88,40 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn('events_directory = refresh_implementation_event_directory(workspace / "events")', runner)
         self.assertNotIn("if implementation_mode == \"HYBRID\"", runner)
 
+    def test_cpp_runner_logs_preflight_failure_before_executable_discovery_completes(self):
+        import importlib.util
+
+        runner_path = ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py"
+        spec = importlib.util.spec_from_file_location("rectangular_diffuser_cpp_runner_test", runner_path)
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "cpp" / "stl_to_gmsh"
+            missing_executable = Path(temporary) / "missing" / "OneFLOW_Geometry_CLI.exe"
+            with self.assertRaises(FileNotFoundError):
+                runner.run_case(
+                    workspace,
+                    route="generic_planar_cut",
+                    gmsh="gmsh",
+                    config_path=CONFIG,
+                    executable=missing_executable,
+                    implementation_mode="CPP",
+                )
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=CPP", log)
+            self.assertIn("stage=implementation_preflight status=RUNNING", log)
+            self.assertIn("stage=implementation_preflight status=FAIL", log)
+            events = [
+                json.loads(line)
+                for line in (
+                    workspace / "events" / "implementation_preflight.events.jsonl"
+                ).read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual([event["event"] for event in events], ["stage_start", "stage_end"])
+            self.assertEqual(events[-1]["status"], "FAIL")
+
     def test_cpp_generic_planar_cut_adapter_declares_cpp_mode_and_preflight_logging(self):
         adapter = (
             ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
