@@ -434,6 +434,52 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                     plane["keep_positive"],
                 )
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "Gmsh integration is enabled in the dedicated geometry CI job",
+    )
+    def test_cpp_occ_to_stl_uses_native_export_and_volume_pipeline(self):
+        from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
+
+        executable = Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"])
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            mesh = run_case(
+                workspace,
+                route="occ_to_stl",
+                gmsh=shutil.which("gmsh"),
+                mesh_size=0.25,
+                executable=executable,
+                native_cpp_volume_mesh=True,
+                implementation_mode="CPP",
+            )
+            self.assertTrue(mesh.is_file())
+            report = json.loads(
+                mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["implementation_mode"], "CPP")
+            self.assertEqual(
+                report["implementation"],
+                "native_cpp_occ_surface_export_and_native_cpp_stl_volume_pipeline",
+            )
+            self.assertTrue(report["volume_mesh_report"].endswith(".volume-mesh.report.json"))
+            self.assertEqual(
+                {(item["dimension"], item["name"])
+                 for item in report["mesh_summary"]["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
+            self.assertIn("mode=CPP language=CPP role=CORE", log)
+            self.assertNotIn("mode=CPP language=PYTHON role=CORE", log)
+            self.assertIn("stage=surface_mesh_generation status=PASS", log)
+            self.assertIn("stage=surface_stl_export status=PASS", log)
+            self.assertIn("stage=volume_mesh_generation status=PASS", log)
+
     def test_generic_planar_cut_adapter_defines_ordered_transverse_planes(self):
         planes = build_diffuser_cut_planes(DEFAULT_PARAMETERS)
         self.assertEqual(planes["inlet"]["normal"], [1.0, 0.0, 0.0])
