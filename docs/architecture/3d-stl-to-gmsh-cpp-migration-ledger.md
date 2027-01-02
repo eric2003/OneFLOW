@@ -49,6 +49,7 @@ Use `N/A` only when the route does not perform that stage (for example, OCC Nati
 ## 2. Status vocabulary
 
 - **CPP COMPLETE** — every applicable CORE stage is CPP, and native route validation evidence exists.
+- **CPP IMPLEMENTED** — source call graph now assigns every applicable CORE stage to native C++ / native third-party executables, but runtime and acceptance evidence are still pending.
 - **CPP PARTIAL** — at least one applicable stage is CPP, but one or more substantive stages remain Python or Hybrid.
 - **ADAPTER READY** — existing shared C++ CORE can serve the route; only a bounded case adapter or call-site change remains.
 - **CORE GAP** — a demonstrated reusable capability is missing from shared C++ CORE.
@@ -96,7 +97,7 @@ A route can be marked CPP COMPLETE only with at least Runtime verified evidence.
 | Variable Section / Rectangular C-Bend Diffuser | Manual STL | **AUDIT REQUIRED** | CPP adapter exists; verify source and downstream stages. | Initial inventory only |
 | Variable Section / Rectangular C-Bend Diffuser | Generic Planar Cut | **AUDIT REQUIRED** | CPP adapter exists; verify cut request and downstream stages. | Initial inventory only |
 | Variable Section / Rectangular Straight Diffuser | OCC Native | **CPP PARTIAL** | Current adapter uses native C++ OCC GEO generation and Gmsh; verify whether native validation/reporting fully replaces remaining Python checks. | Source verified for geometry + Gmsh invocation |
-| Variable Section / Rectangular Straight Diffuser | OCC → STL | **CPP PARTIAL** | CPP adapter now invokes native Gmsh surface meshing, shared C++ `export-named-surface-msh` / `ExportNamedSurfaceMesh`, and shared C++ `mesh-stl-volume`; Hybrid retains its independent Python export and volume-mesh path. Runtime and acceptance evidence are still required before marking complete. | Source verified after migration; runtime pending |
+| Variable Section / Rectangular Straight Diffuser | OCC → STL | **CPP IMPLEMENTED** | CPP adapter invokes native Gmsh surface meshing, shared C++ `export-named-surface-msh` / `ExportNamedSurfaceMesh`, and shared C++ `mesh-stl-volume`; Hybrid retains its independent Python export and volume-mesh path. Runtime and acceptance evidence are pending. | Source verified after migration; runtime pending |
 | Variable Section / Rectangular Straight Diffuser | Manual STL | **CPP PARTIAL** | Current adapter invokes native C++ geometry but calls Python `generate_volume_mesh`. | Source verified |
 | Variable Section / Rectangular Straight Diffuser | Generic Planar Cut | **AUDIT REQUIRED** | Inspect remaining stages and stage events. | Initial inventory only |
 | Variable Section / Straight Circular Diffuser | OCC Native | **AUDIT REQUIRED** | CPP adapter exists; inspect call graph and stage events. | Initial inventory only |
