@@ -1159,7 +1159,8 @@ int run_cut_three(int argc, char** argv) {
 
 
 int run_cut_request(int argc, char** argv) {
-  fs::path inputPath, requestPath, outputDirectory, implementationEvents;
+  fs::path inputPath, requestPath, outputDirectory, implementationEvents,
+      cutSurfaceExportEvents;
   std::string implementationId = "generic_planar_cut.cpp";
   std::string stageId = "surface_cut";
   for (int i = 2; i < argc; ++i) {
@@ -1171,6 +1172,7 @@ int run_cut_request(int argc, char** argv) {
     else if (option == "--request") requestPath = value;
     else if (option == "--output-directory") outputDirectory = value;
     else if (option == "--events") implementationEvents = value;
+    else if (option == "--export-events") cutSurfaceExportEvents = value;
     else if (option == "--implementation-id") implementationId = value;
     else if (option == "--stage-id") stageId = value;
     else throw std::invalid_argument("unknown cut-request option: " + option);
@@ -1185,6 +1187,8 @@ int run_cut_request(int argc, char** argv) {
   requestPath = fs::absolute(requestPath);
   outputDirectory = fs::absolute(outputDirectory);
   if (!implementationEvents.empty()) implementationEvents = fs::absolute(implementationEvents);
+  if (!cutSurfaceExportEvents.empty())
+    cutSurfaceExportEvents = fs::absolute(cutSurfaceExportEvents);
   const fs::path root = find_repository_root();
   const fs::path relative = fs::weakly_canonical(outputDirectory).lexically_relative(root);
   if (!relative.empty() && *relative.begin() != fs::path(".."))
@@ -1214,8 +1218,16 @@ int run_cut_request(int argc, char** argv) {
   exportOptions.reportMetadata = {
       {"analytic_geometry_metadata_read", false},
       {"source_region_manifest_read", false}};
+  std::unique_ptr<ImplementationStageScope> cutSurfaceExportStage;
+  if (!cutSurfaceExportEvents.empty())
+    cutSurfaceExportStage = std::make_unique<ImplementationStageScope>(
+        cutSurfaceExportEvents, "cut_surface_export",
+        "Native C++ cut-surface artifact export started.", nullptr, implementationId);
   const auto exported = ONEFLOW::ExportStlCutResult(
       source, request, result, exportOptions);
+  if (cutSurfaceExportStage)
+    cutSurfaceExportStage->Complete(
+        "PASS", "Shared native C++ cut-surface artifact export completed.");
   const auto closedPath = exported.closedSurfaceFile;
   std::cout << "PASS: generic C++ PlaneSet cut wrote " << closedPath
             << " using " << request.planes.size() << " configured planes\\n";

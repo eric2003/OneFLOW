@@ -95,6 +95,20 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             self.assertIn("stage=hybrid_route_execution status=FAIL", content)
             self.assertIn("OneFLOW_Geometry_CLI does not exist", content)
 
+    def test_native_cpp_cut_request_records_artifact_export_as_a_separate_stage(self) -> None:
+        cpp_source = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        native_runner = RUNNER.read_text(encoding="utf-8")
+        cut_request = cpp_source[
+            cpp_source.index("int run_cut_request("):
+            cpp_source.index("int run_validate_square_tee(")
+        ]
+        self.assertIn('option == "--export-events"', cut_request)
+        self.assertIn('"cut_surface_export"', cut_request)
+        self.assertIn("Shared native C++ cut-surface artifact export completed.", cut_request)
+        self.assertIn('"--export-events", str(events / "cut_surface_export.events.jsonl")', native_runner)
+
     def test_hybrid_publishes_language_specific_core_stage_evidence(self) -> None:
         with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-core-events-") as directory:
             root = Path(directory)

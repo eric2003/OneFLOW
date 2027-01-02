@@ -340,6 +340,7 @@ def run_case(
                 "--request", str(planes_file),
                 "--output-directory", str(cut_directory),
                 "--events", str(events / "surface_cut.events.jsonl"),
+                "--export-events", str(events / "cut_surface_export.events.jsonl"),
                 "--implementation-id", implementation_id,
                 "--stage-id", "surface_cut",
             ],
