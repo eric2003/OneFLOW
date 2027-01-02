@@ -3770,6 +3770,32 @@ class RectangularStraightDiffuserMeshValidationRegistrationTest(unittest.TestCas
                 self.assertEqual(Path(command[1]).resolve(), (root / entry["execution"]["script"]).resolve())
                 self.assertIn("--case-directory", command)
                 self.assertIn("--gmsh", command)
+
+                cpp = next(
+                    item for item in entry["execution"]["implementations"]
+                    if item["id"] == "native_cpp_geometry"
+                )
+                self.assertEqual(cpp["implementation_status"], "Implemented")
+                self.assertEqual(cpp["verification_status"], "Not Verified")
+                self.assertTrue((root / cpp["script"]).is_file())
+                cpp_steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id="native_cpp_geometry",
+                )
+                self.assertEqual(
+                    [step["id"] for step in cpp_steps],
+                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                )
+                cpp_command = _mesh_case_command(
+                    root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
+                    implementation_id="native_cpp_geometry",
+                )
+                self.assertEqual(
+                    Path(cpp_command[1]).resolve(),
+                    (root / cpp["script"]).resolve(),
+                )
+                self.assertIn("--implementation-id", cpp_command)
+
                 workspace = mesh_validation_workspace(
                     root, case_id, implementation_id="native_cpp_geometry"
                 )
