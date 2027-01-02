@@ -269,32 +269,65 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         ):
             _run(command, label="C++ OCC-to-STL geometry generation")
         gmsh_command = [gmsh, str(geo), "-2", "-format", "msh4", "-o", str(surface_mesh)]
-        with record_stage("surface_mesh_generation", "python", "gmsh"):
-            _run(gmsh_command, label="Gmsh OCC surface meshing")
-        geometry_dir = CASE / "geometry/python"
-        sys.path.insert(0, str(geometry_dir))
-        from occ_surface_export import export_msh4_surface
-        with record_stage(
-            "surface_stl_export", "python", "grid.stl_to_gmsh.surface_mesh_export"
-        ):
-            export_report = export_msh4_surface(
-                surface_mesh, stl,
-                asset_id=f"geometry.variable_section_duct.{config['id']}",
-                geometry_name="straight_rectangular_diffuser",
-                configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
+        with record_stage("surface_mesh_generation", "cpp", "Gmsh"):
+            _run(gmsh_command, label="Native Gmsh OCC surface meshing")
+
+        if native_cpp_volume_mesh:
+            export_command = [
+                str(executable), "export-named-surface-msh",
+                "--mesh", str(surface_mesh), "--output", str(stl),
+                "--msh-version", "4.1",
+                "--map-group", "wall=wall",
+                "--map-group", "inflow=inflow",
+                "--map-group", "outflow=outflow",
+                "--implementation-events",
+                str(events_directory / "surface_stl_export.events.jsonl"),
+                "--implementation-id", implementation_id,
+                "--stage-id", "surface_stl_export",
+            ]
+            _run(export_command, label="Native C++ named OCC surface STL export")
+            from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import (
+                run_native_cpp_stl_volume_mesh,
             )
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-        with record_stage(
-            "volume_mesh_generation", "python",
-            "grid.stl_to_gmsh.generate_volume_mesh",
-        ):
-            volume_report = generate_volume_mesh(
-                stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size)
+            native_report, native_summary = run_native_cpp_stl_volume_mesh(
+                executable, stl, input_dir / "region_manifest.json", mesh, gmsh,
+                float(effective_mesh_size),
+                events_directory=events_directory,
+                implementation_id=implementation_id,
+                working_directory=workspace,
             )
-        if volume_report.get("validated") is not True:
-            raise RuntimeError("C++ OCC-to-STL route failed the shared volume-mesh contract")
+            artifacts.update(
+                native_volume_mesh_report=str(mesh.with_suffix(".volume-mesh.report.json")),
+                native_volume_mesh_status=native_report["status"],
+                surface_region_manifest=str(input_dir / "region_manifest.json"),
+            )
+            command_records["surface_export"] = export_command
+        else:
+            geometry_dir = CASE / "geometry/python"
+            sys.path.insert(0, str(geometry_dir))
+            from occ_surface_export import export_msh4_surface
+            with record_stage(
+                "surface_stl_export", "python", "grid.stl_to_gmsh.surface_mesh_export"
+            ):
+                export_report = export_msh4_surface(
+                    surface_mesh, stl,
+                    asset_id=f"geometry.variable_section_duct.{config['id']}",
+                    geometry_name="straight_rectangular_diffuser",
+                    configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
+                )
+            from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+            with record_stage(
+                "volume_mesh_generation", "python",
+                "grid.stl_to_gmsh.generate_volume_mesh",
+            ):
+                volume_report = generate_volume_mesh(
+                    stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size)
+                )
+            if volume_report.get("validated") is not True:
+                raise RuntimeError("Hybrid OCC-to-STL route failed the shared volume-mesh contract")
+            artifacts["surface_export"] = export_report
         artifacts.update(geometry_file=str(geo), surface_mesh=str(surface_mesh),
-                         surface_stl=str(stl), surface_export=export_report)
+                         surface_stl=str(stl))
         command_records.update(geometry=command, surface_gmsh=gmsh_command)
 
     else:  # generic_planar_cut: C++ source generator + shared C++ blind-input cutter
@@ -354,7 +387,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                          region_manifest=str(cut_dir / "region_manifest.json"))
         command_records.update(source_geometry=source_command, cutter=cut_command)
 
-    if native_cpp_volume_mesh and route in {"manual_stl", "occ_native"}:
+    if native_cpp_volume_mesh and route in {"manual_stl", "occ_native", "occ_to_stl"}:
         if native_summary is None or native_summary.get("validated") is not True:
             raise RuntimeError(f"Native C++ {route} route has no validated native mesh summary")
         summary = native_summary
@@ -368,6 +401,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         "implementation": (
             "native_cpp_occ_geometry_and_native_cpp_volume_pipeline"
             if native_cpp_volume_mesh and route == "occ_native"
+            else "native_cpp_occ_surface_export_and_native_cpp_stl_volume_pipeline"
+            if native_cpp_volume_mesh and route == "occ_to_stl"
             else "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
             if native_cpp_volume_mesh
             else "hybrid_cpp_geometry_and_python_volume_pipeline"
