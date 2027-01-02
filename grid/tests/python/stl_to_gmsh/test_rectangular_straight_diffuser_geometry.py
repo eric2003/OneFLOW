@@ -250,6 +250,30 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
                         }
                         self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
                         self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                        if route == "generic_planar_cut":
+                            events = Path(temp) / "events"
+                            execution_log = (events / "implementation_execution.log").read_text(
+                                encoding="utf-8"
+                            )
+                            for stage in (
+                                "source_stl_generation",
+                                "surface_cut",
+                                "surface_validation",
+                                "volume_mesh_generation",
+                                "mesh_validation",
+                            ):
+                                self.assertIn(f"stage={stage}", execution_log)
+                                stage_events = [
+                                    json.loads(line)
+                                    for line in (events / f"{stage}.events.jsonl").read_text(
+                                        encoding="utf-8"
+                                    ).splitlines()
+                                ]
+                                self.assertEqual(
+                                    [event["event"] for event in stage_events],
+                                    ["stage_start", "stage_end"],
+                                )
+                                self.assertEqual(stage_events[-1]["status"], "PASS")
                     finally:
                         if diagnostics_root:
                             destination = Path(diagnostics_root) / "rectangular_straight_diffuser" / route
