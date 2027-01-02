@@ -2705,6 +2705,179 @@ void write_json_file(const fs::path& path, const nlohmann::json& value) {
   if (!output) throw std::runtime_error("failed writing JSON evidence: " + path.string());
 }
 
+int run_rectangular_diffuser_occ_native_case(int argc, char** argv) {
+  const std::string implementationId =
+      "stl_to_gmsh.variable_section_duct.rectangular_straight_diffuser.occ_native.cpp";
+  fs::path caseDirectory, configPath, gmshExecutable;
+  std::optional<double> meshSizeOverride;
+  try {
+    for (int i = 2; i < argc; ++i) {
+      const std::string option = argv[i];
+      if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+      const std::string value = argv[++i];
+      if (option == "--case-directory") caseDirectory = value;
+      else if (option == "--config") configPath = value;
+      else if (option == "--gmsh") gmshExecutable = value;
+      else if (option == "--mesh-size") meshSizeOverride = std::stod(value);
+      else throw std::invalid_argument("unknown rectangular diffuser OCC Native option: " + option);
+    }
+    if (caseDirectory.empty() || configPath.empty() || gmshExecutable.empty())
+      throw std::invalid_argument(
+          "rectangular-diffuser-occ-native-case requires --case-directory, --config and --gmsh");
+
+    caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+    configPath = fs::absolute(configPath).lexically_normal();
+    const fs::path repositoryRoot = find_repository_root_from_executable(argv[0]);
+    require_external_case_directory(caseDirectory, repositoryRoot);
+    const fs::path eventsDirectory = caseDirectory / "events";
+    const fs::path inputDirectory = caseDirectory / "input";
+    const fs::path resultsDirectory = caseDirectory / "results";
+    fs::create_directories(caseDirectory);
+    refresh_route_event_directory(eventsDirectory);
+    fs::create_directories(inputDirectory);
+    fs::create_directories(resultsDirectory);
+
+    const fs::path preflightEvents = eventsDirectory / "implementation_preflight.events.jsonl";
+    {
+      ImplementationStageScope stage(
+          preflightEvents, "implementation_preflight",
+          "Native C++ rectangular diffuser configuration preflight started.",
+          nullptr, implementationId);
+      if (!fs::is_regular_file(configPath))
+        throw std::runtime_error("rectangular diffuser configuration does not exist: " +
+                                 configPath.string());
+      const nlohmann::json config = read_json_file(configPath);
+      if (!config.is_object() ||
+          config.value("schema", std::string{}) != "oneflow.rectangular-diffuser" ||
+          config.value("version", 0) != 1)
+        throw std::invalid_argument("unsupported rectangular diffuser configuration schema/version");
+      const auto& geometry = config.at("geometry");
+      if (geometry.value("kind", std::string{}) != "straight_rectangular_diffuser" ||
+          geometry.value("axis", std::string("x")) != "x" ||
+          geometry.value("interpolation", std::string("linear")) != "linear")
+        throw std::invalid_argument("unsupported straight rectangular diffuser geometry contract");
+      const auto& stations = geometry.at("stations");
+      if (!stations.is_array() || stations.size() < 2)
+        throw std::invalid_argument("rectangular diffuser requires at least two geometry stations");
+      double previousX = -std::numeric_limits<double>::infinity();
+      for (const auto& station : stations) {
+        const double x = station.at("x").get<double>();
+        const double yMin = station.at("y_min").get<double>();
+        const double yMax = station.at("y_max").get<double>();
+        const double zMin = station.at("z_min").get<double>();
+        const double zMax = station.at("z_max").get<double>();
+        if (!std::isfinite(x) || !std::isfinite(yMin) || !std::isfinite(yMax) ||
+            !std::isfinite(zMin) || !std::isfinite(zMax) ||
+            !(yMin < yMax) || !(zMin < zMax) || !(x > previousX))
+          throw std::invalid_argument(
+              "rectangular diffuser stations must be finite, ordered and have positive cross-sections");
+        previousX = x;
+        if (station.contains("divisions_to_next") &&
+            station.at("divisions_to_next").get<int>() <= 0)
+          throw std::invalid_argument("station divisions_to_next must be positive");
+      }
+      const double configuredMeshSize = config.value("discretization", nlohmann::json::object())
+          .value("mesh_size", 0.005);
+      const double effectiveMeshSize = meshSizeOverride.value_or(configuredMeshSize);
+      if (!std::isfinite(effectiveMeshSize) || effectiveMeshSize <= 0.0)
+        throw std::invalid_argument("mesh_size must be finite and positive");
+      if (config.contains("units")) {
+        const std::string units = config.at("units").get<std::string>();
+        if (units != "m" && units != "mm" && units != "cm" && units != "in")
+          throw std::invalid_argument("diffuser units must be one of m, mm, cm, in");
+      }
+      if (config.contains("validation")) {
+        const double tolerance = config.at("validation")
+            .value("relative_volume_tolerance", 0.01);
+        if (!std::isfinite(tolerance) || tolerance <= 0.0)
+          throw std::invalid_argument(
+              "relative_volume_tolerance must be finite and positive");
+      }
+      stage.Complete("PASS", "Native C++ rectangular diffuser configuration preflight completed.");
+    }
+
+    const fs::path geometryFile =
+        inputDirectory / "rectangular_straight_diffuser_occ_native.geo";
+    const fs::path meshFile = resultsDirectory / "rectangular_straight_diffuser.msh";
+    const fs::path meshReport = resultsDirectory / "rectangular_straight_diffuser.volume-mesh.report.json";
+    const fs::path routeReport = resultsDirectory / "rectangular_straight_diffuser.cpp-route-report.json";
+    const fs::path geometryEvents = eventsDirectory / "occ_geometry_generation.events.jsonl";
+    const std::string effectiveMeshSize = meshSizeOverride
+        ? std::to_string(*meshSizeOverride) : std::string{};
+
+    {
+      ImplementationStageScope stage(
+          geometryEvents, "occ_geometry_generation",
+          "Native C++ OpenCASCADE diffuser geometry generation started.",
+          nullptr, implementationId);
+      std::vector<std::string> arguments{
+          "OneFLOW_Geometry_CLI", "rectangular-diffuser-occ-geo",
+          "--config", configPath.string(),
+          "--output", geometryFile.string()};
+      if (!effectiveMeshSize.empty()) {
+        arguments.emplace_back("--mesh-size");
+        arguments.push_back(effectiveMeshSize);
+      }
+      const int status = invoke_cli_handler(RunRectangularDiffuserOccGeoCommand, arguments);
+      if (status != 0)
+        throw std::runtime_error("Native C++ OCC diffuser geometry generation failed.");
+      if (!fs::is_regular_file(geometryFile) || fs::file_size(geometryFile) == 0)
+        throw std::runtime_error("Native C++ OCC geometry stage produced no GEO file.");
+      stage.Complete("PASS", "Native C++ OpenCASCADE diffuser geometry generation completed.");
+    }
+
+    const fs::path volumeEvents = eventsDirectory / "volume_mesh_generation.events.jsonl";
+    const std::vector<std::string> volumeArguments{
+        "OneFLOW_Geometry_CLI", "mesh-volume",
+        "--geo", geometryFile.string(),
+        "--msh", meshFile.string(),
+        "--gmsh", gmshExecutable.string(),
+        "--msh-version", "4.1",
+        "--working-directory", caseDirectory.string(),
+        "--report", meshReport.string(),
+        "--events", volumeEvents.string(),
+        "--implementation-id", implementationId,
+        "--stage-id", "volume_mesh_generation",
+        "--exact-physical-groups",
+        "--require-group", "wall:2",
+        "--require-group", "inflow:2",
+        "--require-group", "outflow:2",
+        "--require-group", "fluid_domain:3"};
+    if (invoke_cli_handler(run_mesh_volume, volumeArguments) != 0)
+      throw std::runtime_error("Native C++ OCC volume mesh generation/validation failed.");
+
+    const nlohmann::json nativeReport = read_json_file(meshReport);
+    if (nativeReport.value("status", std::string{}) != "success" ||
+        nativeReport.value("validated", false) != true)
+      throw std::runtime_error("Native C++ volume mesh report did not record validated success.");
+    if (!fs::is_regular_file(meshFile) || fs::file_size(meshFile) == 0)
+      throw std::runtime_error("Native C++ volume mesh stage produced no MSH 4.1 file.");
+
+    const nlohmann::json routeReportDocument{
+        {"schema", "oneflow.straight-rectangular-diffuser.cpp-route-validation"},
+        {"version", 1},
+        {"route", "occ_native"},
+        {"implementation_mode", "CPP"},
+        {"implementation", "native_cpp_preflight_occ_geometry_and_native_cpp_volume_pipeline"},
+        {"implementation_id", implementationId},
+        {"configuration_file", configPath.string()},
+        {"geometry_file", geometryFile.string()},
+        {"mesh_file", meshFile.string()},
+        {"native_volume_mesh_report", meshReport.string()},
+        {"mesh_summary", nativeReport.value("mesh_metrics", nlohmann::json::object())},
+        {"physical_groups", nativeReport.value("physical_groups", nlohmann::json::array())},
+        {"validated", true}};
+    write_json_file(routeReport, routeReportDocument);
+    std::cout << "PASS: Native C++ Straight Rectangular Diffuser OCC Native: "
+              << meshFile << std::endl;
+    return 0;
+  } catch (const std::exception& error) {
+    std::cerr << "Native C++ Straight Rectangular Diffuser OCC Native failed: "
+              << error.what() << std::endl;
+    return 2;
+  }
+}
+
 int run_oecd_nea_vattenfall_case(
     int argc, char** argv, const std::string& route) {
   std::optional<ONEFLOW::PipelineExecutionContext> pipelineRoot;
@@ -3317,6 +3490,8 @@ int main(int argc,char** argv){
     return run_oecd_nea_vattenfall_case(argc,argv,"generic_planar_cut");
   if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
+  if(argc>1 && std::string(argv[1])=="rectangular-diffuser-occ-native-case")
+    return run_rectangular_diffuser_occ_native_case(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-to-stl-case") return run_pipe_bend_occ_to_stl_case(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-stl-volume") return run_mesh_stl_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-stl-volume") return run_circular_tee_occ_stl_volume(argc,argv);
