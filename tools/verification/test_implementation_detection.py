@@ -128,7 +128,13 @@ class ImplementationDetectionTest(unittest.TestCase):
             self.assertEqual(implementation["implementation_mode"], "CPP")
             self.assertEqual(implementation["migration_status"], "CPP_PARTIAL")
             self.assertEqual(implementation["classification"], "Hybrid")
+            self.assertEqual(implementation["status"], "INCOMPLETE")
+            self.assertEqual(report["status"], "DIAGNOSTICS_REQUIRED")
             self.assertEqual(implementation["languages"], ["cpp", "python"])
+            self.assertTrue(any(
+                "CPP mode still has Python CORE stages" in item
+                for item in implementation["execution_graph_issues"]
+            ))
 
     def test_conflicting_implementation_modes_are_invalid(self):
         with tempfile.TemporaryDirectory() as temporary:
