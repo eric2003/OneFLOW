@@ -264,6 +264,17 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertEqual(report["format"], "MSH 4.1 ASCII")
             self.assertGreater(report["tetrahedral_topology"]["tetrahedron_count"], 0)
             self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            geometry_dir = CONFIG.parent.parent / "python"
+            sys.path.insert(0, str(geometry_dir))
+            from cut_planes import build_cut_planes
+            expected_planes = build_cut_planes(
+                json.loads(CONFIG.read_text(encoding="utf-8"))
+            )
+            for name, expected_plane in expected_planes.items():
+                actual_plane = manifest["cutting_planes"][name]
+                self.assertEqual(actual_plane["point"], expected_plane["point"])
+                self.assertEqual(actual_plane["normal"], expected_plane["normal"])
+                self.assertEqual(actual_plane["keep_positive"], expected_plane["keep_positive"])
             log = (workspace / "events" / "implementation_execution.log").read_text(
                 encoding="utf-8"
             )
