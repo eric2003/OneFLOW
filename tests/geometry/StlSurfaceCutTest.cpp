@@ -630,7 +630,6 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
     reportInput >> report;
     EXPECT_EQ(report.at("schema"), "oneflow.stl-surface-cut-report");
     EXPECT_EQ(report.at("version"), 1);
-    EXPECT_EQ(report.at("input_stl_sha256"), ONEFLOW::ComputeSha256(sourceBytes));
     EXPECT_EQ(report.at("plane_count"), 3u);
     EXPECT_TRUE(report.at("closed_surface_is_closed").get<bool>());
     EXPECT_TRUE(report.at("topology").at("is_closed_two_manifold").get<bool>());
@@ -954,6 +953,7 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
               nlohmann::json({0.6, 0.0, 0.0}));
     EXPECT_EQ(report.at("cutting_planes").at("inlet").at("keep_positive"), true);
     EXPECT_EQ(report.at("cutting_planes").at("outlet").at("keep_positive"), false);
+    EXPECT_EQ(report.at("input_stl_sha256"), ONEFLOW::ComputeSha256(sourceBytes));
     EXPECT_EQ(report.at("case_metadata_marker"), "preserved");
 
     EXPECT_TRUE(std::filesystem::is_regular_file(output / "wall.stl"));
