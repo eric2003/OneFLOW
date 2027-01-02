@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Execute and compare Python and native C++ Crawford Y-junction cut cores."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.dont_write_bytecode = True
+
+ROOT = Path(__file__).resolve().parents[8]
+CASE_ROOT = Path(__file__).resolve().parents[3]
+PYTHON_RUNNER = CASE_ROOT / "automatic_tetrahedra" / "generic_planar_cut" / "python" / "run_case.py"
+CPP_RUNNER = CASE_ROOT / "automatic_tetrahedra" / "generic_planar_cut" / "cpp" / "run_case.py"
+IMPLEMENTATION_ID = "pipe_y_junction.crawford_2005.generic_planar_cut.hybrid"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _canonical(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _surface_signature(path: Path) -> list[tuple[tuple[float, float, float], ...]]:
+    from grid.stl_import.reader import read_stl
+
+    triangles = read_stl(path)
+    signature = []
+    for triangle in triangles:
+        points = [tuple(round(float(value), 7) for value in point) for point in triangle]
+        signature.append(tuple(sorted(points)))
+    return sorted(signature)
+
+
+def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[str, Any]:
+    stem = f"crawford_2005_y_junction_{flow}.generic_planar_cut"
+    py_input = python_root / "input" / flow
+    cpp_input = cpp_root / "input" / flow
+    py_source = py_input / f"{stem}.source.stl"
+    cpp_source = cpp_input / f"{stem}.source.stl"
+    py_request = py_input / f"{stem}.planes.json"
+    cpp_request = cpp_input / f"{stem}.planes.json"
+    if _sha256(py_source) != _sha256(cpp_source):
+        raise RuntimeError("Python and C++ cores did not receive byte-identical source STL inputs")
+    if py_request.read_bytes() != cpp_request.read_bytes():
+        raise RuntimeError("Python and C++ cores did not receive byte-identical canonical plane requests")
+
+    py_cut = py_input / f"{stem}.cut"
+    cpp_cut = cpp_input / f"{stem}.cut"
+    py_manifest = _json(py_cut / "region_manifest.json")
+    cpp_manifest = _json(cpp_cut / "region_manifest.json")
+    if _canonical(py_manifest) != _canonical(cpp_manifest):
+        raise RuntimeError("Python/C++ region manifests differ")
+
+    py_report = _json(py_cut / "cut_report.json")
+    cpp_report = _json(cpp_cut / "cut_report.json")
+    for field in ("counts", "caps", "boundary_vertex_provenance", "source_edge_records", "source_edge_count"):
+        if field in py_report or field in cpp_report:
+            if _canonical(py_report.get(field)) != _canonical(cpp_report.get(field)):
+                raise RuntimeError(f"Python/C++ cut reports differ in {field}")
+
+    compared_surfaces = ["closed_surface.stl"]
+    region_names = sorted(
+        path.name for path in py_cut.glob("*.stl")
+        if path.name != "closed_surface.stl"
+    )
+    cpp_region_names = sorted(
+        path.name for path in cpp_cut.glob("*.stl")
+        if path.name != "closed_surface.stl"
+    )
+    if region_names != cpp_region_names:
+        raise RuntimeError("Python/C++ cut outputs contain different named region STL files")
+    compared_surfaces.extend(region_names)
+    for name in compared_surfaces:
+        if _surface_signature(py_cut / name) != _surface_signature(cpp_cut / name):
+            raise RuntimeError(f"Python/C++ cut surface geometry differs: {name}")
+
+    py_route = _json(python_root / "results" / f"{stem}.route-report.json")
+    cpp_route = _json(cpp_root / "results" / f"{stem}.route-report.json")
+    if py_route.get("validated") is not True or cpp_route.get("validated") is not True:
+        raise RuntimeError("Both Python and C++ full route reports must be validated")
+    for field in ("flow_configuration", "port_boundary_roles"):
+        if py_route.get(field) != cpp_route.get(field):
+            raise RuntimeError(f"Python/C++ route reports differ in {field}")
+    for route in (py_route, cpp_route):
+        summary = route.get("mesh_summary", {})
+        if not str(summary.get("format", "")).startswith("4.1"):
+            raise RuntimeError("Both implementations must produce Gmsh MSH 4.1")
+        if int(summary.get("tetrahedron_elements", 0)) <= 0:
+            raise RuntimeError("Both implementations must produce non-empty tetrahedral meshes")
+
+    return {
+        "source_stl_sha256": _sha256(py_source),
+        "plane_request_sha256": _sha256(py_request),
+        "region_manifest_equal": True,
+        "cut_report_fields_equal": [
+            field for field in ("counts", "caps", "boundary_vertex_provenance", "source_edge_records", "source_edge_count")
+            if field in py_report or field in cpp_report
+        ],
+        "surface_files_compared": compared_surfaces,
+        "surface_geometry_equal": True,
+        "port_boundary_roles": py_route["port_boundary_roles"],
+        "python_mesh_sha256": py_route["mesh_sha256"],
+        "cpp_mesh_sha256": cpp_route["mesh_sha256"],
+    }
+
+
+def _copy_core_events(source: Path, destination: Path, language: str) -> None:
+    source_events = source / "events" / "surface_cut.events.jsonl"
+    if not source_events.is_file():
+        raise RuntimeError(f"Missing {language} CORE surface-cut event evidence: {source_events}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    records = []
+    for line in source_events.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        event = json.loads(line)
+        if event.get("language") != language or event.get("role") != "core":
+            raise RuntimeError(f"Unexpected {language} CORE event record: {event}")
+        event["implementation_id"] = IMPLEMENTATION_ID
+        records.append(_canonical(event))
+    if not records:
+        raise RuntimeError(f"Empty {language} CORE event evidence")
+    destination.write_text("\n".join(records) + "\n", encoding="utf-8")
+
+
+def run_case(
+    case_directory: Path,
+    *,
+    gmsh: str,
+    flow_configuration: str,
+    volume_mesh_size_mm: float,
+    source_surface_mesh_size_mm: float,
+    timeout_seconds: float,
+    geometry_executable: Path | None = None,
+) -> Path:
+    if flow_configuration not in {"dividing", "combining"}:
+        raise ValueError("flow_configuration must be dividing or combining")
+    workspace = case_directory.expanduser().resolve()
+    if workspace == ROOT or ROOT in workspace.parents:
+        raise ValueError("Generated Hybrid assets must stay outside the OneFLOW source tree")
+    executable = geometry_executable
+    if executable is None:
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+        executable = discover_geometry_executable(ROOT)
+    executable = executable.expanduser().resolve()
+    if not executable.is_file():
+        raise FileNotFoundError(f"OneFLOW_Geometry_CLI does not exist: {executable}")
+
+    # These are invocation-owned subdirectories; each CORE has an independent
+    # writable workspace and neither can overwrite the other's intermediates.
+    python_workspace = workspace / "python"
+    cpp_workspace = workspace / "cpp"
+    events_workspace = workspace / "events"
+    results_workspace = workspace / "results"
+    for owned in (python_workspace, cpp_workspace, events_workspace, results_workspace):
+        if owned.exists():
+            shutil.rmtree(owned)
+        owned.mkdir(parents=True)
+
+    common = [
+        "--gmsh", gmsh,
+        "--flow-configuration", flow_configuration,
+        "--volume-mesh-size-mm", str(volume_mesh_size_mm),
+        "--source-surface-mesh-size-mm", str(source_surface_mesh_size_mm),
+        "--timeout-seconds", str(timeout_seconds),
+    ]
+    python_command = [
+        sys.executable, "-B", str(PYTHON_RUNNER),
+        "--case-directory", str(python_workspace), *common,
+    ]
+    cpp_command = [
+        sys.executable, "-B", str(CPP_RUNNER),
+        "--case-directory", str(cpp_workspace), *common,
+        "--geometry-executable", str(executable),
+    ]
+    for label, command in (("Python CORE route", python_command), ("C++ CORE route", cpp_command)):
+        print(f"[HYBRID] START {label}", flush=True)
+        subprocess.run(command, cwd=ROOT, check=True, timeout=timeout_seconds * 8)
+        print(f"[HYBRID] PASS {label}", flush=True)
+
+    parity = _compare_cut_results(python_workspace, cpp_workspace, flow_configuration)
+    stem = f"crawford_2005_y_junction_{flow_configuration}.generic_planar_cut"
+    python_mesh = python_workspace / "results" / f"{stem}.msh"
+    python_report_path = python_workspace / "results" / f"{stem}.route-report.json"
+    final_mesh = results_workspace / f"{stem}.msh"
+    shutil.copy2(python_mesh, final_mesh)
+    shutil.copy2(python_mesh.with_suffix(".geo"), final_mesh.with_suffix(".geo"))
+    shutil.copy2(python_mesh.with_suffix(".report.json"), final_mesh.with_suffix(".report.json"))
+
+    report = _json(python_report_path)
+    report.update({
+        "implementation": "hybrid",
+        "implementation_id": IMPLEMENTATION_ID,
+        "hybrid_core_parity": parity,
+        "hybrid_workspaces": {
+            "python": str(python_workspace),
+            "cpp": str(cpp_workspace),
+        },
+        "mesh_file": str(final_mesh),
+        "mesh_sha256": _sha256(final_mesh),
+    })
+    final_report = results_workspace / f"{stem}.route-report.json"
+    final_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    _copy_core_events(
+        python_workspace, events_workspace / "python" / "surface_cut.events.jsonl", "python",
+    )
+    _copy_core_events(
+        cpp_workspace, events_workspace / "cpp" / "surface_cut.events.jsonl", "cpp",
+    )
+    print(
+        f"PASS: Crawford Y-junction {flow_configuration} Hybrid Python/C++ CORE parity "
+        f"and MSH 4.1 validation: {final_mesh}",
+        flush=True,
+    )
+    return final_mesh
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--gmsh", default="gmsh")
+    parser.add_argument("--flow-configuration", choices=("dividing", "combining"), required=True)
+    parser.add_argument("--volume-mesh-size-mm", type=float, default=5.08)
+    parser.add_argument("--source-surface-mesh-size-mm", type=float, default=5.08)
+    parser.add_argument("--timeout-seconds", type=float, default=120.0)
+    parser.add_argument("--geometry-executable", type=Path)
+    args = parser.parse_args()
+    try:
+        run_case(
+            args.case_directory,
+            gmsh=args.gmsh,
+            flow_configuration=args.flow_configuration,
+            volume_mesh_size_mm=args.volume_mesh_size_mm,
+            source_surface_mesh_size_mm=args.source_surface_mesh_size_mm,
+            timeout_seconds=args.timeout_seconds,
+            geometry_executable=args.geometry_executable,
+        )
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        parser.exit(2, f"Crawford Y-junction Hybrid Generic Planar Cut failed: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
