@@ -2774,6 +2774,15 @@ int run_rectangular_diffuser_occ_native_case(int argc, char** argv) {
     const fs::path meshReport = resultsDirectory / "rectangular_straight_diffuser.volume-mesh.report.json";
     const fs::path routeReport = resultsDirectory / "rectangular_straight_diffuser.cpp-route-report.json";
     const fs::path geometryEvents = eventsDirectory / "occ_geometry_generation.events.jsonl";
+    // Remove only this route's known outputs so a failed rerun cannot leave
+    // stale geometry, mesh or success reports that look current.
+    for (const fs::path& stale : {geometryFile, meshFile, meshReport, routeReport}) {
+      std::error_code removeError;
+      fs::remove(stale, removeError);
+      if (removeError)
+        throw std::runtime_error("cannot remove stale route artifact " +
+                                 stale.string() + ": " + removeError.message());
+    }
     std::ostringstream meshSizeText;
     meshSizeText << std::setprecision(17) << effectiveMeshSize;
 
