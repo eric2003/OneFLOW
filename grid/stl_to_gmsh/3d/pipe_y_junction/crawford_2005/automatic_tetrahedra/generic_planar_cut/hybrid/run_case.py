@@ -64,8 +64,30 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
     cpp_cut = cpp_input / f"{stem}.cut"
     py_manifest = _json(py_cut / "region_manifest.json")
     cpp_manifest = _json(cpp_cut / "region_manifest.json")
-    if _canonical(py_manifest) != _canonical(cpp_manifest):
-        raise RuntimeError("Python/C++ region manifests differ")
+
+    def manifest_semantics(manifest: dict[str, Any]) -> dict[str, Any]:
+        # SHA-256 values bind each manifest to its exact serialized STL bytes.
+        # Python and C++ writers may serialize equivalent triangles differently;
+        # compare the manifest contract and partition metadata here, then prove
+        # geometry independently with the canonical triangle signatures below.
+        def without_checksums(value: Any) -> Any:
+            if isinstance(value, dict):
+                return {
+                    key: without_checksums(item)
+                    for key, item in value.items()
+                    if key not in {"sha256", "closed_surface_sha256"}
+                }
+            if isinstance(value, list):
+                return [without_checksums(item) for item in value]
+            return value
+
+        return without_checksums(manifest)
+
+    if _canonical(manifest_semantics(py_manifest)) != _canonical(manifest_semantics(cpp_manifest)):
+        raise RuntimeError(
+            "Python/C++ region manifest semantics differ after excluding "
+            "serialization-specific SHA-256 values"
+        )
 
     py_report = _json(py_cut / "cut_report.json")
     cpp_report = _json(cpp_cut / "cut_report.json")
@@ -107,7 +129,7 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
     return {
         "source_stl_sha256": _sha256(py_source),
         "plane_request_sha256": _sha256(py_request),
-        "region_manifest_equal": True,
+        "region_manifest_semantics_equal": True,\n        "region_manifest_checksums_compared": False,
         "cut_report_fields_equal": [
             field for field in ("counts", "caps", "boundary_vertex_provenance", "source_edge_records", "source_edge_count")
             if field in py_report or field in cpp_report
