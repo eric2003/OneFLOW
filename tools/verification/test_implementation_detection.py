@@ -71,6 +71,37 @@ class ImplementationDetectionTest(unittest.TestCase):
             self.assertIn("[IMPLEMENTATION][END] language=PYTHON role=CORE", lines[1])
             self.assertIn("stage=surface_validation status=PASS", lines[1])
 
+    def test_orchestration_events_do_not_change_core_language_classification(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_dir = root / "route" / "cpp" / "events"
+            cpp_path = event_dir / "native_core.events.jsonl"
+            orchestration_path = event_dir / "runner.events.jsonl"
+            with ImplementationStageEvent(
+                cpp_path, "volume_mesh_generation", language="cpp",
+                implementation_id="route.cpp", module="OneFLOW_Geometry_CLI",
+                mode="CPP",
+            ):
+                pass
+            with ImplementationStageEvent(
+                orchestration_path, "implementation_preflight", language="python",
+                implementation_id="route.cpp", module="route.cpp_runner",
+                mode="CPP", role="orchestration",
+            ):
+                pass
+            report = scan_implementation_logs(root)
+            implementation = report["implementations"][0]
+            self.assertEqual(implementation["classification"], "C++")
+            self.assertEqual(implementation["languages"], ["cpp"])
+            orchestration = inspect_event_file(orchestration_path)
+            self.assertEqual(orchestration["languages"], [])
+            records = [
+                json.loads(line)
+                for line in orchestration_path.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertTrue(all(record["mode"] == "CPP" for record in records))
+            self.assertTrue(all(record["role"] == "orchestration" for record in records))
+
     def test_python_stage_event_writer_records_failure_as_closed_lifecycle(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "failed.events.jsonl"
