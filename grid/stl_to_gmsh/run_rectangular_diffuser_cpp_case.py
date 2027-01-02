@@ -118,6 +118,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             implementation_id=implementation_id,
             module=module,
             mode=effective_mode,
+            role="orchestration" if stage_id == "implementation_preflight" else "core",
         )
 
     input_dir, results_dir = workspace / "input", workspace / "results"
@@ -370,24 +371,44 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         if cut_report.get("closed_surface_is_closed") is not True:
             raise RuntimeError("Generic C++ cutter did not produce a closed surface")
         cut_stl = cut_dir / "closed_surface.stl"
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-        with record_stage(
-            "volume_mesh_generation", "python",
-            "grid.stl_to_gmsh.generate_volume_mesh",
-        ):
-            volume_report = generate_volume_mesh(
-                cut_stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size),
-                gmsh_num_threads=1, gmsh_algorithm_3d=4,
-                gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+        region_manifest = cut_dir / "region_manifest.json"
+        manifest = json.loads(region_manifest.read_text(encoding="utf-8"))
+        if set(manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
+            raise RuntimeError("Generic C++ cutter did not create wall/inflow/outflow regions")
+        if native_cpp_volume_mesh:
+            from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import (
+                run_native_cpp_stl_volume_mesh,
             )
-        if volume_report.get("validated") is not True:
-            raise RuntimeError("C++ Generic Planar Cut route failed the shared volume-mesh contract")
+            native_report, native_summary = run_native_cpp_stl_volume_mesh(
+                executable, cut_stl, region_manifest, mesh, gmsh,
+                float(effective_mesh_size),
+                events_directory=events_directory,
+                implementation_id=implementation_id,
+                working_directory=workspace,
+            )
+            artifacts.update(
+                native_volume_mesh_report=str(mesh.with_suffix(".volume-mesh.report.json")),
+                native_volume_mesh_status=native_report["status"],
+            )
+        else:
+            from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+            with record_stage(
+                "volume_mesh_generation", "python",
+                "grid.stl_to_gmsh.generate_volume_mesh",
+            ):
+                volume_report = generate_volume_mesh(
+                    cut_stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size),
+                    gmsh_num_threads=1, gmsh_algorithm_3d=4,
+                    gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+                )
+            if volume_report.get("validated") is not True:
+                raise RuntimeError("Hybrid Generic Planar Cut route failed the shared volume-mesh contract")
         artifacts.update(source_stl=str(source_stl), cut_surface_stl=str(cut_stl),
                          cut_report=str(cut_dir / "cut_report.json"),
-                         region_manifest=str(cut_dir / "region_manifest.json"))
+                         region_manifest=str(region_manifest))
         command_records.update(source_geometry=source_command, cutter=cut_command)
 
-    if native_cpp_volume_mesh and route in {"manual_stl", "occ_native", "occ_to_stl"}:
+    if native_cpp_volume_mesh and route in {"manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"}:
         if native_summary is None or native_summary.get("validated") is not True:
             raise RuntimeError(f"Native C++ {route} route has no validated native mesh summary")
         summary = native_summary
@@ -403,6 +424,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             if native_cpp_volume_mesh and route == "occ_native"
             else "native_cpp_occ_surface_export_and_native_cpp_stl_volume_pipeline"
             if native_cpp_volume_mesh and route == "occ_to_stl"
+            else "native_cpp_geometry_cut_and_native_cpp_stl_volume_pipeline"
+            if native_cpp_volume_mesh and route == "generic_planar_cut"
             else "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
             if native_cpp_volume_mesh
             else "hybrid_cpp_geometry_and_python_volume_pipeline"
