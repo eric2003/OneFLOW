@@ -4129,7 +4129,7 @@
               "cpp",
               "python"
             ],
-            "notes": "Native C++ owns source STL generation, blind-input surface cutting and validation, and STL volume meshing. Python is limited to preflight/configuration and CLI orchestration; runtime acceptance evidence is pending.",
+            "notes": "Native C++ owns source STL generation, config-derived cut-plane construction, blind-input surface cutting and validation, and STL volume meshing. Python is limited to preflight and CLI orchestration; runtime acceptance evidence is pending.",
             "target_kind": "cpp",
             "migration": {
               "status": "in_progress"
