@@ -87,6 +87,35 @@ def _write_runtime_config(config: dict, input_directory: Path, mesh_size: float)
     return runtime_config
 
 
+def _run_cpp_occ_native_case(
+    case_directory: Path,
+    *,
+    gmsh: str,
+    config_path: Path,
+    mesh_size: float | None,
+    executable: Path | None,
+) -> Path:
+    """Dispatch the OCC Native CPP workflow; all validation and stages live in C++."""
+    case_directory = case_directory.expanduser().resolve()
+    geometry_cli = (executable or discover_geometry_executable()).expanduser().resolve()
+    command = [
+        str(geometry_cli),
+        "rectangular-diffuser-occ-native-case",
+        "--case-directory", str(case_directory),
+        "--config", str(config_path.expanduser().resolve()),
+        "--gmsh", str(gmsh),
+    ]
+    if mesh_size is not None:
+        command.extend(["--mesh-size", str(mesh_size)])
+    completed = subprocess.run(command, cwd=ROOT, check=False)
+    if completed.returncode != 0:
+        raise RuntimeError(
+            "Native C++ OCC Native route failed "
+            f"(OneFLOW_Geometry_CLI exit code {completed.returncode})."
+        )
+    return case_directory / "results" / "rectangular_straight_diffuser.msh"
+
+
 def run_case(case_directory: Path, *, route: str, gmsh: str,
              config_path: Path = CONFIG, mesh_size: float | None = None,
              executable: Path | None = None,
@@ -95,6 +124,17 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     routes = {"manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"}
     if route not in routes:
         raise ValueError(f"Unsupported C++ route {route!r}; expected one of {sorted(routes)}")
+    # OCC Native is a fully native pipeline: Python is only the process
+    # dispatcher. Configuration preflight, geometry, volume meshing, MSH 4.1
+    # parsing and physical-group validation are performed and logged by C++.
+    if route == "occ_native" and native_cpp_volume_mesh:
+        return _run_cpp_occ_native_case(
+            case_directory,
+            gmsh=gmsh,
+            config_path=config_path,
+            mesh_size=mesh_size,
+            executable=executable,
+        )
     if not gmsh:
         raise ValueError("Gmsh executable is required")
     case_directory = case_directory.expanduser().resolve()
