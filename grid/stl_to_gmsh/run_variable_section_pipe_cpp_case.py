@@ -340,6 +340,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
                 "--outlet-length", str(selected["outlet_length"]),
                 "--inlet-divisions", str(selected["inlet_divisions"]),
                 "--outlet-divisions", str(selected["outlet_divisions"]),
+                "--units", units,
             ])
         else:
             cut_spec = importlib.util.spec_from_file_location(
