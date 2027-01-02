@@ -788,7 +788,13 @@ jobs:
                   (2, f"{port}_{role}") for port, role in roles.items()
               }
               assert groups == expected_groups, (groups, expected_groups)
-              evidence = scan_implementation_logs(workspace / "hybrid")
+              events_directory = workspace / "events"
+              execution_log = events_directory / "implementation_execution.log"
+              assert execution_log.is_file(), f"Hybrid execution log is missing: {execution_log}"
+              log_text = execution_log.read_text(encoding="utf-8")
+              assert "stage=hybrid_route_execution status=RUNNING" in log_text, log_text
+              assert "stage=hybrid_route_execution status=PASS" in log_text, log_text
+              evidence = scan_implementation_logs(events_directory)
               assert evidence["status"] == "PASS", evidence
               assert len(evidence["implementations"]) == 1, evidence
               implementation = evidence["implementations"][0]

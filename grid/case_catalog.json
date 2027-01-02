@@ -5240,7 +5240,7 @@
           },
           {
             "id": "hybrid",
-            "label": "Hybrid (C++ & Python)",
+            "label": "Hybrid (C++ & Python) (Verified)",
             "kind": "hybrid",
             "workspace_component": "hybrid",
             "work_languages": [
