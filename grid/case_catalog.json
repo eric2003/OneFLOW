@@ -3151,7 +3151,7 @@
               "status": "in_progress"
             },
             "work_languages": ["cpp"],
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed"
           }
         ]
@@ -3242,7 +3242,7 @@
               "status": "in_progress"
             },
             "work_languages": ["cpp"],
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed"
           }
         ]
@@ -3324,7 +3324,7 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "Native C++ (runtime pending)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
@@ -3332,7 +3332,7 @@
             "work_languages": [
               "cpp"
             ],
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed"
           }
         ]
@@ -3423,7 +3423,7 @@
               "status": "in_progress"
             },
             "work_languages": ["cpp"],
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed"
           }
         ]
@@ -3837,7 +3837,7 @@
               "python"
             ],
             "notes": "The selected implementation mode is CPP; native C++ owns OCC geometry generation and the volume-mesh pipeline. Python is limited to preflight and orchestration; runtime acceptance remains pending.",
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed",
             "target_kind": "cpp",
             "migration": {
@@ -3936,7 +3936,7 @@
             "migration": {
               "status": "in_progress"
             },
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed"
           }
         ]
@@ -4018,7 +4018,7 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "Native C++ (runtime pending)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
@@ -4027,7 +4027,7 @@
               "cpp"
             ],
             "notes": "C++ generates the named-region STL and the shared native C++ STL volume pipeline generates and validates the MSH.",
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed"
           }
         ]
@@ -4122,7 +4122,7 @@
             "migration": {
               "status": "in_progress"
             },
-            "implementation_status": "Implemented",
+            "implementation_status": "Not Implemented",
             "verification_status": "Not Assessed"
           }
         ]
