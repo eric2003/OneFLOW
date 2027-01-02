@@ -7,7 +7,7 @@ Case: `pipe_y_junction/crawford_2005`
 | `occ_native` | Implemented; Linux and Windows Gmsh verified | Scaffold | Scaffold |
 | `occ_to_stl` | Implemented; focused tests pass, real Gmsh acceptance pending | Scaffold | Scaffold |
 | `manual_stl` | Implemented; temporary OCC-to-STL alias and full Mesh-to-CFD lifecycle contract registered; runtime acceptance pending | Scaffold | Scaffold |
-| `generic_planar_cut` | Implemented; focused tests pass, real Gmsh acceptance pending | Scaffold | Scaffold |
+| `generic_planar_cut` | Implemented; focused tests pass, real Gmsh acceptance pending | Scaffold | Implemented; GUI-dispatched runtime verified on Windows and Ubuntu for dividing/combining |
 
 The four routes are registered in `grid/case_catalog.json`. Registration is not equivalent to verification. Python `manual_stl` is selectable as Not Verified and temporarily delegates to the same OCC-derived STL exporter used by `occ_to_stl`. Only Python `occ_native` is currently verified in the GUI.
 
@@ -38,7 +38,8 @@ The geometric core uses stable port identities `leg_1`, `leg_2`, and `leg_3`. Th
 - [ ] Real Gmsh acceptance for Python Manual STL alias in both configurations, including MSH 4.1 groups and mesh quality.
 - [ ] Real Gmsh acceptance for Python OCC-to-STL and Generic Planar Cut in both dividing and combining configurations.
 - [ ] Hybrid implementations where Python and C++ both perform substantive CORE work; a Python launcher alone does not qualify.
-- [ ] Independent Native C++ CORE for all four routes.
+- [x] Native C++ Generic Planar Cut CORE with GUI-dispatched Windows/Ubuntu Gmsh acceptance for dividing and combining.
+- [ ] Independent Native C++ CORE for the remaining routes.
 - [ ] Stage-level event evidence and failure/interruption tests for every route.
 - [ ] Mesh-quality acceptance, CGNS handoff, OneFLOW ingestion, and CFD smoke verification for every implemented route/language.
 - [ ] Digitized experimental pressure data with figure/table provenance.
