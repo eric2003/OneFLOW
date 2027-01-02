@@ -526,10 +526,21 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             '"--exact-physical-groups"',
             '"--require-group", "fluid_domain:3"',
             "RunRectangularDiffuserOccGeoCommand",
+            "ValidateRectangularDiffuserConfiguration",
             "run_mesh_volume",
             "g_implementationInterrupted ? \"INTERRUPTED\" : \"FAIL\"",
         ):
             self.assertIn(contract, cli)
+        diffuser_cli = (
+            ROOT / "tools/geometry_cli/RectangularDiffuserGeometryCLI.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("ValidateRectangularDiffuserParameters(result)", diffuser_cli)
+        self.assertIn("void ValidateRectangularDiffuserConfiguration(", diffuser_cli)
+        native_volume = (
+            ROOT / "codes/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("interruptionRequested_ && interruptionRequested_()", native_volume)
+        self.assertIn('{"status", effectiveStatus}', native_volume)
 
     def test_occ_native_cpp_route_runs_native_volume_pipeline_when_available(self):
         executable = geometry_executable()
