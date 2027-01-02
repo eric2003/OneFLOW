@@ -163,16 +163,17 @@ class MeshWorkflowContractTest(unittest.TestCase):
         self.assertIn("hybrid", options)
         self.assertIn("Not Verified", options["hybrid"])
         self.assertNotIn("Not Implemented", options["hybrid"])
-        self.assertNotIn(
-            "hybrid",
-            {
-                identifier
-                for identifier, _label, _default in mesh_case_implementation_options(
-                    REPOSITORY_ROOT,
-                    next(item for item in routes if item.get("geometry_source") == "occ_native")["id"],
-                )
-            },
+        occ_native_case = next(
+            item for item in routes if item.get("geometry_source") == "occ_native"
         )
+        occ_native_options = {
+            identifier: label
+            for identifier, label, _default in mesh_case_implementation_options(
+                REPOSITORY_ROOT, occ_native_case["id"]
+            )
+        }
+        self.assertIn("hybrid", occ_native_options)
+        self.assertIn("Not Implemented", occ_native_options["hybrid"])
 
     def test_crawford_manual_stl_uses_shared_graph_for_both_flow_roles(self):
         case_id = next(
