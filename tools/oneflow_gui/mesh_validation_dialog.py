@@ -385,27 +385,30 @@ class MeshValidationDialog(QDialog):
                             ):
                                 item_title = f"{item_title} ({language})"
                             item = QTreeWidgetItem(language_item, [item_title])
-                            unavailable = any(
+                            implementation_ready = not any(
                                 f"({status.lower()})" in implementation_label.lower()
                                 for status in ("Not Implemented", "Blocked", "Not Applicable")
                             )
-                            if unavailable:
-                                item.setDisabled(True)
-                            else:
-                                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                            # Catalog status is diagnostic, not a GUI access
+                            # control. Keep every registered producer selectable
+                            # so incomplete implementations can be developed and
+                            # exercised incrementally.
+                            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
                             item.setData(0, Qt.ItemDataRole.UserRole + 1, implementation_id)
-                            item.setData(0, Qt.ItemDataRole.UserRole + 2, not unavailable)
+                            item.setData(0, Qt.ItemDataRole.UserRole + 2, True)
+                            executable_count = sum(
+                                not any(
+                                    f"({status.lower()})" in option[1].lower()
+                                    for status in ("Not Implemented", "Blocked", "Not Applicable")
+                                )
+                                for option in options
+                            )
                             item.setCheckState(
                                 0,
-                                Qt.CheckState.Unchecked
-                                if unavailable or sum(
-                                    "(not implemented)" not in option[1].lower()
-                                    and "(blocked)" not in option[1].lower()
-                                    and "(not applicable)" not in option[1].lower()
-                                    for option in options
-                                ) > 1
-                                else Qt.CheckState.Checked,
+                                Qt.CheckState.Checked
+                                if implementation_ready and executable_count == 1
+                                else Qt.CheckState.Unchecked,
                             )
                             lifecycle = mesh_case_lifecycle_summary(
                                 self._repository_root, case_id
@@ -416,10 +419,12 @@ class MeshValidationDialog(QDialog):
                                     "\nStatus: Not Verified. This option is selectable for "
                                     "validation, but runtime acceptance is pending."
                                 )
-                            if unavailable:
+                            if not implementation_ready:
                                 tooltip += (
-                                    "\nThis implementation is declared for catalog completeness "
-                                    "but its current status does not permit execution."
+                                    "\nDevelopment status: this registered implementation is "
+                                    "selectable, but its current Catalog status does not yet "
+                                    "declare it executable. Selecting it exposes the remaining "
+                                    "implementation work instead of hiding the option."
                                 )
                             if lifecycle:
                                 tooltip += "\n" + str(lifecycle)
