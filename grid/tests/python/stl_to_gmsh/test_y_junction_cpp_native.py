@@ -89,6 +89,13 @@ class CrawfordYJunctionCppNativeTest(unittest.TestCase):
                 report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
                 self.assertEqual(report["plane_count"], 3)
                 self.assertTrue(report["closed_surface_is_closed"])
+                self.assertTrue(report["generate_caps"])
+                self.assertTrue(report["regenerate_coincident_caps"])
+                self.assertEqual(report["source_vertex_policy"], "preserve")
+                self.assertEqual(
+                    set(report["caps"]),
+                    {f"{port}_{role}" for port, role in roles.items()},
+                )
                 manifest = json.loads(
                     (output / "region_manifest.json").read_text(encoding="utf-8")
                 )
@@ -100,6 +107,14 @@ class CrawfordYJunctionCppNativeTest(unittest.TestCase):
                     record = manifest["subregions"][f"{port}_{role}"]
                     self.assertEqual(record["parent_region"], role)
                     self.assertTrue((output / record["file"]).is_file())
+                    cap = manifest["cutting_planes"][port]
+                    self.assertGreater(cap["cap_triangle_count"], 0)
+                    self.assertIs(cap["cap_reused_from_source"], False)
+                    self.assertTrue((output / cap["cap_file"]).is_file())
+                    cap_status = report["caps"][f"{port}_{role}"]
+                    self.assertIs(cap_status["generated"], True)
+                    self.assertIs(cap_status["reused_from_source"], False)
+                    self.assertIs(cap_status["omitted"], False)
                 records = [
                     json.loads(line)
                     for line in events.read_text(encoding="utf-8").splitlines()
