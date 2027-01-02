@@ -81,6 +81,30 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn("export_msh4_surface", runner)
         self.assertIn("native_cpp_geometry_and_cut_kernel", runner)
 
+    def test_cpp_generic_planar_cut_initializes_execution_log_for_cpp_adapter(self):
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('events_directory = refresh_implementation_event_directory(workspace / "events")', runner)
+        self.assertNotIn("if implementation_mode == \"HYBRID\"", runner)
+
+    def test_python_generic_planar_cut_records_real_stage_lifecycles(self):
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "generic_planar_cut/automatic_tetrahedra/run_case.py"
+        ).read_text(encoding="utf-8")
+        for stage in (
+            "source_stl_generation",
+            "surface_cut",
+            "surface_validation",
+            "volume_mesh_generation",
+            "mesh_validation",
+        ):
+            with self.subTest(stage=stage):
+                self.assertIn(f'record_stage("{stage}"', runner)
+        self.assertIn("refresh_implementation_event_directory(case_root / \"events\")", runner)
+        self.assertIn("ImplementationStageEvent", runner)
+
     def test_generic_planar_cut_uses_compact_windows_safe_source_paths(self):
         runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
             encoding="utf-8"
