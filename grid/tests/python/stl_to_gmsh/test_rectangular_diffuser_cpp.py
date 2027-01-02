@@ -200,7 +200,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn('"stage-id", "surface_validation"', generic_branch)
         self.assertIn('"inspect-stl"', generic_branch)
         self.assertIn('"--require-closed", "true"', generic_branch)
-        self.assertIn('role="orchestration"', generic_branch)
+        self.assertIn('"cut_plane_configuration", "python"', generic_branch)
         cut_cpp_branch = generic_branch.split("if native_cpp_volume_mesh:", 1)[1].split(
             "        else:", 1
         )[0]
