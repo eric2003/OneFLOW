@@ -803,8 +803,44 @@ jobs:
               assert implementation["implementation_ids"] == [
                   "pipe_y_junction.crawford_2005.generic_planar_cut.hybrid"
               ], implementation
-              assert implementation["observed_stages"] == ["surface_cut"], implementation
-              print(f"PASS: Crawford {flow} Hybrid dual-CORE parity, event evidence, and MSH 4.1 mesh verified.")
+              observed_stages = set(implementation["observed_stages"])
+              required_stages = {
+                  "surface_cut", "cut_surface_export",
+                  "surface_validation", "volume_mesh_generation",
+              }
+              assert required_stages <= observed_stages, {
+                  "required_stages": sorted(required_stages),
+                  "observed_stages": sorted(observed_stages),
+                  "implementation": implementation,
+              }
+              core_records = [
+                  json.loads(line)
+                  for event_file in events_directory.glob("*.events.jsonl")
+                  for line in event_file.read_text(encoding="utf-8").splitlines()
+                  if line.strip()
+              ]
+              required_language_stages = {
+                  ("python_reference", "python", "surface_cut"),
+                  ("python_reference", "python", "surface_validation"),
+                  ("python_reference", "python", "volume_mesh_generation"),
+                  ("cpp_native", "cpp", "surface_cut"),
+                  ("cpp_native", "cpp", "cut_surface_export"),
+                  ("cpp_native", "python", "surface_validation"),
+                  ("cpp_native", "python", "volume_mesh_generation"),
+              }
+              observed_language_stages = {
+                  (event.get("execution_leg"), event.get("language"), event.get("stage"))
+                  for event in core_records
+              }
+              assert required_language_stages <= observed_language_stages, {
+                  "missing": sorted(required_language_stages - observed_language_stages),
+                  "observed": sorted(observed_language_stages),
+              }
+              assert all(event.get("implementation_mode") == "hybrid" for event in core_records)
+              assert "language=HYBRID" not in log_text, log_text
+              assert "mode=HYBRID language=CPP role=CORE stage=surface_cut" in log_text, log_text
+              assert "mode=HYBRID language=PYTHON role=CORE stage=surface_validation" in log_text, log_text
+              print(f"PASS: Crawford {flow} Hybrid parity, full CORE-stage evidence, and MSH 4.1 mesh verified.")
           PY
       - name: Report Gmsh integration tests skipped because Linux runtime dependencies are unavailable
         if: runner.os == 'Linux' && steps.gmsh_runtime.outcome != 'success'

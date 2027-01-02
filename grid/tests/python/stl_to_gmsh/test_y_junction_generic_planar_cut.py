@@ -89,10 +89,76 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             execution_log = workspace / "events" / "implementation_execution.log"
             self.assertTrue(execution_log.is_file())
             content = execution_log.read_text(encoding="utf-8")
-            self.assertIn("language=HYBRID", content)
+            self.assertIn("mode=HYBRID role=IMPLEMENTATION", content)
+            self.assertNotIn("language=HYBRID", content)
             self.assertIn("stage=hybrid_route_execution status=RUNNING", content)
             self.assertIn("stage=hybrid_route_execution status=FAIL", content)
             self.assertIn("OneFLOW_Geometry_CLI does not exist", content)
+
+    def test_hybrid_publishes_language_specific_core_stage_evidence(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-core-events-") as directory:
+            root = Path(directory)
+            source = root / "cpp_native"
+            source_events = source / "events"
+            source_events.mkdir(parents=True)
+            sample_events = [
+                {
+                    "schema": "oneflow.execution-stage-event",
+                    "version": 1,
+                    "language": "cpp",
+                    "module": "OneFLOW_Geometry_CLI",
+                    "role": "core",
+                    "implementation_id": "pipe_y_junction.crawford_2005.generic_planar_cut.cpp",
+                    "stage_id": "surface_cut",
+                    "stage": "surface_cut",
+                    "event": "stage_start",
+                    "status": "RUNNING",
+                    "timestamp_unix_ms": 100,
+                    "message": "Native C++ three-plane STL cutting started.",
+                },
+                {
+                    "schema": "oneflow.execution-stage-event",
+                    "version": 1,
+                    "language": "python",
+                    "module": "grid.stl_import.surface_validation",
+                    "role": "core",
+                    "implementation_id": "pipe_y_junction.crawford_2005.generic_planar_cut.cpp",
+                    "stage_id": "surface_validation",
+                    "stage": "surface_validation",
+                    "event": "stage_end",
+                    "status": "PASS",
+                    "timestamp_unix_ms": 200,
+                    "message": "surface_validation completed.",
+                },
+            ]
+            (source_events / "surface_cut.events.jsonl").write_text(
+                "\n".join(json.dumps(event) for event in sample_events) + "\n",
+                encoding="utf-8",
+            )
+            public_events = root / "public_events"
+            published = HYBRID_MODULE._publish_core_events(
+                source, public_events, "cpp_native",
+            )
+            self.assertEqual(len(published), 2)
+            self.assertEqual(
+                {event["implementation_mode"] for event in published}, {"hybrid"},
+            )
+            self.assertEqual(
+                {event["implementation_id"] for event in published},
+                {HYBRID_MODULE.IMPLEMENTATION_ID},
+            )
+            self.assertEqual(
+                {event["language"] for event in published}, {"cpp", "python"},
+            )
+            execution_log = (public_events / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=HYBRID language=CPP role=CORE stage=surface_cut", execution_log)
+            self.assertIn(
+                "mode=HYBRID language=PYTHON role=CORE stage=surface_validation",
+                execution_log,
+            )
+            self.assertNotIn("language=HYBRID", execution_log)
 
     def test_dividing_preserves_one_inlet_and_two_outlets_by_port_identity(self) -> None:
         _domain, mapping, planes = self._build("dividing")

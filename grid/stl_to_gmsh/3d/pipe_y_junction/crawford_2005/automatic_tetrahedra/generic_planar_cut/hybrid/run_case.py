@@ -225,23 +225,64 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
     }
 
 
-def _copy_core_events(source: Path, destination: Path, language: str) -> None:
-    source_events = source / "events" / "surface_cut.events.jsonl"
-    if not source_events.is_file():
-        raise RuntimeError(f"Missing {language} CORE surface-cut event evidence: {source_events}")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    records = []
-    for line in source_events.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        event = json.loads(line)
-        if event.get("language") != language or event.get("role") != "core":
-            raise RuntimeError(f"Unexpected {language} CORE event record: {event}")
-        event["implementation_id"] = IMPLEMENTATION_ID
-        records.append(_canonical(event))
-    if not records:
-        raise RuntimeError(f"Empty {language} CORE event evidence")
-    destination.write_text("\n".join(records) + "\n", encoding="utf-8")
+def _publish_core_events(
+    source: Path,
+    destination: Path,
+    execution_leg: str,
+    *,
+    require_events: bool = True,
+) -> list[dict[str, Any]]:
+    """Publish every real CORE stage from one isolated Hybrid execution leg."""
+    source_events = source / "events"
+    event_files = sorted(source_events.rglob("*.events.jsonl")) if source_events.is_dir() else []
+    if not event_files:
+        if require_events:
+            raise RuntimeError(f"Missing {execution_leg} CORE event evidence: {source_events}")
+        return []
+
+    destination.mkdir(parents=True, exist_ok=True)
+    published: list[dict[str, Any]] = []
+    for source_file in event_files:
+        records: list[str] = []
+        for line in source_file.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if event.get("language") not in {"cpp", "python"} or event.get("role") != "core":
+                raise RuntimeError(
+                    f"Unexpected CORE event in {execution_leg}: {source_file}: {event}"
+                )
+            event["implementation_id"] = IMPLEMENTATION_ID
+            event["implementation_mode"] = "hybrid"
+            event["execution_leg"] = execution_leg
+            records.append(_canonical(event))
+            published.append(event)
+        if records:
+            relative = source_file.relative_to(source_events)
+            target_name = f"{execution_leg}__{relative.as_posix().replace('/', '__')}"
+            (destination / target_name).write_text(
+                "\n".join(records) + "\n", encoding="utf-8"
+            )
+
+    if not published and require_events:
+        raise RuntimeError(f"Empty {execution_leg} CORE event evidence: {source_events}")
+
+    # Project original CORE lifecycle records into the public log in timestamp order.
+    log_path = destination / "implementation_execution.log"
+    for event in sorted(published, key=lambda item: item.get("timestamp_unix_ms", 0)):
+        label = "START" if event.get("event") == "stage_start" else "END"
+        line = (
+            f"[IMPLEMENTATION][{label}] mode=HYBRID "
+            f"language={str(event['language']).upper()} role=CORE "
+            f"stage={event['stage']} status={event['status']} "
+            f"implementation_id={IMPLEMENTATION_ID} module={event.get('module', '')} "
+            f"execution_leg={execution_leg} message={event.get('message', '')}"
+        )
+        with log_path.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(line + "\n")
+            stream.flush()
+        print(line, flush=True)
+    return published
 
 
 def _prepare_workspace_directories(
@@ -269,7 +310,7 @@ def _append_execution_log(
     """Append concise route-level evidence, including failures before CORE startup."""
     events_directory.mkdir(parents=True, exist_ok=True)
     line = (
-        f"[IMPLEMENTATION][{event}] language=HYBRID role=IMPLEMENTATION "
+        f"[IMPLEMENTATION][{event}] mode=HYBRID role=IMPLEMENTATION "
         f"stage={stage} status={status} implementation_id={IMPLEMENTATION_ID} "
         f"message={message}"
     )
@@ -341,9 +382,15 @@ def run_case(
             "--case-directory", str(cpp_workspace), *common,
             "--geometry-executable", str(executable),
         ]
-        for stage, label, command in (
-            ("python_core_execution", "Python CORE route", python_command),
-            ("cpp_core_execution", "C++ CORE route", cpp_command),
+        for stage, label, command, core_workspace, execution_leg in (
+            (
+                "python_reference_execution", "Python reference route",
+                python_command, python_workspace, "python_reference",
+            ),
+            (
+                "cpp_native_execution", "C++ native route",
+                cpp_command, cpp_workspace, "cpp_native",
+            ),
         ):
             _append_execution_log(
                 events_workspace, "START", stage, "RUNNING", f"{label} started.",
@@ -351,10 +398,21 @@ def run_case(
             try:
                 subprocess.run(command, cwd=ROOT, check=True, timeout=timeout_seconds * 4)
             except BaseException as error:
+                # Preserve partial CORE evidence when a child fails mid-route.
+                try:
+                    _publish_core_events(
+                        core_workspace, events_workspace, execution_leg, require_events=False,
+                    )
+                except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as evidence_error:
+                    print(
+                        f"WARNING: could not publish partial {execution_leg} CORE events: "
+                        f"{evidence_error}", flush=True,
+                    )
                 _append_execution_log(
                     events_workspace, "END", stage, "FAIL", f"{label} failed: {error}",
                 )
                 raise
+            _publish_core_events(core_workspace, events_workspace, execution_leg)
             _append_execution_log(
                 events_workspace, "END", stage, "PASS", f"{label} completed.",
             )
@@ -391,24 +449,48 @@ def run_case(
         final_report = results_workspace / f"{stem}.route-report.json"
         final_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-        _copy_core_events(
-            python_workspace, events_workspace / "python_surface_cut.events.jsonl", "python",
-        )
-        _copy_core_events(
-            cpp_workspace, events_workspace / "cpp_surface_cut.events.jsonl", "cpp",
-        )
         from tools.verification.implementation_detection import scan_implementation_logs
         evidence = scan_implementation_logs(events_workspace)
         if evidence.get("status") != "PASS" or len(evidence.get("implementations", [])) != 1:
             raise RuntimeError(f"Hybrid CORE event evidence is incomplete: {json.dumps(evidence, sort_keys=True)}")
         implementation = evidence["implementations"][0]
+        required_stages = {
+            "surface_cut", "cut_surface_export",
+            "surface_validation", "volume_mesh_generation",
+        }
+        observed_stages = set(implementation.get("observed_stages", []))
+        core_records = [
+            json.loads(line)
+            for event_file in events_workspace.glob("*.events.jsonl")
+            for line in event_file.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        required_language_stages = {
+            ("python_reference", "python", "surface_cut"),
+            ("python_reference", "python", "surface_validation"),
+            ("python_reference", "python", "volume_mesh_generation"),
+            ("cpp_native", "cpp", "surface_cut"),
+            ("cpp_native", "cpp", "cut_surface_export"),
+            ("cpp_native", "python", "surface_validation"),
+            ("cpp_native", "python", "volume_mesh_generation"),
+        }
+        observed_language_stages = {
+            (event.get("execution_leg"), event.get("language"), event.get("stage"))
+            for event in core_records
+        }
+        missing_language_stages = sorted(required_language_stages - observed_language_stages)
         if (
             implementation.get("classification") != "Hybrid"
             or implementation.get("languages") != ["cpp", "python"]
             or implementation.get("implementation_ids") != [IMPLEMENTATION_ID]
-            or implementation.get("observed_stages") != ["surface_cut"]
+            or not required_stages.issubset(observed_stages)
+            or missing_language_stages
+            or any(event.get("implementation_mode") != "hybrid" for event in core_records)
         ):
-            raise RuntimeError(f"Hybrid CORE event evidence does not prove both cutters: {json.dumps(implementation, sort_keys=True)}")
+            raise RuntimeError(
+                "Hybrid CORE event evidence does not prove the complete Python/C++ execution "
+                f"chain: {json.dumps({'implementation': implementation, 'missing_language_stages': missing_language_stages}, sort_keys=True)}"
+            )
         print(
             f"PASS: Crawford Y-junction {flow_configuration} Hybrid Python/C++ CORE parity "
             f"and MSH 4.1 validation: {final_mesh}",
