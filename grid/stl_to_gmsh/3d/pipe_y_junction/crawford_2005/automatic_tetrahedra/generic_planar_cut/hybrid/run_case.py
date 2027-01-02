@@ -191,7 +191,7 @@ def run_case(
     ]
     for label, command in (("Python CORE route", python_command), ("C++ CORE route", cpp_command)):
         print(f"[HYBRID] START {label}", flush=True)
-        subprocess.run(command, cwd=ROOT, check=True, timeout=timeout_seconds * 8)
+        subprocess.run(command, cwd=ROOT, check=True, timeout=timeout_seconds * 4)
         print(f"[HYBRID] PASS {label}", flush=True)
 
     parity = _compare_cut_results(python_workspace, cpp_workspace, flow_configuration)
@@ -224,6 +224,18 @@ def run_case(
     _copy_core_events(
         cpp_workspace, events_workspace / "cpp" / "surface_cut.events.jsonl", "cpp",
     )
+    from tools.verification.implementation_detection import scan_implementation_logs
+    evidence = scan_implementation_logs(workspace)
+    if evidence.get("status") != "PASS" or len(evidence.get("implementations", [])) != 1:
+        raise RuntimeError(f"Hybrid CORE event evidence is incomplete: {json.dumps(evidence, sort_keys=True)}")
+    implementation = evidence["implementations"][0]
+    if (
+        implementation.get("classification") != "Hybrid"
+        or implementation.get("languages") != ["cpp", "python"]
+        or implementation.get("implementation_ids") != [IMPLEMENTATION_ID]
+        or implementation.get("observed_stages") != ["surface_cut"]
+    ):
+        raise RuntimeError(f"Hybrid CORE event evidence does not prove both cutters: {json.dumps(implementation, sort_keys=True)}")
     print(
         f"PASS: Crawford Y-junction {flow_configuration} Hybrid Python/C++ CORE parity "
         f"and MSH 4.1 validation: {final_mesh}",
