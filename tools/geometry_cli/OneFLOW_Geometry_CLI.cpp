@@ -1459,6 +1459,7 @@ int run_inspect_stl(int argc, char** argv) {
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
   double topologyWeldTolerance = 1.0e-9;
+  bool requireClosed = false;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
     if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
@@ -1475,7 +1476,11 @@ int run_inspect_stl(int argc, char** argv) {
     else if (option == "--component-id") componentId = value;
     else if (option == "--topology-weld-tolerance")
       topologyWeldTolerance = std::stod(value);
-    else throw std::invalid_argument("unknown inspect-stl option: " + option);
+    else if (option == "--require-closed") {
+      if (value != "true" && value != "false")
+        throw std::invalid_argument("--require-closed must be true or false");
+      requireClosed = value == "true";
+    } else throw std::invalid_argument("unknown inspect-stl option: " + option);
   }
   if (input.empty())
     throw std::invalid_argument("inspect-stl requires --input and accepts optional --output");
@@ -1510,6 +1515,10 @@ int run_inspect_stl(int argc, char** argv) {
   inspectionOptions.topologyWeldTolerance = topologyWeldTolerance;
   const ONEFLOW::StlMeshInspectionReport report =
       ONEFLOW::InspectStlMesh(mesh, inspectionOptions);
+  if (requireClosed &&
+      (!report.topologyEvaluated || !report.topology.IsClosedTwoManifold()))
+    throw std::runtime_error(
+        "STL shell validation failed: expected a closed two-manifold surface");
   std::ostringstream json;
   json << std::setprecision(17)
        << "{\n"
