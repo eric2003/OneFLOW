@@ -3840,17 +3840,22 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "C++ (migration in progress)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "work_languages": [
-              "cpp"
+              "cpp",
+              "python"
             ],
-            "notes": "C++ generates the native OCC GEO model, then the shared native C++ volume-mesh pipeline generates MSH 4.1 and validates the exact wall, inflow, outflow and fluid_domain Physical Groups plus tetrahedral topology.",
+            "notes": "The CPP adapter now invokes the native C++ OCC geometry and volume-mesh pipeline; retain Hybrid classification until the route passes native runtime and CI validation.",
             "implementation_status": "Implemented",
-            "verification_status": "Not Assessed"
+            "verification_status": "Not Assessed",
+            "target_kind": "cpp",
+            "migration": {
+              "status": "in_progress"
+            }
           }
         ]
       },
