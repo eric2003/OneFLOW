@@ -369,8 +369,8 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                 for line in (workspace / "events" / "volume_mesh.events.jsonl")
                 .read_text(encoding="utf-8").splitlines()
             ]
-            self.assertTrue(any(event.get("event") == "msh_validated" for event in volume_events))
-            self.assertTrue(any(event.get("event") == "physical_groups_validated" for event in volume_events))
+            self.assertTrue(any(event.get("event_name") == "msh_validated" for event in volume_events))
+            self.assertTrue(any(event.get("event_name") == "physical_groups_validated" for event in volume_events))
 
     def test_manual_stl_cpp_adapter_owns_native_volume_mesh_pipeline(self):
         cpp_adapter = (
