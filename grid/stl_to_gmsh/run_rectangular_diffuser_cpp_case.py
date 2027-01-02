@@ -367,7 +367,6 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             with record_stage(
                 "cut_plane_configuration", "python",
                 "rectangular_diffuser.cut_planes.build_cut_planes",
-                role="orchestration",
             ):
                 planes = build_cut_planes(config)
             cut_command.extend([
