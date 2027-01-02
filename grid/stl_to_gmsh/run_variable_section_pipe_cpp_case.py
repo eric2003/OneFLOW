@@ -225,6 +225,10 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
                 implementation_id=implementation_id,
                 working_directory=workspace, timeout_seconds=120.0,
             )
+            artifacts.update(
+                native_volume_mesh_report=str(mesh.with_suffix(".volume-mesh.report.json")),
+                native_volume_mesh_status=volume_report["status"],
+            )
         else:
             with record_stage(
                 "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"
