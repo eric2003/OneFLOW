@@ -509,13 +509,27 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
             encoding="utf-8"
         )
-        occ_branch = runner.split('elif route == "occ_native":', 1)[1].split(
-            'elif route == "occ_to_stl":', 1
-        )[0]
-        self.assertIn('"mesh-volume"', occ_branch)
-        self.assertIn('"--stage-id", "volume_mesh_generation"', occ_branch)
-        self.assertIn('"--implementation-id", implementation_id', occ_branch)
-        self.assertNotIn('record_stage("volume_mesh_generation", "python"', occ_branch)
+        self.assertIn('"rectangular-diffuser-occ-native-case"', runner)
+        self.assertIn('def _run_cpp_occ_native_case(', runner)
+        self.assertIn('return _run_cpp_occ_native_case(', runner)
+        self.assertNotIn("ImplementationStageEvent", runner.split(
+            "def _run_cpp_occ_native_case(", 1
+        )[1].split("def run_case(", 1)[0])
+        cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+            encoding="utf-8"
+        )
+        for contract in (
+            '"implementation_preflight"',
+            '"occ_geometry_generation"',
+            '"volume_mesh_generation"',
+            '"--msh-version", "4.1"',
+            '"--exact-physical-groups"',
+            '"--require-group", "fluid_domain:3"',
+            "RunRectangularDiffuserOccGeoCommand",
+            "run_mesh_volume",
+            "g_implementationInterrupted ? \"INTERRUPTED\" : \"FAIL\"",
+        ):
+            self.assertIn(contract, cli)
 
     def test_occ_native_cpp_route_runs_native_volume_pipeline_when_available(self):
         executable = geometry_executable()
@@ -569,8 +583,22 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                 encoding="utf-8"
             )
             self.assertIn("mode=CPP language=CPP", log)
+            self.assertIn("stage=implementation_preflight status=PASS", log)
+            self.assertIn("stage=occ_geometry_generation status=PASS", log)
             self.assertIn("stage=volume_mesh_generation status=PASS", log)
             self.assertNotIn("language=PYTHON", log)
+            for stage_id in ("implementation_preflight", "occ_geometry_generation"):
+                stage_events = [
+                    json.loads(line)
+                    for line in (workspace / "events" / f"{stage_id}.events.jsonl")
+                    .read_text(encoding="utf-8").splitlines()
+                ]
+                self.assertEqual(
+                    [event["event"] for event in stage_events],
+                    ["stage_start", "stage_end"],
+                )
+                self.assertTrue(all(event["language"] == "cpp" for event in stage_events))
+                self.assertEqual(stage_events[-1]["status"], "PASS")
             volume_events = [
                 json.loads(line)
                 for line in (workspace / "events" / "volume_mesh.events.jsonl")
