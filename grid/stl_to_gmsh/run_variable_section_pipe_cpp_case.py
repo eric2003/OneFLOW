@@ -357,7 +357,11 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             cut_module = importlib.util.module_from_spec(cut_spec)
             cut_spec.loader.exec_module(cut_module)
             build_diffuser_cut_planes = cut_module.build_diffuser_cut_planes
-            planes = build_diffuser_cut_planes(selected)
+            with record_stage(
+                "cut_plane_configuration", "python",
+                "straight_circular_diffuser.cut_planes.build_diffuser_cut_planes",
+            ):
+                planes = build_diffuser_cut_planes(selected)
             cut_command.extend([
                 "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
                 "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
