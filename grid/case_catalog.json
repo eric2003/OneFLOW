@@ -3848,7 +3848,7 @@
               "cpp",
               "python"
             ],
-            "notes": "The CPP adapter now invokes the native C++ OCC geometry and volume-mesh pipeline; retain Hybrid classification until the route passes native runtime and CI validation.",
+            "notes": "The selected implementation mode is CPP; native C++ owns OCC geometry generation and the volume-mesh pipeline. Python is limited to preflight and orchestration; runtime acceptance remains pending.",
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed",
             "target_kind": "cpp",
