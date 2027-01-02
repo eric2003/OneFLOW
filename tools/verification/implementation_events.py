@@ -44,7 +44,7 @@ class ImplementationStageEvent(AbstractContextManager):
                  *, implementation_id: str, module: str,
                  mode: str | None = None, role: str = "core") -> None:
         if language not in {"cpp", "python"}:
-            raise ValueError(f"unsupported core implementation language: {language}")
+            raise ValueError(f"unsupported implementation language: {language}")
         self.path = Path(path)
         self.stage_id = stage_id
         self.language = language
