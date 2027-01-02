@@ -1,0 +1,62 @@
+{
+  "schema": "oneflow.mesh-stage-case",
+  "version": 1,
+  "id": "variable_section_duct_straight_circular_diffuser",
+  "title": "Straight Circular Diffuser",
+  "dimension": 3,
+  "group": "Variable-Section Duct",
+  "description": "A straight circular diffuser with cosine-law radial expansion and independent inlet, expansion and outlet lengths.",
+  "naming": {
+    "geometry": "variable_section_duct/straight_circular_diffuser",
+    "mesh": "automatic_tetrahedra"
+  },
+  "generator": {
+    "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python/generate_diffuser.py",
+    "output": "straight_circular_diffuser.stl",
+    "parameters": {
+      "inlet_diameter": 1,
+      "outlet_diameter": 2,
+      "inlet_length": 2,
+      "diffuser_length": 4,
+      "outlet_length": 2
+    },
+    "units": "m"
+  },
+  "routes": [
+    "occ_native",
+    "occ_to_stl",
+    "manual_stl",
+    "generic_planar_cut"
+  ],
+  "stages": [
+    {
+      "id": "geometry",
+      "label": "Cosine-profile circular diffuser geometry",
+      "status": "READY",
+      "note": "Python and native C++ geometry implementations use the same station dimensions, cosine radius law and analytic volume contract."
+    },
+    {
+      "id": "gmsh",
+      "label": "Four independent MSH4 volume-mesh routes",
+      "status": "IN_PROGRESS",
+      "note": "OCC Native, OCC to STL, Manual STL and Generic Planar Cut have separate route runners and are covered by dedicated Gmsh integration tests."
+    },
+    {
+      "id": "mesh_to_cfd",
+      "label": "Shared Mesh-to-CFD workflow registration",
+      "status": "READY",
+      "note": "All four route entries expose the shared STL-to-Gmsh, Gmsh-to-CGNS, CGNS-to-OneFLOW and CFD smoke workflow graph; graph registration is not physical CFD validation."
+    },
+    {
+      "id": "cfd_validation",
+      "label": "End-to-end CGNS ingestion and CFD smoke",
+      "status": "IN_PROGRESS",
+      "note": "Downstream conversion and CFD execution evidence must be completed and reported independently for each route."
+    }
+  ],
+  "mesh_defaults": {
+    "density_preset": "coarse",
+    "target_size": 0.15,
+    "scope": "generic_geometry_and_meshing_smoke"
+  }
+}
