@@ -12,17 +12,19 @@ Crawford benchmark configuration, not from spatial orientation.
 
 ## Runtime workspace
 
-The Hybrid invocation follows the same three-directory layout as the Python
-and C++ routes and the OECD/NEA–Vattenfall Hybrid implementation:
+The published Hybrid runtime workspace follows the same structure as the
+standalone Y-junction Python/C++ routes and the OECD/NEA–Vattenfall case:
 
 - `events/`: merged Python and C++ CORE event evidence.
-- `input/`: independent `python/` and `cpp/` CORE workspaces, including
-  each CORE's own inputs, intermediate cut artifacts, reports, and local events.
-- `results/`: the selected Hybrid MSH 4.1 mesh and final route reports.
+- `input/`: one canonical source geometry, surface mesh/STL, plane request,
+  and cut-artifact tree under the selected flow configuration.
+- `results/`: the final MSH 4.1 mesh and route reports.
 
-There is no top-level `hybrid/`, `python/`, or `cpp/` directory. The Python
-and C++ CORE workspaces remain isolated below `input/`, and the final
-Hybrid result is published in the shared top-level `results/` directory.
+Each CORE runs in its own complete temporary `stl_to_gmsh` workspace. The
+two workspaces are compared before one canonical input/results set is
+published. Temporary CORE workspaces are removed after successful validation.
+The published workspace has exactly three top-level directories and no
+per-language subdirectories.
 
 Status: **Implemented and Verified** for the GUI-dispatched Generic Planar Cut
 route. Both dividing and combining configurations have passed Windows and

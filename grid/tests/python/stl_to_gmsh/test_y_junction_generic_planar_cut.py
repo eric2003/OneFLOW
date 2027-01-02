@@ -56,28 +56,20 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
     def test_hybrid_workspace_has_only_events_input_and_results_at_root(self) -> None:
         with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-layout-") as directory:
             workspace = Path(directory) / "stl_to_gmsh"
-            # Simulate both legacy layouts so the helper proves it removes
-            # stale implementation directories before creating the canonical layout.
             for stale in ("python", "cpp", "hybrid"):
                 (workspace / stale / "events").mkdir(parents=True)
-
-            (
-                python_workspace,
-                cpp_workspace,
-                events_workspace,
-                results_workspace,
-            ) = HYBRID_MODULE._prepare_workspace_directories(workspace)
-
+            events_workspace, input_workspace, results_workspace = (
+                HYBRID_MODULE._prepare_workspace_directories(workspace)
+            )
             self.assertEqual(
                 {path.name for path in workspace.iterdir()},
                 {"events", "input", "results"},
             )
-            self.assertEqual(python_workspace, workspace / "input" / "python")
-            self.assertEqual(cpp_workspace, workspace / "input" / "cpp")
             self.assertEqual(events_workspace, workspace / "events")
+            self.assertEqual(input_workspace, workspace / "input")
             self.assertEqual(results_workspace, workspace / "results")
-            self.assertTrue(python_workspace.is_dir())
-            self.assertTrue(cpp_workspace.is_dir())
+            self.assertEqual(list(input_workspace.iterdir()), [])
+            self.assertEqual(list(results_workspace.iterdir()), [])
 
     def test_dividing_preserves_one_inlet_and_two_outlets_by_port_identity(self) -> None:
         _domain, mapping, planes = self._build("dividing")
