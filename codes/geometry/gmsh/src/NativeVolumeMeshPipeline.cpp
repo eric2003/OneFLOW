@@ -52,9 +52,11 @@ class EventWriter
 public:
     EventWriter(const fs::path& path, const std::string& implementationId,
                 const std::string& stageId,
-                const std::optional<PipelineExecutionContext>& executionContext)
+                const std::optional<PipelineExecutionContext>& executionContext,
+                std::function<bool()> interruptionRequested)
         : path_(path), implementationId_(implementationId), stageId_(stageId),
-          executionContext_(executionContext)
+          executionContext_(executionContext),
+          interruptionRequested_(std::move(interruptionRequested))
     {
         if (executionContext_) executionContext_->Validate();
         if (path_.empty()) return;
@@ -74,6 +76,9 @@ public:
             name == "volume_mesh_started" ? "stage_start" :
             (name == "volume_mesh_completed" || name == "volume_mesh_failed")
                 ? "stage_end" : "stage_event";
+        const std::string effectiveStatus =
+            status == "FAIL" && interruptionRequested_ && interruptionRequested_()
+                ? "INTERRUPTED" : status;
         Json event{
             {"schema", "oneflow.execution-stage-event"},
             {"version", executionContext_ ? 2 : 1},
@@ -85,7 +90,7 @@ public:
             {"event", eventKind},
             {"stage", stageId_},
             {"event_name", name},
-            {"status", status},
+            {"status", effectiveStatus},
             {"timestamp_unix_ms", milliseconds},
             {"message", message}
         };
@@ -104,7 +109,7 @@ public:
             const std::string label = eventKind == "stage_start" ? "START" : "END";
             const std::string line =
                 "[IMPLEMENTATION][" + label + "] mode=CPP language=CPP role=CORE stage=" +
-                stageId_ + " status=" + status +
+                stageId_ + " status=" + effectiveStatus +
                 " implementation_id=" + implementationId_ +
                 " module=NativeVolumeMeshPipeline message=" + message;
             const fs::path executionLog = path_.parent_path() / "implementation_execution.log";
@@ -126,6 +131,7 @@ private:
     std::string implementationId_;
     std::string stageId_;
     std::optional<PipelineExecutionContext> executionContext_;
+    std::function<bool()> interruptionRequested_;
     std::ofstream stream_;
 };
 
@@ -226,7 +232,7 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
     if (!mesh.parent_path().empty()) fs::create_directories(mesh.parent_path());
 
     EventWriter eventWriter(events, options.implementationId, options.stageId,
-                            options.executionContext);
+                            options.executionContext, options.interruptionRequested);
     NativeVolumeMeshResult result;
     result.meshFile = mesh.string();
     result.reportFile = report.string();
