@@ -221,8 +221,8 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             volume_report, summary = run_native_cpp_stl_volume_mesh(
                 executable, stl, input_dir / "region_manifest.json", mesh,
                 gmsh_executable, mesh_size, events_directory=events_dir,
-                implementation_id="stl_to_gmsh.variable_section_diffuser.manual_stl",
-                working_directory=workspace, timeout_seconds=600.0,
+                implementation_id=implementation_id,
+                working_directory=workspace, timeout_seconds=120.0,
             )
         else:
             with record_stage(
