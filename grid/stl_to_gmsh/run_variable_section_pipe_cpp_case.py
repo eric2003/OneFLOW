@@ -259,7 +259,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
                         str(mesh if route == "occ_native" else surface_mesh)]
         with record_stage(
             "volume_mesh_generation" if route == "occ_native" else "surface_mesh_generation",
-            "python", "gmsh",
+            "cpp", "gmsh",
         ):
             _run(gmsh_command, label=f"Gmsh {route} meshing")
         artifacts["geometry_file"] = str(geo)
