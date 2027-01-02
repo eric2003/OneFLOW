@@ -556,6 +556,20 @@ int run_cut(int argc, char** argv) {
     }
   }
 
+  if (input.empty() || outputDirectory.empty())
+    throw std::invalid_argument("cut requires --input and --output-directory");
+  input = std::filesystem::absolute(input);
+  outputDirectory = std::filesystem::absolute(outputDirectory);
+  if (!implementationEvents.empty())
+    implementationEvents = std::filesystem::absolute(implementationEvents);
+  if (implementationId.empty() || stageId.empty())
+    throw std::invalid_argument("cut implementation and stage IDs must not be empty");
+  std::optional<ImplementationStageScope> implementationStage;
+  if (!implementationEvents.empty())
+    implementationStage.emplace(
+        implementationEvents, stageId, "Native C++ two-plane STL cutting started.",
+        nullptr, implementationId);
+
   if (!configPath.empty()) {
     std::ifstream configStream(configPath);
     if (!configStream)
@@ -606,26 +620,14 @@ int run_cut(int argc, char** argv) {
     haveInletPoint = haveInletNormal = haveOutletPoint = haveOutletNormal = true;
     units = config.value("units", units);
   }
-  if (input.empty() || outputDirectory.empty() ||
-      !haveInletPoint || !haveInletNormal ||
+  if (!haveInletPoint || !haveInletNormal ||
       !haveOutletPoint || !haveOutletNormal) {
     throw std::invalid_argument(
-        "cut requires --input, --output-directory and either --config or inlet/outlet points and normals");
+        "cut requires either --config or inlet/outlet points and normals");
   }
   if (units != "m" && units != "mm" && units != "cm" && units != "in")
     throw std::invalid_argument("--units must be one of m, mm, cm, in");
 
-  input = std::filesystem::absolute(input);
-  outputDirectory = std::filesystem::absolute(outputDirectory);
-  if (!implementationEvents.empty())
-    implementationEvents = std::filesystem::absolute(implementationEvents);
-  if (implementationId.empty() || stageId.empty())
-    throw std::invalid_argument("cut implementation and stage IDs must not be empty");
-  std::optional<ImplementationStageScope> implementationStage;
-  if (!implementationEvents.empty())
-    implementationStage.emplace(
-        implementationEvents, stageId, "Native C++ two-plane STL cutting started.",
-        nullptr, implementationId);
   const auto root = find_repository_root();
   const auto target = std::filesystem::weakly_canonical(outputDirectory);
   const auto relative = target.lexically_relative(root);
