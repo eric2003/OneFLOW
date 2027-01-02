@@ -171,7 +171,8 @@ Console output and ``implementation_execution.log`` are useful diagnostics,
 but the machine-readable ``*.events.jsonl`` files are the detector input.
 
 ``mode`` identifies the selected implementation (PYTHON, HYBRID, or CPP);
-it does not express migration or acceptance progress. ``language`` records
+the detector reports it separately and rejects conflicting mode values, but it
+does not express migration or acceptance progress. ``language`` records
 the language that actually performs each stage. ``role=core`` identifies
 substantive geometry/mesh work, while ``role=orchestration`` identifies
 configuration, preflight, and process coordination. A CPP implementation may
