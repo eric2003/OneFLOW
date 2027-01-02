@@ -749,7 +749,7 @@ jobs:
               assert report["flow_configuration"] == flow, report
               assert report["port_boundary_roles"] == roles, report
               parity = report["hybrid_core_parity"]
-              assert parity["region_manifest_equal"] is True, parity
+              assert parity["region_manifest_semantics_equal"] is True, parity
               assert parity["surface_geometry_equal"] is True, parity
               assert parity["source_stl_sha256"] and parity["plane_request_sha256"], parity
               assert len(parity["surface_files_compared"]) == 4, parity
