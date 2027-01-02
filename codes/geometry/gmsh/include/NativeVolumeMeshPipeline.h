@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include "NativeMeshValidation.h"
 #include "PipelineExecutionContext.h"
 #include <memory>
@@ -23,6 +24,8 @@ struct NativeVolumeMeshOptions {
     std::string stageId{"stl_to_gmsh"};
     // Present for nested pipeline execution; absent keeps legacy event v1 output.
     std::optional<PipelineExecutionContext> executionContext;
+    // Allows native route owners to preserve signal-driven interruption in stage evidence.
+    std::function<bool()> interruptionRequested;
     // Optional STL reconstruction policy recorded in the native mesh report.
     std::string regionSurfaceTopology;
     std::vector<std::string> requiredPhysicalGroups; // "name:dimension" entries
