@@ -22,6 +22,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     """Validate one JSONL event file and summarize trustworthy core evidence."""
     issues: list[str] = []
     languages: set[str] = set()
+    modes: set[str] = set()
     identities: set[str] = set()
     modules: set[str] = set()
     stages: set[str] = set()
@@ -78,6 +79,13 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
                     issues.append(f"line {line_number}: conflicting context for execution_id {execution_id}")
                     hard_invalid = True
                 execution_contexts[execution_id] = context
+        mode = event.get("mode")
+        if mode is not None:
+            if not isinstance(mode, str) or mode not in {"PYTHON", "HYBRID", "CPP"}:
+                issues.append(f"line {line_number}: invalid implementation mode {mode!r}")
+                hard_invalid = True
+            else:
+                modes.add(mode)
         language = event.get("language")
         module = event.get("module")
         role = event.get("role")
@@ -155,6 +163,9 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         elif events.index("stage_end") < events.index("stage_start"):
             issues.append(f"stage {lifecycle_stage!r} ends before it starts")
             hard_invalid = True
+    if len(modes) > 1:
+        issues.append("conflicting implementation mode values in one event file")
+        hard_invalid = True
     if len(identities) > 1:
         issues.append("conflicting implementation_id values in one event file")
         hard_invalid = True
@@ -170,7 +181,8 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         status = "VALID"
     return {
         "path": str(path), "status": status,
-        "languages": sorted(languages), "modules": sorted(modules), "implementation_ids": sorted(identities),
+        "languages": sorted(languages), "modes": sorted(modes),
+        "modules": sorted(modules), "implementation_ids": sorted(identities),
         "stages": sorted(stages), "failed_stages": sorted(failed_stages),
         "interrupted_stages": sorted(interrupted_stages),
         "events": event_count, "issues": issues,
@@ -254,7 +266,10 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
     results = []
     for directory, reports in sorted(grouped.items(), key=lambda item: str(item[0])):
         all_languages = {language for report in reports for language in report["languages"]}
+        all_modes = {mode for report in reports for mode in report.get("modes", [])}
         invalid = [report for report in reports if report["status"] == "INVALID"]
+        if len(all_modes) > 1:
+            invalid.append({"reason": "conflicting implementation modes across event files"})
         incomplete = [report for report in reports
                       if report["status"] in {"INCOMPLETE", "LEGACY_NO_TRACE"}]
         incomplete.extend(
@@ -345,6 +360,7 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
         results.append({
             "implementation_directory": str(directory),
             "classification": classification,
+            "implementation_mode": next(iter(all_modes)) if len(all_modes) == 1 else None,
             "status": status,
             "languages": sorted(all_languages),
             "modules": sorted({module for report in reports for module in report.get("modules", [])}),
