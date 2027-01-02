@@ -3840,20 +3840,15 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ (migration in progress)",
+            "label": "Native C++",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
-            "notes": "C++ provides the native geometry algorithm, while Python still performs route-level mesh processing and validation. The current implementation kind remains Hybrid until all substantive Python processing is replaced by C++.",
-            "target_kind": "cpp",
-            "migration": {
-              "status": "in_progress"
-            },
+            "notes": "C++ generates the native OCC GEO model, then the shared native C++ volume-mesh pipeline generates MSH 4.1 and validates the exact wall, inflow, outflow and fluid_domain Physical Groups plus tetrahedral topology.",
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed"
           }
