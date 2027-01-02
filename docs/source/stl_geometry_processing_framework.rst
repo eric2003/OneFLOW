@@ -179,7 +179,8 @@ stages are all C++); neither state alone establishes runtime acceptance.
 ``language`` records the language that actually performs each stage.
 ``role=core`` identifies
 substantive geometry/mesh work, while ``role=orchestration`` identifies
-configuration, preflight, and process coordination. A CPP implementation may
+configuration, preflight, and process coordination; ``role=verification`` identifies
+post-run checks that validate outputs without implementing the geometry/mesh core. A CPP implementation may
 therefore contain Python orchestration events, but it must not retain Python
 CORE stages when its migration is complete. A CPP mode with Python CORE events
 is still a CPP-target implementation that is incomplete, not a reason to
