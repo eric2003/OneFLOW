@@ -149,7 +149,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
     if units not in {"m", "mm", "cm", "in"}:
         raise ValueError("units must be one of m, mm, cm, in")
     selected = {**DEFAULT_PARAMETERS, **(parameters or {})}
-    if not native_cpp_volume_mesh:
+    if implementation_mode != "CPP" and not native_cpp_volume_mesh:
         # The CPP-target Manual STL path delegates parameter validation and
         # geometry construction to the native CLI. Keep Python geometry
         # calculations only on the reference/shared Python path.
@@ -169,7 +169,9 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
         f"stl_to_gmsh.variable_section_diffuser.{route}.{effective_mode.lower()}"
     )
 
-    def record_stage(stage_id: str, language: str, module: str):
+    def record_stage(
+        stage_id: str, language: str, module: str, role: str = "core"
+    ):
         return ImplementationStageEvent(
             events_dir / f"{stage_id}.events.jsonl",
             stage_id,
@@ -177,11 +179,16 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             implementation_id=implementation_id,
             module=module,
             mode=effective_mode,
+            role=role,
         )
 
-    executable = (executable or discover_geometry_executable()).expanduser().resolve()
-    if not executable.is_file():
-        raise FileNotFoundError(executable)
+    with record_stage(
+        "implementation_preflight", "python",
+        "variable_section_diffuser.cpp_runner", role="orchestration",
+    ):
+        executable = (executable or discover_geometry_executable()).expanduser().resolve()
+        if not executable.is_file():
+            raise FileNotFoundError(executable)
     gmsh_executable = shutil.which(gmsh) or gmsh
 
     mesh = results_dir / "diffuser.msh"
