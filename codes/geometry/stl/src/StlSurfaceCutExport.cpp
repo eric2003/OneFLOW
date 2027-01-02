@@ -209,6 +209,9 @@ StlCutExportSummary ExportStlCutResult(
     report["operation"] = options.operation;
     report["input_stl"] = options.inputStl.empty()
         ? Json(nullptr) : Json(options.inputStl.string());
+    // Bind provenance to the exact source bytes consumed by the cutter.
+    report["input_stl_sha256"] = options.inputStl.empty()
+        ? Json(nullptr) : Json(ComputeSha256(ReadBytes(options.inputStl)));
     report["request_json"] = options.requestJson.empty()
         ? Json(nullptr) : Json(options.requestJson.string());
     // The report and region manifest describe the same canonical plane set.
