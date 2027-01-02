@@ -313,25 +313,21 @@ def run_case(
 
     started = time.perf_counter()
     if geometry_executable is None:
-        with ImplementationStageEvent(
-            events / "surface_cut.events.jsonl",
-            "surface_cut",
-            implementation_id=implementation_id,
-            module="grid.stl_import.cut_surface_cli",
-        ):
-            cut_execution = _run(
-                [
-                    sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
-                    "--input", str(source_stl),
-                    "--output-directory", str(cut_directory),
-                    "--planes-json", str(planes_file),
-                    "--events-file", str(events / "surface_cut_cli.events.jsonl"),
-                    "--implementation-id", implementation_id,
-                    "--stage-id", "surface_cut",
-                    *(["--regenerate-coincident-caps"] if cut_inset_diameter_factor == 0.0 else []),
-                ],
-                "Generic three-plane STL cutting", ROOT, timeout_seconds,
-            )
+        # The CLI owns the CORE stage event. Do not wrap the subprocess in a
+        # second CORE event with the same stage ID; that duplicates evidence.
+        cut_execution = _run(
+            [
+                sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
+                "--input", str(source_stl),
+                "--output-directory", str(cut_directory),
+                "--planes-json", str(planes_file),
+                "--events-file", str(events / "surface_cut_cli.events.jsonl"),
+                "--implementation-id", implementation_id,
+                "--stage-id", "surface_cut",
+                *(["--regenerate-coincident-caps"] if cut_inset_diameter_factor == 0.0 else []),
+            ],
+            "Generic three-plane STL cutting", ROOT, timeout_seconds,
+        )
     else:
         cut_execution = _run(
             [

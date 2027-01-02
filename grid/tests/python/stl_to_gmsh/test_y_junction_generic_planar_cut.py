@@ -95,6 +95,17 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             self.assertIn("stage=hybrid_route_execution status=FAIL", content)
             self.assertIn("OneFLOW_Geometry_CLI does not exist", content)
 
+    def test_python_reference_cut_records_one_core_stage_from_the_cli(self) -> None:
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertIn(
+            '"--events-file", str(events / "surface_cut_cli.events.jsonl")',
+            source,
+        )
+        self.assertNotIn(
+            'with ImplementationStageEvent(\n            events / "surface_cut.events.jsonl"',
+            source,
+        )
+
     def test_native_cpp_cut_request_records_artifact_export_as_a_separate_stage(self) -> None:
         cpp_source = (
             ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
