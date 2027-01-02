@@ -19,6 +19,10 @@ if str(GEOMETRY) not in sys.path:
     sys.path.insert(0, str(GEOMETRY))
 
 from grid.stl_to_gmsh.converter import inspect_msh4
+from tools.verification.implementation_events import (
+    ImplementationStageEvent,
+    refresh_implementation_event_directory,
+)
 from rectangular_diffuser import build_occ_geo, load_config
 
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
@@ -51,37 +55,56 @@ def run_case(
     config_path: Path = DEFAULT_CONFIG,
     mesh_size: float | None = None,
 ) -> Path:
-    config_path = Path(config_path).expanduser().resolve()
-    config = load_config(config_path)
-    configured_size = config.get("discretization", {}).get("mesh_size", 0.15)
-    size = configured_size if mesh_size is None else mesh_size
-    if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size) or size <= 0:
-        raise ValueError("mesh_size must be finite and positive")
-
-    executable = shutil.which(gmsh) or gmsh
     case_root = Path(case_directory).expanduser().resolve()
-    events_directory = case_root / "events"
-    events_directory.mkdir(parents=True, exist_ok=True)
-    input_dir, results_dir = case_root / "input", case_root / "results"
-    input_dir.mkdir(parents=True, exist_ok=True)
-    results_dir.mkdir(parents=True, exist_ok=True)
-    geo = input_dir / "rectangular_straight_diffuser_occ_native.geo"
-    mesh = results_dir / "rectangular_straight_diffuser.msh"
-    report_path = results_dir / "rectangular_straight_diffuser.route-report.json"
+    events_directory = refresh_implementation_event_directory(case_root / "events")
+    implementation_id = (
+        "stl_to_gmsh.variable_section_duct.rectangular_straight_diffuser.occ_native.python"
+    )
 
-    geo.write_text(build_occ_geo(config, float(size), msh_version=4.1), encoding="utf-8")
-    mesh.unlink(missing_ok=True)
-    report_path.unlink(missing_ok=True)
-    command = [executable, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
-    try:
-        completed = subprocess.run(command, check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as error:
-        detail = error.stderr or error.stdout or str(error)
-        raise RuntimeError(f"OCC Native rectangular diffuser meshing failed: {detail[-5000:]}") from error
-    if not mesh.is_file() or mesh.stat().st_size == 0:
-        raise RuntimeError("Gmsh returned success but did not create a non-empty MSH file")
+    def record_stage(stage_id: str, module: str):
+        return ImplementationStageEvent(
+            events_directory / f"{stage_id}.events.jsonl",
+            stage_id,
+            language="python",
+            implementation_id=implementation_id,
+            module=module,
+            mode="PYTHON",
+        )
 
-    summary = validate_mesh(mesh)
+    with record_stage("implementation_preflight", "rectangular_diffuser.occ_native_runner"):
+        config_path = Path(config_path).expanduser().resolve()
+        config = load_config(config_path)
+        configured_size = config.get("discretization", {}).get("mesh_size", 0.15)
+        size = configured_size if mesh_size is None else mesh_size
+        if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size) or size <= 0:
+            raise ValueError("mesh_size must be finite and positive")
+        executable = shutil.which(gmsh) or gmsh
+
+        input_dir, results_dir = case_root / "input", case_root / "results"
+        input_dir.mkdir(parents=True, exist_ok=True)
+        results_dir.mkdir(parents=True, exist_ok=True)
+        geo = input_dir / "rectangular_straight_diffuser_occ_native.geo"
+        mesh = results_dir / "rectangular_straight_diffuser.msh"
+        report_path = results_dir / "rectangular_straight_diffuser.route-report.json"
+        mesh.unlink(missing_ok=True)
+        report_path.unlink(missing_ok=True)
+
+    with record_stage("occ_geometry_generation", "rectangular_diffuser.build_occ_geo"):
+        geo.write_text(build_occ_geo(config, float(size), msh_version=4.1), encoding="utf-8")
+
+    with record_stage("volume_mesh_generation", "gmsh"):
+        command = [executable, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
+        try:
+            completed = subprocess.run(command, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr or error.stdout or str(error)
+            raise RuntimeError(f"OCC Native rectangular diffuser meshing failed: {detail[-5000:]}") from error
+        if not mesh.is_file() or mesh.stat().st_size == 0:
+            raise RuntimeError("Gmsh returned success but did not create a non-empty MSH file")
+
+    with record_stage("mesh_validation", "grid.stl_to_gmsh.converter.inspect_msh4"):
+        summary = validate_mesh(mesh)
+
     report = {
         "schema": "oneflow.rectangular-straight-diffuser.route-validation",
         "version": 1,
