@@ -42,7 +42,7 @@ class ImplementationStageEvent(AbstractContextManager):
 
     def __init__(self, path: Path, stage_id: str, language: str = "python",
                  *, implementation_id: str, module: str,
-                 mode: str | None = None) -> None:
+                 mode: str | None = None, role: str = "core") -> None:
         if language not in {"cpp", "python"}:
             raise ValueError(f"unsupported core implementation language: {language}")
         self.path = Path(path)
@@ -52,6 +52,9 @@ class ImplementationStageEvent(AbstractContextManager):
         if not isinstance(module, str) or not module.strip():
             raise ValueError("module must be a non-empty Python module name")
         self.module = module
+        if role not in {"core", "orchestration", "dependency"}:
+            raise ValueError(f"unsupported implementation role: {role}")
+        self.role = role
         if mode is not None and mode not in {"PYTHON", "HYBRID", "CPP"}:
             raise ValueError(f"unsupported implementation mode: {mode}")
         self.mode = mode
@@ -65,7 +68,7 @@ class ImplementationStageEvent(AbstractContextManager):
             "language": self.language,
             **({"mode": self.mode} if self.mode is not None else {}),
             "module": self.module,
-            "role": "core",
+            "role": self.role,
             "implementation_id": self.implementation_id,
             "stage_id": self.stage_id,
             "event": event_kind,
@@ -81,7 +84,7 @@ class ImplementationStageEvent(AbstractContextManager):
         mode_field = f"mode={self.mode} " if self.mode is not None else ""
         line = (
             f"[IMPLEMENTATION][{label}] {mode_field}language={self.language.upper()} "
-            f"role=CORE stage={self.stage_id} status={status} "
+            f"role={self.role.upper()} stage={self.stage_id} status={status} "
             f"implementation_id={self.implementation_id} module={self.module} message={message}"
         )
         execution_log = self.path.parent / "implementation_execution.log"
