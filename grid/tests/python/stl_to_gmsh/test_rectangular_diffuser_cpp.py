@@ -125,6 +125,39 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertEqual([event["event"] for event in events], ["stage_start", "stage_end"])
             self.assertEqual(events[-1]["status"], "FAIL")
 
+    def test_occ_to_stl_cpp_adapter_keeps_cpp_identity_when_preflight_fails(self):
+        adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "cpp" / "stl_to_gmsh"
+            missing_executable = Path(temporary) / "missing" / "OneFLOW_Geometry_CLI.exe"
+            result = subprocess.run(
+                [
+                    sys.executable, str(adapter),
+                    "--case-directory", str(workspace),
+                    "--gmsh", "gmsh",
+                    "--config", str(CONFIG),
+                    "--executable", str(missing_executable),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
+            self.assertIn(
+                "implementation_id=stl_to_gmsh.variable_section_duct."
+                "rectangular_straight_diffuser.occ_to_stl.cpp",
+                log,
+            )
+            self.assertNotIn(".occ_to_stl.hybrid", log)
+
     def test_cpp_generic_planar_cut_adapter_declares_cpp_mode_and_preflight_logging(self):
         adapter = (
             ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
