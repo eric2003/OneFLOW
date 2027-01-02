@@ -269,26 +269,52 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             artifacts["mesh_file"] = str(mesh)
         else:
             stl = input_dir / "diffuser_occ.stl"
-            occ_to_stl_module = _load_geometry_module(
-                "oneflow_straight_circular_diffuser_occ_to_stl", "occ_to_stl.py"
-            )
-            export_msh4_surface = occ_to_stl_module.export_msh4_surface
-            with record_stage(
-                "surface_stl_export", "python",
-                "grid.stl_to_gmsh.surface_mesh_export",
-            ):
-                export_report = export_msh4_surface(surface_mesh, stl)
-            with record_stage(
-                "volume_mesh_generation", "python",
-                "grid.stl_to_gmsh.generate_volume_mesh",
-            ):
-                volume_report = generate_volume_mesh(
-                    stl, mesh, gmsh_executable, mesh_size, mesh_size
+            if native_cpp_volume_mesh:
+                export_command = [
+                    str(executable), "export-named-surface-msh",
+                    "--mesh", str(surface_mesh),
+                    "--output", str(stl),
+                    "--msh-version", "4.1",
+                    "--map-group", "wall=wall",
+                    "--map-group", "inflow=inflow",
+                    "--map-group", "outflow=outflow",
+                    "--implementation-events", str(events_dir / "surface_stl_export.events.jsonl"),
+                    "--implementation-id", implementation_id,
+                    "--stage-id", "surface_stl_export",
+                ]
+                _run(export_command, label="Native C++ OCC surface STL export")
+                volume_report, native_summary = run_native_cpp_stl_volume_mesh(
+                    executable, stl, input_dir / "region_manifest.json", mesh,
+                    gmsh_executable, mesh_size, events_directory=events_dir,
+                    implementation_id=implementation_id,
+                    working_directory=workspace, timeout_seconds=120.0,
                 )
-            if volume_report.get("validated") is not True:
-                raise RuntimeError("C++ OCC-to-STL failed the shared volume-mesh contract")
-            artifacts.update(surface_mesh=str(surface_mesh), surface_stl=str(stl),
-                             surface_export_report=export_report)
+                artifacts.update(
+                    native_volume_mesh_report=str(mesh.with_suffix(".volume-mesh.report.json")),
+                    native_volume_mesh_status=volume_report["status"],
+                )
+                commands["surface_export"] = export_command
+            else:
+                occ_to_stl_module = _load_geometry_module(
+                    "oneflow_straight_circular_diffuser_occ_to_stl", "occ_to_stl.py"
+                )
+                export_msh4_surface = occ_to_stl_module.export_msh4_surface
+                with record_stage(
+                    "surface_stl_export", "python",
+                    "grid.stl_to_gmsh.surface_mesh_export",
+                ):
+                    export_report = export_msh4_surface(surface_mesh, stl)
+                with record_stage(
+                    "volume_mesh_generation", "python",
+                    "grid.stl_to_gmsh.generate_volume_mesh",
+                ):
+                    volume_report = generate_volume_mesh(
+                        stl, mesh, gmsh_executable, mesh_size, mesh_size
+                    )
+                if volume_report.get("validated") is not True:
+                    raise RuntimeError("Hybrid OCC-to-STL failed the shared volume-mesh contract")
+                artifacts["surface_export_report"] = export_report
+            artifacts.update(surface_mesh=str(surface_mesh), surface_stl=str(stl))
             commands["surface_gmsh"] = gmsh_command
 
     else:
