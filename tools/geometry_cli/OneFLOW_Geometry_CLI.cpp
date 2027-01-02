@@ -614,6 +614,7 @@ int run_cut_three(int argc, char** argv) {
   std::filesystem::path cutSurfaceExportEvents;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
+  std::string implementationId = "generic_planar_cut.cpp";
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
   std::filesystem::path configuredRequestPath;
@@ -669,6 +670,7 @@ int run_cut_three(int argc, char** argv) {
     else if (option == "--request") configuredRequestPath = value();
     else if (option == "--events") implementationEvents = value();
     else if (option == "--export-events") cutSurfaceExportEvents = value();
+    else if (option == "--implementation-id") implementationId = value();
     else if (option == "--stage-id") stageId = value();
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value();
     else if (option == "--execution-id") executionId = value();
@@ -896,7 +898,7 @@ int run_cut_three(int argc, char** argv) {
   ImplementationStageScope implementationStage(
       implementationEvents, stageId,
       "Native C++ three-plane STL cutting started.",
-      executionContext ? &*executionContext : nullptr);
+      executionContext ? &*executionContext : nullptr, implementationId);
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
   const bool toleranceDerived = !haveTolerance;
   double float32Ulp = 0.0;
