@@ -3150,10 +3150,7 @@
             "migration": {
               "status": "in_progress"
             },
-            "work_languages": [
-              "cpp",
-              "python"
-            ],
+            "work_languages": ["cpp"],
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed"
           }
@@ -3244,10 +3241,7 @@
             "migration": {
               "status": "in_progress"
             },
-            "work_languages": [
-              "cpp",
-              "python"
-            ],
+            "work_languages": ["cpp"],
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed"
           }
@@ -3428,10 +3422,7 @@
             "migration": {
               "status": "in_progress"
             },
-            "work_languages": [
-              "cpp",
-              "python"
-            ],
+            "work_languages": ["cpp"],
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed"
           }
