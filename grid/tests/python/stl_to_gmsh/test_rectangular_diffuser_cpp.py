@@ -165,7 +165,11 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn('region_manifest = cut_dir / "region_manifest.json"', generic_branch)
         self.assertIn("cut_plane_configuration", generic_branch)
         self.assertIn('role="orchestration"', generic_branch)
-        self.assertNotIn('record_stage("volume_mesh_generation", "python"', generic_branch)
+        native_branch = generic_branch.split("if native_cpp_volume_mesh:", 1)[1].split(
+            "        else:", 1
+        )[0]
+        self.assertIn("run_native_cpp_stl_volume_mesh", native_branch)
+        self.assertNotIn('record_stage("volume_mesh_generation", "python"', native_branch)
 
     def test_generic_planar_cut_cpp_route_runs_native_volume_pipeline_when_available(self):
         executable = geometry_executable()
