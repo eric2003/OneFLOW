@@ -438,6 +438,45 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
         "Gmsh integration is enabled in the dedicated geometry CI job",
     )
+    def test_cpp_occ_native_uses_native_geometry_and_gmsh_volume_generation(self):
+        from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
+
+        executable = Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"])
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            mesh = run_case(
+                workspace,
+                route="occ_native",
+                gmsh=shutil.which("gmsh"),
+                mesh_size=0.25,
+                executable=executable,
+                implementation_mode="CPP",
+            )
+            self.assertTrue(mesh.is_file())
+            report = json.loads(
+                mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["implementation_mode"], "CPP")
+            self.assertEqual(
+                report["implementation"],
+                "native_cpp_occ_geometry_and_gmsh_volume_pipeline",
+            )
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
+            self.assertIn("mode=CPP language=CPP role=CORE", log)
+            self.assertIn("mode=CPP language=PYTHON role=VERIFICATION", log)
+            self.assertNotIn("mode=CPP language=PYTHON role=CORE", log)
+            self.assertIn("stage=occ_geometry_generation status=PASS", log)
+            self.assertIn("stage=volume_mesh_generation status=PASS", log)
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "Gmsh integration is enabled in the dedicated geometry CI job",
+    )
     def test_cpp_occ_to_stl_uses_native_export_and_volume_pipeline(self):
         from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
 
