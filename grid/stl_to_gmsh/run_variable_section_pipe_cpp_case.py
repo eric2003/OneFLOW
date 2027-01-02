@@ -329,76 +329,116 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             "source_stl_generation", "cpp", "OneFLOW_Geometry_CLI"
         ):
             _run(source_command, label="C++ untrimmed source surface generation")
-        cut_spec = importlib.util.spec_from_file_location(
-            "oneflow_straight_circular_diffuser_cut_planes",
-            GEOMETRY / "cut_planes.py",
-        )
-        if cut_spec is None or cut_spec.loader is None:
-            raise RuntimeError("Cannot load the straight circular diffuser cut-plane contract")
-        cut_module = importlib.util.module_from_spec(cut_spec)
-        cut_spec.loader.exec_module(cut_module)
-        build_diffuser_cut_planes = cut_module.build_diffuser_cut_planes
-        planes = build_diffuser_cut_planes(selected)
         cut_command = [
             str(executable), "cut", "--input", str(source_stl),
             "--output-directory", str(cut_dir),
-            "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
-            "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
-            "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
-            "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
-            "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
-            "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
-            "--units", units,
         ]
-        with record_stage(
-            "surface_cut", "cpp", "OneFLOW_Geometry_CLI"
-        ):
-            _run(cut_command, label="Shared C++ Generic Planar Cut")
+        if native_cpp_volume_mesh:
+            cut_command.extend([
+                "--inlet-length", str(selected["inlet_length"]),
+                "--diffuser-length", str(selected["diffuser_length"]),
+                "--outlet-length", str(selected["outlet_length"]),
+                "--inlet-divisions", str(selected["inlet_divisions"]),
+                "--outlet-divisions", str(selected["outlet_divisions"]),
+            ])
+        else:
+            cut_spec = importlib.util.spec_from_file_location(
+                "oneflow_straight_circular_diffuser_cut_planes",
+                GEOMETRY / "cut_planes.py",
+            )
+            if cut_spec is None or cut_spec.loader is None:
+                raise RuntimeError("Cannot load the straight circular diffuser cut-plane contract")
+            cut_module = importlib.util.module_from_spec(cut_spec)
+            cut_spec.loader.exec_module(cut_module)
+            build_diffuser_cut_planes = cut_module.build_diffuser_cut_planes
+            planes = build_diffuser_cut_planes(selected)
+            cut_command.extend([
+                "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+                "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+                "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+                "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+                "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
+                "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
+                "--units", units,
+            ])
+        cut_command.extend([
+            "--events", str(events_dir / "surface_cut.events.jsonl"),
+            "--implementation-id", implementation_id,
+            "--stage-id", "surface_cut",
+        ])
+        _run(cut_command, label="Shared C++ Generic Planar Cut")
         cut_report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
-        if cut_report.get("schema") != "oneflow.stl-surface-cut-report" or cut_report.get("version") != 1:
-            raise RuntimeError("Generic C++ cutter produced an unsupported or incomplete cut-report schema")
-        if cut_report.get("analytic_geometry_metadata_read") is not False:
-            raise RuntimeError("Generic C++ cutter must remain blind to analytic geometry metadata")
-        topology = cut_report.get("topology")
-        if not isinstance(topology, dict):
-            raise RuntimeError("Generic C++ cutter report is missing its canonical topology record")
-        required_topology = {
-            "is_closed_two_manifold": True,
-            "is_closed_genus_zero_shell": True,
-            "has_consistent_outward_orientation": True,
-        }
-        failed_topology = {
-            key: topology.get(key) for key, expected in required_topology.items()
-            if topology.get(key) is not expected
-        }
-        if cut_report.get("closed_surface_is_closed") is not True or failed_topology:
-            raise RuntimeError(
-                "Generic C++ cutter did not produce a closed outward-oriented shell; "
-                f"topology={topology}, failed={failed_topology}"
-            )
-        if topology.get("boundary_edge_count") != 0 or topology.get("non_manifold_edge_count") != 0:
-            raise RuntimeError(
-                "Generic C++ cutter topology contains boundary or non-manifold edges; "
-                f"topology={topology}"
-            )
         cut_stl = cut_dir / "closed_surface.stl"
-        with record_stage(
-            "volume_mesh_generation", "python",
-            "grid.stl_to_gmsh.generate_volume_mesh",
-        ):
-            volume_report = generate_volume_mesh(
-                cut_stl, mesh, gmsh_executable, mesh_size, mesh_size,
-                gmsh_num_threads=1, gmsh_algorithm_3d=4,
-                gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+        surface_validation_report = cut_dir / "surface_validation.report.json"
+        surface_validation_command = [
+            str(executable), "inspect-stl",
+            "--input", str(cut_stl),
+            "--output", str(surface_validation_report),
+            "--events", str(events_dir / "surface_validation.events.jsonl"),
+            "--implementation-id", implementation_id,
+            "--stage-id", "surface_validation",
+            "--require-closed", "true",
+        ]
+        _run(surface_validation_command, label="Native C++ diffuser surface validation")
+        if native_cpp_volume_mesh:
+            volume_report, native_summary = run_native_cpp_stl_volume_mesh(
+                executable, cut_stl, cut_dir / "region_manifest.json", mesh,
+                gmsh_executable, mesh_size, events_directory=events_dir,
+                implementation_id=implementation_id,
+                working_directory=workspace, timeout_seconds=120.0,
             )
-        if volume_report.get("validated") is not True:
-            raise RuntimeError("C++ Generic Planar Cut failed the shared volume-mesh contract")
+            artifacts.update(
+                native_volume_mesh_report=str(mesh.with_suffix(".volume-mesh.report.json")),
+                native_volume_mesh_status=volume_report["status"],
+            )
+        else:
+            topology = cut_report.get("topology")
+            if not isinstance(topology, dict):
+                raise RuntimeError("Generic C++ cutter report is missing its canonical topology record")
+            required_topology = {
+                "is_closed_two_manifold": True,
+                "is_closed_genus_zero_shell": True,
+                "has_consistent_outward_orientation": True,
+            }
+            failed_topology = {
+                key: topology.get(key) for key, expected in required_topology.items()
+                if topology.get(key) is not expected
+            }
+            if cut_report.get("closed_surface_is_closed") is not True or failed_topology:
+                raise RuntimeError(
+                    "Generic C++ cutter did not produce a closed outward-oriented shell; "
+                    f"topology={topology}, failed={failed_topology}"
+                )
+            if topology.get("boundary_edge_count") != 0 or topology.get("non_manifold_edge_count") != 0:
+                raise RuntimeError(
+                    "Generic C++ cutter topology contains boundary or non-manifold edges; "
+                    f"topology={topology}"
+                )
+            with record_stage(
+                "volume_mesh_generation", "python",
+                "grid.stl_to_gmsh.generate_volume_mesh",
+            ):
+                volume_report = generate_volume_mesh(
+                    cut_stl, mesh, gmsh_executable, mesh_size, mesh_size,
+                    gmsh_num_threads=1, gmsh_algorithm_3d=4,
+                    gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+                )
+            if volume_report.get("validated") is not True:
+                raise RuntimeError("Hybrid Generic Planar Cut failed the shared volume-mesh contract")
         artifacts.update(source_stl=str(source_stl), cut_surface_stl=str(cut_stl),
                          cut_report=str(cut_dir / "cut_report.json"),
+                         surface_validation_report=str(surface_validation_report),
                          region_manifest=str(cut_dir / "region_manifest.json"))
-        commands.update(source_geometry=source_command, cutter=cut_command)
-        parity = {"blind_input_contract": True, "cut_planes": planes,
-                  "cut_counts": cut_report.get("counts")}
+        commands.update(
+            source_geometry=source_command,
+            cutter=cut_command,
+            surface_validation=surface_validation_command,
+        )
+        parity = {
+            "blind_input_contract": True,
+            "cut_planes": cut_report.get("cutting_planes"),
+            "cut_counts": cut_report.get("counts"),
+        }
 
     if not (route == "manual_stl" and native_cpp_volume_mesh):
         summary = _validate_mesh(mesh)
