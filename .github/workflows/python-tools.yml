@@ -752,7 +752,13 @@ jobs:
               assert parity["region_manifest_semantics_equal"] is True, parity
               assert parity["surface_geometry_equal"] is True, parity
               assert parity["source_stl_sha256"] and parity["plane_request_sha256"], parity
-              assert len(parity["surface_files_compared"]) == 4, parity
+              expected_surface_artifacts = {
+                  "closed_surface",
+                  "regions:inflow",
+                  "regions:outflow",
+                  "regions:wall",
+              } | {f"subregions:{port}_{role}" for port, role in roles.items()}
+              assert set(parity["surface_files_compared"]) == expected_surface_artifacts, parity
               summary = report["mesh_summary"]
               assert str(summary["format"]).startswith("4.1"), summary
               assert int(summary["triangle_elements"]) > 0 and int(summary["tetrahedron_elements"]) > 0, summary
