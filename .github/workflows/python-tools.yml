@@ -662,7 +662,7 @@ jobs:
           }
           cpp = implementations["native_cpp_geometry"]
           assert cpp["implementation_status"] == "Implemented", cpp
-          assert cpp["verification_status"] == "Not Verified", cpp
+          assert cpp["verification_status"] == "Verified", cpp
           assert cpp["script"].endswith("/generic_planar_cut/cpp/run_case.py"), cpp
 
           expected_roles = {
