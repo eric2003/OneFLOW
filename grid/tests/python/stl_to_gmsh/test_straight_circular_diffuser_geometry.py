@@ -399,6 +399,8 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             )
             self.assertTrue(report["validated"])
             self.assertEqual(report["implementation_mode"], "CPP")
+            self.assertIsNone(report["python_reference_parity"])
+            self.assertTrue(report["cut_contract_evidence"]["blind_input_contract"])
             self.assertEqual(
                 report["implementation"],
                 "native_cpp_geometry_cut_and_native_cpp_stl_volume_pipeline",
