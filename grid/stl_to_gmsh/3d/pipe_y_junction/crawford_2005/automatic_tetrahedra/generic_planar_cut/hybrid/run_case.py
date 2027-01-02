@@ -142,8 +142,25 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
     cpp_report = _json(cpp_cut / "cut_report.json")
     for field in ("counts", "caps", "boundary_vertex_provenance", "source_edge_records", "source_edge_count"):
         if field in py_report or field in cpp_report:
-            if _canonical(py_report.get(field)) != _canonical(cpp_report.get(field)):
-                raise RuntimeError(f"Python/C++ cut reports differ in {field}")
+            python_value = py_report.get(field)
+            cpp_value = cpp_report.get(field)
+            if _canonical(python_value) != _canonical(cpp_value):
+                # Counts and cap decisions are compact and directly actionable.
+                # For potentially large provenance arrays, report sizes and retain
+                # the full reports in the isolated workspaces rather than flooding CI.
+                if field in {"counts", "caps", "source_edge_count"}:
+                    detail = (
+                        f"Python={_canonical(python_value)}; "
+                        f"C++={_canonical(cpp_value)}"
+                    )
+                else:
+                    detail = (
+                        f"Python type={type(python_value).__name__}, "
+                        f"items={len(python_value) if hasattr(python_value, '__len__') else 'n/a'}; "
+                        f"C++ type={type(cpp_value).__name__}, "
+                        f"items={len(cpp_value) if hasattr(cpp_value, '__len__') else 'n/a'}"
+                    )
+                raise RuntimeError(f"Python/C++ cut reports differ in {field}: {detail}")
 
     def named_surface_files(root: Path, manifest: dict[str, Any]) -> dict[str, Path]:
         named = {"closed_surface": root / manifest["closed_surface_file"]}
