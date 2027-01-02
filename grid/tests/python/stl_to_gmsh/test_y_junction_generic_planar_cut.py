@@ -71,6 +71,29 @@ class YJunctionGenericPlanarCutTest(unittest.TestCase):
             self.assertEqual(list(input_workspace.iterdir()), [])
             self.assertEqual(list(results_workspace.iterdir()), [])
 
+    def test_hybrid_writes_execution_log_when_preflight_fails(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-events-") as directory:
+            workspace = Path(directory) / "dividing" / "hybrid"
+            missing_executable = workspace / "missing-OneFLOW_Geometry_CLI.exe"
+            with self.assertRaisesRegex(FileNotFoundError, "OneFLOW_Geometry_CLI"):
+                HYBRID_MODULE.run_case(
+                    workspace,
+                    gmsh="gmsh",
+                    flow_configuration="dividing",
+                    volume_mesh_size_mm=5.08,
+                    source_surface_mesh_size_mm=5.08,
+                    timeout_seconds=120.0,
+                    geometry_executable=missing_executable,
+                )
+
+            execution_log = workspace / "events" / "implementation_execution.log"
+            self.assertTrue(execution_log.is_file())
+            content = execution_log.read_text(encoding="utf-8")
+            self.assertIn("language=HYBRID", content)
+            self.assertIn("stage=hybrid_route_execution status=RUNNING", content)
+            self.assertIn("stage=hybrid_route_execution status=FAIL", content)
+            self.assertIn("OneFLOW_Geometry_CLI does not exist", content)
+
     def test_dividing_preserves_one_inlet_and_two_outlets_by_port_identity(self) -> None:
         _domain, mapping, planes = self._build("dividing")
         self.assertEqual(

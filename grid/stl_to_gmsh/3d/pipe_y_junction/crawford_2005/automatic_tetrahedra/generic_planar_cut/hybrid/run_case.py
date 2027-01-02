@@ -263,6 +263,24 @@ def _prepare_workspace_directories(
 
 
 
+def _append_execution_log(
+    events_directory: Path, event: str, stage: str, status: str, message: str,
+) -> None:
+    """Append concise route-level evidence, including failures before CORE startup."""
+    events_directory.mkdir(parents=True, exist_ok=True)
+    line = (
+        f"[IMPLEMENTATION][{event}] language=HYBRID role=IMPLEMENTATION "
+        f"stage={stage} status={status} implementation_id={IMPLEMENTATION_ID} "
+        f"message={message}"
+    )
+    with (events_directory / "implementation_execution.log").open(
+        "a", encoding="utf-8", newline="\n"
+    ) as stream:
+        stream.write(line + "\n")
+        stream.flush()
+    print(line, flush=True)
+
+
 def run_case(
     case_directory: Path,
     *,
@@ -278,105 +296,138 @@ def run_case(
     workspace = case_directory.expanduser().resolve()
     if workspace == ROOT or ROOT in workspace.parents:
         raise ValueError("Generated Hybrid assets must stay outside the OneFLOW source tree")
-    executable = geometry_executable
-    if executable is None:
-        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
-        executable = discover_geometry_executable(ROOT)
-    executable = executable.expanduser().resolve()
-    if not executable.is_file():
-        raise FileNotFoundError(f"OneFLOW_Geometry_CLI does not exist: {executable}")
 
+    # Establish the public route workspace and its execution log before any
+    # executable discovery or child-process work can fail.
     events_workspace, input_workspace, results_workspace = (
         _prepare_workspace_directories(workspace)
     )
-    # Each CORE gets a complete isolated stl_to_gmsh workspace outside the
-    # published Hybrid tree. Only canonical artifacts are published after parity.
-    core_temp = tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-")
-    core_temp_workspace = Path(core_temp.name)
-    python_workspace = core_temp_workspace / "python"
-    cpp_workspace = core_temp_workspace / "cpp"
-    python_workspace.mkdir()
-    cpp_workspace.mkdir()
-
-    common = [
-        "--gmsh", gmsh,
-        "--flow-configuration", flow_configuration,
-        "--volume-mesh-size-mm", str(volume_mesh_size_mm),
-        "--source-surface-mesh-size-mm", str(source_surface_mesh_size_mm),
-        "--timeout-seconds", str(timeout_seconds),
-    ]
-    python_command = [
-        sys.executable, "-B", str(PYTHON_RUNNER),
-        "--case-directory", str(python_workspace), *common,
-    ]
-    cpp_command = [
-        sys.executable, "-B", str(CPP_RUNNER),
-        "--case-directory", str(cpp_workspace), *common,
-        "--geometry-executable", str(executable),
-    ]
-    for label, command in (("Python CORE route", python_command), ("C++ CORE route", cpp_command)):
-        print(f"[HYBRID] START {label}", flush=True)
-        subprocess.run(command, cwd=ROOT, check=True, timeout=timeout_seconds * 4)
-        print(f"[HYBRID] PASS {label}", flush=True)
-
-    parity = _compare_cut_results(python_workspace, cpp_workspace, flow_configuration)
-    stem = f"crawford_2005_y_junction_{flow_configuration}.generic_planar_cut"
-    shutil.copytree(python_workspace / "input", input_workspace, dirs_exist_ok=True)
-    shutil.copytree(python_workspace / "results", results_workspace, dirs_exist_ok=True)
-    python_mesh = python_workspace / "results" / f"{stem}.msh"
-    python_report_path = python_workspace / "results" / f"{stem}.route-report.json"
-    final_mesh = results_workspace / f"{stem}.msh"
-    shutil.copy2(python_mesh, final_mesh)
-    shutil.copy2(python_mesh.with_suffix(".geo"), final_mesh.with_suffix(".geo"))
-    shutil.copy2(python_mesh.with_suffix(".report.json"), final_mesh.with_suffix(".report.json"))
-
-    report = _json(python_report_path)
-    report.update({
-        "implementation": "hybrid",
-        "implementation_id": IMPLEMENTATION_ID,
-        "hybrid_core_parity": parity,
-        "hybrid_core_execution": {
-            "python": "isolated temporary workspace; parity passed",
-            "cpp": "isolated temporary workspace; parity passed",
-            "published_artifacts": "canonical input/ and results/ workspace",
-        },
-        "source_geometry_file": str(input_workspace / flow_configuration / f"{stem}.source.geo"),
-        "source_surface_mesh_file": str(input_workspace / flow_configuration / f"{stem}.source.surface.msh"),
-        "source_stl_file": str(input_workspace / flow_configuration / f"{stem}.source.stl"),
-        "cut_report": str(input_workspace / flow_configuration / f"{stem}.cut" / "cut_report.json"),
-        "surface_validation_report": str(input_workspace / flow_configuration / f"{stem}.cut" / "surface_validation.report.json"),
-        "mesh_file": str(final_mesh),
-        "mesh_sha256": _sha256(final_mesh),
-    })
-    final_report = results_workspace / f"{stem}.route-report.json"
-    final_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-    _copy_core_events(
-        python_workspace, events_workspace / "python_surface_cut.events.jsonl", "python",
+    _append_execution_log(
+        events_workspace, "START", "hybrid_route_execution", "RUNNING",
+        f"Crawford Y-junction {flow_configuration} Hybrid route started.",
     )
-    _copy_core_events(
-        cpp_workspace, events_workspace / "cpp_surface_cut.events.jsonl", "cpp",
-    )
-    from tools.verification.implementation_detection import scan_implementation_logs
-    evidence = scan_implementation_logs(events_workspace)
-    if evidence.get("status") != "PASS" or len(evidence.get("implementations", [])) != 1:
-        raise RuntimeError(f"Hybrid CORE event evidence is incomplete: {json.dumps(evidence, sort_keys=True)}")
-    implementation = evidence["implementations"][0]
-    if (
-        implementation.get("classification") != "Hybrid"
-        or implementation.get("languages") != ["cpp", "python"]
-        or implementation.get("implementation_ids") != [IMPLEMENTATION_ID]
-        or implementation.get("observed_stages") != ["surface_cut"]
-    ):
-        raise RuntimeError(f"Hybrid CORE event evidence does not prove both cutters: {json.dumps(implementation, sort_keys=True)}")
-    core_temp.cleanup()
-    print(
-        f"PASS: Crawford Y-junction {flow_configuration} Hybrid Python/C++ CORE parity "
-        f"and MSH 4.1 validation: {final_mesh}",
-        flush=True,
-    )
-    return final_mesh
+    core_temp = None
+    try:
+        executable = geometry_executable
+        if executable is None:
+            from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+            executable = discover_geometry_executable(ROOT)
+        executable = executable.expanduser().resolve()
+        if not executable.is_file():
+            raise FileNotFoundError(f"OneFLOW_Geometry_CLI does not exist: {executable}")
 
+        # Each CORE gets a complete isolated stl_to_gmsh workspace outside the
+        # published Hybrid tree. Only canonical artifacts are published after parity.
+        core_temp = tempfile.TemporaryDirectory(prefix="oneflow-y-junction-hybrid-")
+        core_temp_workspace = Path(core_temp.name)
+        python_workspace = core_temp_workspace / "python"
+        cpp_workspace = core_temp_workspace / "cpp"
+        python_workspace.mkdir()
+        cpp_workspace.mkdir()
+
+        common = [
+            "--gmsh", gmsh,
+            "--flow-configuration", flow_configuration,
+            "--volume-mesh-size-mm", str(volume_mesh_size_mm),
+            "--source-surface-mesh-size-mm", str(source_surface_mesh_size_mm),
+            "--timeout-seconds", str(timeout_seconds),
+        ]
+        python_command = [
+            sys.executable, "-B", str(PYTHON_RUNNER),
+            "--case-directory", str(python_workspace), *common,
+        ]
+        cpp_command = [
+            sys.executable, "-B", str(CPP_RUNNER),
+            "--case-directory", str(cpp_workspace), *common,
+            "--geometry-executable", str(executable),
+        ]
+        for stage, label, command in (
+            ("python_core_execution", "Python CORE route", python_command),
+            ("cpp_core_execution", "C++ CORE route", cpp_command),
+        ):
+            _append_execution_log(
+                events_workspace, "START", stage, "RUNNING", f"{label} started.",
+            )
+            try:
+                subprocess.run(command, cwd=ROOT, check=True, timeout=timeout_seconds * 4)
+            except BaseException as error:
+                _append_execution_log(
+                    events_workspace, "END", stage, "FAIL", f"{label} failed: {error}",
+                )
+                raise
+            _append_execution_log(
+                events_workspace, "END", stage, "PASS", f"{label} completed.",
+            )
+
+        parity = _compare_cut_results(python_workspace, cpp_workspace, flow_configuration)
+        stem = f"crawford_2005_y_junction_{flow_configuration}.generic_planar_cut"
+        shutil.copytree(python_workspace / "input", input_workspace, dirs_exist_ok=True)
+        shutil.copytree(python_workspace / "results", results_workspace, dirs_exist_ok=True)
+        python_mesh = python_workspace / "results" / f"{stem}.msh"
+        python_report_path = python_workspace / "results" / f"{stem}.route-report.json"
+        final_mesh = results_workspace / f"{stem}.msh"
+        shutil.copy2(python_mesh, final_mesh)
+        shutil.copy2(python_mesh.with_suffix(".geo"), final_mesh.with_suffix(".geo"))
+        shutil.copy2(python_mesh.with_suffix(".report.json"), final_mesh.with_suffix(".report.json"))
+
+        report = _json(python_report_path)
+        report.update({
+            "implementation": "hybrid",
+            "implementation_id": IMPLEMENTATION_ID,
+            "hybrid_core_parity": parity,
+            "hybrid_core_execution": {
+                "python": "isolated temporary workspace; parity passed",
+                "cpp": "isolated temporary workspace; parity passed",
+                "published_artifacts": "canonical input/ and results/ workspace",
+            },
+            "source_geometry_file": str(input_workspace / flow_configuration / f"{stem}.source.geo"),
+            "source_surface_mesh_file": str(input_workspace / flow_configuration / f"{stem}.source.surface.msh"),
+            "source_stl_file": str(input_workspace / flow_configuration / f"{stem}.source.stl"),
+            "cut_report": str(input_workspace / flow_configuration / f"{stem}.cut" / "cut_report.json"),
+            "surface_validation_report": str(input_workspace / flow_configuration / f"{stem}.cut" / "surface_validation.report.json"),
+            "mesh_file": str(final_mesh),
+            "mesh_sha256": _sha256(final_mesh),
+        })
+        final_report = results_workspace / f"{stem}.route-report.json"
+        final_report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        _copy_core_events(
+            python_workspace, events_workspace / "python_surface_cut.events.jsonl", "python",
+        )
+        _copy_core_events(
+            cpp_workspace, events_workspace / "cpp_surface_cut.events.jsonl", "cpp",
+        )
+        from tools.verification.implementation_detection import scan_implementation_logs
+        evidence = scan_implementation_logs(events_workspace)
+        if evidence.get("status") != "PASS" or len(evidence.get("implementations", [])) != 1:
+            raise RuntimeError(f"Hybrid CORE event evidence is incomplete: {json.dumps(evidence, sort_keys=True)}")
+        implementation = evidence["implementations"][0]
+        if (
+            implementation.get("classification") != "Hybrid"
+            or implementation.get("languages") != ["cpp", "python"]
+            or implementation.get("implementation_ids") != [IMPLEMENTATION_ID]
+            or implementation.get("observed_stages") != ["surface_cut"]
+        ):
+            raise RuntimeError(f"Hybrid CORE event evidence does not prove both cutters: {json.dumps(implementation, sort_keys=True)}")
+        print(
+            f"PASS: Crawford Y-junction {flow_configuration} Hybrid Python/C++ CORE parity "
+            f"and MSH 4.1 validation: {final_mesh}",
+            flush=True,
+        )
+        _append_execution_log(
+            events_workspace, "END", "hybrid_route_execution", "PASS",
+            f"Crawford Y-junction {flow_configuration} Hybrid route completed; parity and MSH 4.1 checks passed.",
+        )
+        return final_mesh
+    except BaseException as error:
+        _append_execution_log(
+            events_workspace, "END", "hybrid_route_execution", "FAIL",
+            f"{type(error).__name__}: {error}",
+        )
+        raise
+    finally:
+        if core_temp is not None:
+            core_temp.cleanup()
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
