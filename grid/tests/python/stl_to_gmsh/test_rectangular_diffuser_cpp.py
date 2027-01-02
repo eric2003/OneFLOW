@@ -88,6 +88,22 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn('events_directory = refresh_implementation_event_directory(workspace / "events")', runner)
         self.assertNotIn("if implementation_mode == \"HYBRID\"", runner)
 
+    def test_cpp_generic_planar_cut_adapter_declares_cpp_mode_and_preflight_logging(self):
+        adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('main("generic_planar_cut", implementation_mode="CPP")', adapter)
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('refresh_implementation_event_directory(workspace / "events")', runner)
+        self.assertIn('record_stage("implementation_preflight", "cpp"', runner)
+        self.assertLess(
+            runner.index('refresh_implementation_event_directory(workspace / "events")'),
+            runner.index('with record_stage("implementation_preflight"'),
+        )
+
     def test_python_generic_planar_cut_records_real_stage_lifecycles(self):
         runner = (
             ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
