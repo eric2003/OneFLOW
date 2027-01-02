@@ -162,9 +162,10 @@ mesh-operation event stream with its report in the results directory. These
 files are complementary: the root event identifies the route execution, while
 component event files identify the actual work performed.
 
-Each stage event stream must contain one ``stage_start`` and one
-``stage_end`` record, with ``mode``, ``language``, ``role``, ``stage``,
-``implementation_id`` and terminal ``status``. A failed stage must close with
+Each catalog-selected implementation stage event stream must contain one
+``stage_start`` and one ``stage_end`` record, with ``mode``,
+``language``, ``role``, ``stage``, ``implementation_id`` and terminal
+``status``. A failed stage must close with
 ``FAIL``; a missing terminal event is incomplete evidence, not a pass.
 Console output and ``implementation_execution.log`` are useful diagnostics,
 but the machine-readable ``*.events.jsonl`` files are the detector input.
