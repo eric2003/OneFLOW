@@ -353,11 +353,37 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         cut_command = [
             str(executable), "cut", "--input", str(source_stl),
             "--output-directory", str(cut_dir),
-            "--config", str(config_path),
+        ]
+        if native_cpp_volume_mesh:
+            # The CPP route derives the terminal planes from the configuration
+            # inside the native C++ cutter; no Python geometry helper is used.
+            cut_command.extend(["--config", str(config_path)])
+        else:
+            # Preserve the independent Hybrid adapter's existing Python
+            # configuration path while the actual cutter remains native C++.
+            geometry_dir = CASE / "geometry/python"
+            sys.path.insert(0, str(geometry_dir))
+            from cut_planes import build_cut_planes
+            with record_stage(
+                "cut_plane_configuration", "python",
+                "rectangular_diffuser.cut_planes.build_cut_planes",
+                role="orchestration",
+            ):
+                planes = build_cut_planes(config)
+            cut_command.extend([
+                "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+                "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+                "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+                "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+                "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
+                "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
+                "--units", str(config.get("units", "m")),
+            ])
+        cut_command.extend([
             "--events", str(events_directory / "surface_cut.events.jsonl"),
             "--implementation-id", implementation_id,
             "--stage-id", "surface_cut",
-        ]
+        ])
         _run(cut_command, label="Shared C++ Generic Planar Cut")
         cut_stl = cut_dir / "closed_surface.stl"
         region_manifest = cut_dir / "region_manifest.json"
