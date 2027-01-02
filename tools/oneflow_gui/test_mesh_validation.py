@@ -1815,6 +1815,70 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(cases[2]["inputs"][0]["artifact"], "cgns_mesh")
             self.assertEqual(cases[3]["inputs"][0]["artifact"], "oneflow_grid")
 
+    def test_straight_diffusers_hybrid_routes_feed_mesh_to_cfd(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        cases = {
+            "stl_to_gmsh_rectangular_straight_diffuser": (
+                "grid/stl_to_gmsh/3d/variable_section_duct/"
+                "rectangular_straight_diffuser"
+            ),
+            "stl_to_gmsh_variable_section_diffuser": (
+                "grid/stl_to_gmsh/3d/variable_section_duct/"
+                "straight_circular_diffuser"
+            ),
+        }
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        expected_steps = [
+            "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve",
+        ]
+        catalog = _catalog(repository_root)
+        entries = {item["id"]: item for item in catalog["cases"]}
+        for family_id, family_directory in cases.items():
+            for route in routes:
+                case_id = f"{family_id}_{route}"
+                with self.subTest(case_id=case_id):
+                    entry = entries[case_id]
+                    if family_id == "stl_to_gmsh_variable_section_diffuser":
+                        self.assertTrue(
+                            entry["title"].startswith("Straight Circular Diffuser:"),
+                            entry["title"],
+                        )
+                    options = mesh_case_implementation_options(repository_root, case_id)
+                    self.assertIn("hybrid", [item[0] for item in options])
+                    self.assertIn("native_cpp_geometry", [item[0] for item in options])
+                    hybrid = next(item for item in entry["execution"]["implementations"]
+                                  if item["id"] == "hybrid")
+                    self.assertEqual(hybrid["kind"], "hybrid")
+                    self.assertEqual(hybrid["work_languages"], ["cpp", "python"])
+                    self.assertEqual(hybrid["workspace_component"], "hybrid")
+                    self.assertTrue((repository_root / hybrid["script"]).is_file())
+
+                    workflow = build_mesh_validation_cases(
+                        repository_root, case_id, "laminar_flat_plate",
+                        implementation_id="hybrid",
+                    )
+                    self.assertEqual([step["id"] for step in workflow], expected_steps)
+                    self.assertEqual(
+                        workflow[0]["directory"],
+                        f"{family_directory}/{route}/automatic_tetrahedra/hybrid",
+                    )
+                    expected_manifest = (
+                        repository_root / family_directory / route
+                        / "automatic_tetrahedra" / "expected.json"
+                    )
+                    expected_mesh = json.loads(
+                        expected_manifest.read_text(encoding="utf-8")
+                    )["artifact"]["mesh_file"]
+                    self.assertEqual(
+                        workflow[0]["outputs"][0]["path"],
+                        f"results/{expected_mesh}",
+                    )
+                    self.assertEqual(workflow[1]["inputs"][0]["artifact"], "gmsh_mesh")
+                    self.assertEqual(workflow[2]["inputs"][0]["artifact"], "cgns_mesh")
+                    self.assertEqual(workflow[3]["inputs"][0]["artifact"], "oneflow_grid")
+
     def test_geometry_producer_choices_and_case_registration_are_catalog_driven(self):
         from tools.oneflow_gui.mesh_validation import _catalog
 

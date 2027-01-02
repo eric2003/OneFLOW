@@ -41,7 +41,8 @@ class ImplementationStageEvent(AbstractContextManager):
     """Write one complete stage lifecycle to its own existing-contract JSONL file."""
 
     def __init__(self, path: Path, stage_id: str, language: str = "python",
-                 *, implementation_id: str, module: str) -> None:
+                 *, implementation_id: str, module: str,
+                 mode: str | None = None) -> None:
         if language not in {"cpp", "python"}:
             raise ValueError(f"unsupported core implementation language: {language}")
         self.path = Path(path)
@@ -51,6 +52,9 @@ class ImplementationStageEvent(AbstractContextManager):
         if not isinstance(module, str) or not module.strip():
             raise ValueError("module must be a non-empty Python module name")
         self.module = module
+        if mode is not None and mode not in {"PYTHON", "HYBRID", "CPP"}:
+            raise ValueError(f"unsupported implementation mode: {mode}")
+        self.mode = mode
         self._closed = False
 
     def _emit(self, event_kind: str, status: str, message: str) -> None:
@@ -59,6 +63,7 @@ class ImplementationStageEvent(AbstractContextManager):
             "schema": EVENT_SCHEMA,
             "version": 1,
             "language": self.language,
+            **({"mode": self.mode} if self.mode is not None else {}),
             "module": self.module,
             "role": "core",
             "implementation_id": self.implementation_id,
@@ -73,8 +78,9 @@ class ImplementationStageEvent(AbstractContextManager):
             stream.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
             stream.flush()
         label = "START" if event_kind == "stage_start" else "END"
+        mode_field = f"mode={self.mode} " if self.mode is not None else ""
         line = (
-            f"[IMPLEMENTATION][{label}] language={self.language.upper()} "
+            f"[IMPLEMENTATION][{label}] {mode_field}language={self.language.upper()} "
             f"role=CORE stage={self.stage_id} status={status} "
             f"implementation_id={self.implementation_id} module={self.module} message={message}"
         )

@@ -90,6 +90,32 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertNotIn("generic_planar_cut_source", runner)
         self.assertNotIn("rectangular_straight_diffuser_untrimmed_source.stl", runner)
 
+    def test_straight_diffuser_hybrid_adapters_record_both_core_languages(self):
+        families = (
+            (
+                "rectangular_straight_diffuser",
+                "run_rectangular_diffuser_cpp_case.py",
+            ),
+            (
+                "straight_circular_diffuser",
+                "run_variable_section_pipe_cpp_case.py",
+            ),
+        )
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        for family, runner_name in families:
+            runner = (ROOT / "grid/stl_to_gmsh" / runner_name).read_text(
+                encoding="utf-8"
+            )
+            self.assertIn('mode=implementation_mode', runner)
+            self.assertIn('"source_stl_generation", "cpp"', runner)
+            self.assertIn('"volume_mesh_generation", "python"', runner)
+            for route in routes:
+                adapter = (
+                    ROOT / "grid/stl_to_gmsh/3d/variable_section_duct"
+                    / family / route / "automatic_tetrahedra/hybrid/run_case.py"
+                ).read_text(encoding="utf-8")
+                self.assertIn('implementation_mode="HYBRID"', adapter, (family, route))
+
     def test_manual_stl_cpp_adapter_owns_native_volume_mesh_pipeline(self):
         cpp_adapter = (
             ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
@@ -165,8 +191,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                         "--config", str(CONFIG), "--mesh-size", "0.02",
                         "--executable", str(executable),
                     ]
-                    if route == "manual_stl":
-                        command.append("--native-cpp-volume-mesh")
+                    command.extend(["--implementation-mode", "HYBRID"])
                     subprocess.run(
                         command, cwd=ROOT, env=environment,
                         check=True, capture_output=True, text=True,
@@ -187,6 +212,12 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                     if route in {"occ_native", "occ_to_stl"}:
                         self.assertNotIn("--mesh-size", report["commands"]["geometry"])
                     self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                    events = workspace / route / "events"
+                    execution_log = (events / "implementation_execution.log").read_text(
+                        encoding="utf-8"
+                    )
+                    self.assertIn("mode=HYBRID language=CPP", execution_log)
+                    self.assertIn("mode=HYBRID language=PYTHON", execution_log)
                     if route == "manual_stl":
                         events = workspace / route / "events"
                         source_events = [

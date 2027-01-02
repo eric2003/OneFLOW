@@ -3105,7 +3105,7 @@
     },
     {
       "id": "stl_to_gmsh_variable_section_diffuser_occ_native",
-      "title": "Variable-Section Pipe: OCC Native with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Circular Diffuser: OCC Native with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -3193,7 +3193,7 @@
     },
     {
       "id": "stl_to_gmsh_variable_section_diffuser_occ_to_stl",
-      "title": "Variable-Section Pipe: OCC → STL with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Circular Diffuser: OCC to STL with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -3281,7 +3281,7 @@
     },
     {
       "id": "stl_to_gmsh_variable_section_diffuser_manual_stl",
-      "title": "Variable-Section Pipe: Manual STL with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Circular Diffuser: Manual STL with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -3364,7 +3364,7 @@
     },
     {
       "id": "stl_to_gmsh_variable_section_diffuser_generic_planar_cut",
-      "title": "Variable-Section Pipe: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Circular Diffuser: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {

@@ -316,7 +316,8 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 mesh = run_case(
                     Path(temporary), route=route, gmsh=shutil.which("gmsh"),
                     mesh_size=0.25, executable=executable,
-                    native_cpp_volume_mesh=(route == "manual_stl"),
+                    native_cpp_volume_mesh=False,
+                    implementation_mode="HYBRID",
                 )
                 self.assertTrue(mesh.is_file())
                 report = json.loads(
@@ -333,9 +334,15 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                     {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
                 )
                 self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                events = (Path(temporary) / "events" / "implementation_execution.log").read_text(
+                    encoding="utf-8"
+                )
+                self.assertIn("mode=HYBRID language=CPP", events)
+                self.assertIn("mode=HYBRID language=PYTHON", events)
+                self.assertEqual(report["implementation_mode"], "HYBRID")
                 if route == "manual_stl":
-                    self.assertIsNone(report["python_reference_parity"])
-                    self.assertTrue(report["volume_mesh_report"].endswith(".volume-mesh.report.json"))
+                    self.assertIsNotNone(report["python_reference_parity"])
+                    self.assertTrue(report["volume_mesh_report"].endswith(".report.json"))
                 elif route == "occ_to_stl":
                     self.assertEqual(
                         set(report["artifacts"]["surface_export_report"]["region_triangle_counts"]),

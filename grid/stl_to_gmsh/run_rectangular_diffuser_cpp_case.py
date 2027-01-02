@@ -90,7 +90,8 @@ def _write_runtime_config(config: dict, input_directory: Path, mesh_size: float)
 def run_case(case_directory: Path, *, route: str, gmsh: str,
              config_path: Path = CONFIG, mesh_size: float | None = None,
              executable: Path | None = None,
-             native_cpp_volume_mesh: bool = False) -> Path:
+             native_cpp_volume_mesh: bool = False,
+             implementation_mode: str | None = None) -> Path:
     routes = {"manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"}
     if route not in routes:
         raise ValueError(f"Unsupported C++ route {route!r}; expected one of {sorted(routes)}")
@@ -116,9 +117,31 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     results_dir.mkdir(parents=True, exist_ok=True)
     events_directory = (
         refresh_implementation_event_directory(workspace / "events")
-        if route == "manual_stl" and native_cpp_volume_mesh
+        if implementation_mode == "HYBRID" or (
+            route == "manual_stl" and native_cpp_volume_mesh
+        )
         else None
     )
+    effective_mode = implementation_mode or (
+        "CPP" if native_cpp_volume_mesh else "HYBRID"
+    )
+    implementation_id = (
+        f"stl_to_gmsh.variable_section_duct.rectangular_straight_diffuser."
+        f"{route}.{effective_mode.lower()}"
+    )
+
+    def record_stage(stage_id: str, language: str, module: str):
+        if events_directory is None:
+            from contextlib import nullcontext
+            return nullcontext()
+        return ImplementationStageEvent(
+            events_directory / f"{stage_id}.events.jsonl",
+            stage_id,
+            language=language,
+            implementation_id=implementation_id,
+            module=module,
+            mode=effective_mode,
+        )
     runtime_config = _write_runtime_config(config, input_dir, float(effective_mesh_size))
     executable = (executable or discover_geometry_executable()).expanduser().resolve()
     if not executable.is_file():
@@ -139,15 +162,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         command = [str(executable), "rectangular-diffuser",
                    "--config", str(config_path), "--output", str(stl)]
         if native_cpp_volume_mesh:
-            assert events_directory is not None
-            with ImplementationStageEvent(
-                events_directory / "source_stl_generation.events.jsonl",
-                "source_stl_generation", language="cpp",
-                implementation_id=(
-                    "stl_to_gmsh.variable_section_duct."
-                    "rectangular_straight_diffuser.manual_stl"
-                ),
-                module="OneFLOW_Geometry_CLI",
+            with record_stage(
+                "source_stl_generation", "cpp", "OneFLOW_Geometry_CLI"
             ):
                 _run(command, label="C++ Manual STL geometry generation")
             from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import (
@@ -169,11 +185,18 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             )
             artifacts["native_volume_mesh_status"] = native_report["status"]
         else:
-            _run(command, label="C++ Manual STL geometry generation")
+            with record_stage(
+                "source_stl_generation", "cpp", "OneFLOW_Geometry_CLI"
+            ):
+                _run(command, label="C++ Manual STL geometry generation")
             from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-            volume_report = generate_volume_mesh(
-                stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size)
-            )
+            with record_stage(
+                "volume_mesh_generation", "python",
+                "grid.stl_to_gmsh.generate_volume_mesh",
+            ):
+                volume_report = generate_volume_mesh(
+                    stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size)
+                )
             if volume_report.get("validated") is not True:
                 raise RuntimeError("Manual STL route failed the shared volume-mesh contract")
         artifacts["source_stl"] = str(stl)
@@ -183,9 +206,13 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         geo = input_dir / "rectangular_straight_diffuser_occ_native.geo"
         command = [str(executable), "rectangular-diffuser-occ-geo",
                    "--config", str(runtime_config), "--output", str(geo)]
-        _run(command, label="C++ OCC Native GEO generation")
+        with record_stage(
+            "occ_geometry_generation", "cpp", "OneFLOW_Geometry_CLI"
+        ):
+            _run(command, label="C++ OCC Native GEO generation")
         gmsh_command = [gmsh, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
-        _run(gmsh_command, label="Gmsh OCC Native volume meshing")
+        with record_stage("volume_mesh_generation", "python", "gmsh"):
+            _run(gmsh_command, label="Gmsh OCC Native volume meshing")
         artifacts["geometry_file"] = str(geo)
         command_records.update(geometry=command, gmsh=gmsh_command)
 
@@ -198,20 +225,33 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         _clean_stl_family(stl)
         command = [str(executable), "rectangular-diffuser-occ-geo",
                    "--config", str(runtime_config), "--output", str(geo)]
-        _run(command, label="C++ OCC-to-STL geometry generation")
+        with record_stage(
+            "occ_geometry_generation", "cpp", "OneFLOW_Geometry_CLI"
+        ):
+            _run(command, label="C++ OCC-to-STL geometry generation")
         gmsh_command = [gmsh, str(geo), "-2", "-format", "msh4", "-o", str(surface_mesh)]
-        _run(gmsh_command, label="Gmsh OCC surface meshing")
+        with record_stage("surface_mesh_generation", "python", "gmsh"):
+            _run(gmsh_command, label="Gmsh OCC surface meshing")
         geometry_dir = CASE / "geometry/python"
         sys.path.insert(0, str(geometry_dir))
         from occ_surface_export import export_msh4_surface
-        export_report = export_msh4_surface(
-            surface_mesh, stl,
-            asset_id=f"geometry.variable_section_duct.{config['id']}",
-            geometry_name="straight_rectangular_diffuser",
-            configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
-        )
+        with record_stage(
+            "surface_stl_export", "python", "grid.stl_to_gmsh.surface_mesh_export"
+        ):
+            export_report = export_msh4_surface(
+                surface_mesh, stl,
+                asset_id=f"geometry.variable_section_duct.{config['id']}",
+                geometry_name="straight_rectangular_diffuser",
+                configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
+            )
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-        volume_report = generate_volume_mesh(stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size))
+        with record_stage(
+            "volume_mesh_generation", "python",
+            "grid.stl_to_gmsh.generate_volume_mesh",
+        ):
+            volume_report = generate_volume_mesh(
+                stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size)
+            )
         if volume_report.get("validated") is not True:
             raise RuntimeError("C++ OCC-to-STL route failed the shared volume-mesh contract")
         artifacts.update(geometry_file=str(geo), surface_mesh=str(surface_mesh),
@@ -230,7 +270,10 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         source_stl = source_dir / "source.stl"
         source_command = [str(executable), "rectangular-diffuser",
                           "--config", str(config_path), "--output", str(source_stl)]
-        _run(source_command, label="C++ untrimmed source STL generation")
+        with record_stage(
+            "source_stl_generation", "cpp", "OneFLOW_Geometry_CLI"
+        ):
+            _run(source_command, label="C++ untrimmed source STL generation")
 
         geometry_dir = CASE / "geometry/python"
         sys.path.insert(0, str(geometry_dir))
@@ -247,7 +290,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
             "--units", str(config.get("units", "m")),
         ]
-        _run(cut_command, label="Shared C++ Generic Planar Cut")
+        with record_stage("surface_cut", "cpp", "OneFLOW_Geometry_CLI"):
+            _run(cut_command, label="Shared C++ Generic Planar Cut")
         cut_report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
         if cut_report.get("analytic_geometry_metadata_read") is not False:
             raise RuntimeError("Generic C++ cutter must remain blind to analytic geometry metadata")
@@ -255,11 +299,15 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             raise RuntimeError("Generic C++ cutter did not produce a closed surface")
         cut_stl = cut_dir / "closed_surface.stl"
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-        volume_report = generate_volume_mesh(
-            cut_stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size),
-            gmsh_num_threads=1, gmsh_algorithm_3d=4,
-            gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
-        )
+        with record_stage(
+            "volume_mesh_generation", "python",
+            "grid.stl_to_gmsh.generate_volume_mesh",
+        ):
+            volume_report = generate_volume_mesh(
+                cut_stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size),
+                gmsh_num_threads=1, gmsh_algorithm_3d=4,
+                gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+            )
         if volume_report.get("validated") is not True:
             raise RuntimeError("C++ Generic Planar Cut route failed the shared volume-mesh contract")
         artifacts.update(source_stl=str(source_stl), cut_surface_stl=str(cut_stl),
@@ -277,10 +325,11 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         "schema": "oneflow.straight-rectangular-diffuser.cpp-route-validation",
         "version": 1,
         "route": route,
+        "implementation_mode": effective_mode,
         "implementation": (
-            "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
-            if route == "manual_stl" and native_cpp_volume_mesh
-            else "native_cpp_geometry_and_cut_kernel"
+            "hybrid_cpp_geometry_and_python_volume_pipeline"
+            if effective_mode == "HYBRID"
+            else "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
         ),
         "geometry_executable": str(executable),
         "case_directory": str(case_directory),
@@ -300,7 +349,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     return mesh
 
 
-def main(route: str | None = None, *, native_cpp_volume_mesh: bool = False) -> int:
+def main(route: str | None = None, *, native_cpp_volume_mesh: bool = False,
+         implementation_mode: str | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--route", choices=("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"),
@@ -310,6 +360,10 @@ def main(route: str | None = None, *, native_cpp_volume_mesh: bool = False) -> i
     parser.add_argument("--mesh-size", type=float)
     parser.add_argument("--executable", type=Path)
     parser.add_argument(
+        "--implementation-mode", choices=("HYBRID", "CPP"),
+        default=implementation_mode,
+    )
+    parser.add_argument(
         "--native-cpp-volume-mesh", action="store_true",
         default=native_cpp_volume_mesh,
     )
@@ -318,7 +372,8 @@ def main(route: str | None = None, *, native_cpp_volume_mesh: bool = False) -> i
         mesh = run_case(args.case_directory, route=args.route, gmsh=args.gmsh,
                         config_path=args.config, mesh_size=args.mesh_size,
                         executable=args.executable,
-                        native_cpp_volume_mesh=args.native_cpp_volume_mesh)
+                        native_cpp_volume_mesh=args.native_cpp_volume_mesh,
+                        implementation_mode=args.implementation_mode)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError,
             KeyError, TypeError, ImportError) as error:
         parser.exit(2, f"Native C++ Straight Rectangular Diffuser failed: {error}\n")

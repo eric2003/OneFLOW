@@ -51,6 +51,29 @@ class ImplementationStageEventTest(unittest.TestCase):
                 len(execution_log.read_text(encoding="utf-8").splitlines()), 4
             )
 
+    def test_hybrid_mode_keeps_mode_and_core_language_distinct(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            event_path = Path(temporary) / "events" / "surface_cut.events.jsonl"
+            with ImplementationStageEvent(
+                event_path,
+                "surface_cut",
+                language="cpp",
+                implementation_id="diffuser.generic_planar_cut.hybrid",
+                module="OneFLOW_Geometry_CLI",
+                mode="HYBRID",
+            ):
+                pass
+            records = [
+                json.loads(line)
+                for line in event_path.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual({record["mode"] for record in records}, {"HYBRID"})
+            self.assertEqual({record["language"] for record in records}, {"cpp"})
+            log = (event_path.parent / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=HYBRID language=CPP", log)
+
     def test_keyboard_interrupt_closes_stage_as_interrupted(self):
         with tempfile.TemporaryDirectory() as temporary:
             event_path = Path(temporary) / "events" / "interrupted.events.jsonl"
