@@ -113,7 +113,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             log = (workspace / "events" / "implementation_execution.log").read_text(
                 encoding="utf-8"
             )
-            self.assertIn("mode=CPP language=CPP", log)
+            self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
             self.assertIn("stage=implementation_preflight status=RUNNING", log)
             self.assertIn("stage=implementation_preflight status=FAIL", log)
             events = [
@@ -130,16 +130,102 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
             / "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
         ).read_text(encoding="utf-8")
-        self.assertIn('main("generic_planar_cut", implementation_mode="CPP")', adapter)
+        self.assertIn('main("generic_planar_cut", native_cpp_volume_mesh=True, implementation_mode="CPP")', adapter)
         runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
             encoding="utf-8"
         )
         self.assertIn('refresh_implementation_event_directory(workspace / "events")', runner)
-        self.assertIn('record_stage("implementation_preflight", "cpp"', runner)
+        self.assertIn('record_stage("implementation_preflight", "python"', runner)
+        self.assertIn('role="orchestration"', runner)
         self.assertLess(
             runner.index('refresh_implementation_event_directory(workspace / "events")'),
             runner.index('with record_stage("implementation_preflight"'),
         )
+
+
+    def test_generic_planar_cut_cpp_adapter_owns_native_volume_pipeline(self):
+        cpp_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+        ).read_text(encoding="utf-8")
+        hybrid_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("native_cpp_volume_mesh=True", cpp_adapter)
+        self.assertIn('implementation_mode="CPP"', cpp_adapter)
+        self.assertIn('implementation_mode="HYBRID"', hybrid_adapter)
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        generic_branch = runner.split("else:  # generic_planar_cut", 1)[1].split(
+            "if native_cpp_volume_mesh and route", 1
+        )[0]
+        self.assertIn("run_native_cpp_stl_volume_mesh", generic_branch)
+        self.assertIn('region_manifest = cut_dir / "region_manifest.json"', generic_branch)
+        self.assertIn("cut_plane_configuration", generic_branch)
+        self.assertIn('role="orchestration"', generic_branch)
+        self.assertNotIn('record_stage("volume_mesh_generation", "python"', generic_branch)
+
+    def test_generic_planar_cut_cpp_route_runs_native_volume_pipeline_when_available(self):
+        executable = geometry_executable()
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if executable is None:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
+        if gmsh is None:
+            self.skipTest("Gmsh is not installed in this test environment")
+        adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "cpp" / "stl_to_gmsh"
+            result = subprocess.run(
+                [
+                    sys.executable, str(adapter),
+                    "--case-directory", str(workspace),
+                    "--gmsh", gmsh,
+                    "--config", str(CONFIG),
+                    "--mesh-size", "0.02",
+                    "--executable", str(executable),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            mesh = workspace / "results" / "rectangular_straight_diffuser.msh"
+            report = json.loads(
+                (workspace / "results" / "rectangular_straight_diffuser.volume-mesh.report.json")
+                .read_text(encoding="utf-8")
+            )
+            route_report = json.loads(
+                (workspace / "results" / "rectangular_straight_diffuser.cpp-route-report.json")
+                .read_text(encoding="utf-8")
+            )
+            manifest = json.loads(
+                (workspace / "input" / "generic_planar_cut" / "region_manifest.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertTrue(mesh.is_file())
+            self.assertEqual(
+                route_report["implementation"],
+                "native_cpp_geometry_cut_and_native_cpp_stl_volume_pipeline",
+            )
+            self.assertTrue(route_report["validated"])
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["status"], "success")
+            self.assertEqual(report["format"], "MSH 4.1 ASCII")
+            self.assertGreater(report["tetrahedral_topology"]["tetrahedron_count"], 0)
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
+            self.assertIn("mode=CPP language=CPP role=CORE", log)
+            self.assertNotIn("mode=CPP language=PYTHON role=CORE", log)
+            self.assertIn("stage=volume_mesh_generation status=PASS", log)
 
     def test_python_generic_planar_cut_records_real_stage_lifecycles(self):
         runner = (
