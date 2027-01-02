@@ -196,7 +196,8 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         )[0]
         self.assertIn("run_native_cpp_stl_volume_mesh", generic_branch)
         self.assertIn('region_manifest = cut_dir / "region_manifest.json"', generic_branch)
-        self.assertIn("cut_plane_configuration", generic_branch)
+        self.assertIn('"--config", str(config_path)', generic_branch)
+        self.assertNotIn("cut_planes import build_cut_planes", generic_branch)
         self.assertIn('"stage-id", "surface_cut"', generic_branch)
         self.assertIn('"stage-id", "surface_validation"', generic_branch)
         self.assertIn('"inspect-stl"', generic_branch)
