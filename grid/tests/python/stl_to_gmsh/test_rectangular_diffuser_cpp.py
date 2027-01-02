@@ -270,6 +270,9 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
             self.assertIn("mode=CPP language=CPP role=CORE", log)
             self.assertNotIn("mode=CPP language=PYTHON role=CORE", log)
+            self.assertFalse(
+                (workspace / "events" / "cut_plane_configuration.events.jsonl").exists()
+            )
             self.assertIn("stage=surface_cut status=PASS", log)
             self.assertIn("stage=surface_validation status=PASS", log)
             self.assertIn("stage=volume_mesh_generation status=PASS", log)
