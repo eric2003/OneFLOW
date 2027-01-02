@@ -487,6 +487,10 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             )
             self.assertIn('"source_stl_generation", "cpp"', runner)
             self.assertIn('"volume_mesh_generation", "python"', runner)
+            if family == "rectangular_straight_diffuser":
+                generic_branch = runner.split("else:  # generic_planar_cut", 1)[1]
+                self.assertIn("cut_planes import build_cut_planes", generic_branch)
+                self.assertIn('implementation_mode="HYBRID"', runner)
             for route in routes:
                 adapter = (
                     ROOT / "grid/stl_to_gmsh/3d/variable_section_duct"
