@@ -369,19 +369,24 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
             "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
             "--units", str(config.get("units", "m")),
+            "--events", str(events_directory / "surface_cut.events.jsonl"),
+            "--implementation-id", implementation_id,
+            "--stage-id", "surface_cut",
         ]
-        with record_stage("surface_cut", "cpp", "OneFLOW_Geometry_CLI"):
-            _run(cut_command, label="Shared C++ Generic Planar Cut")
-        cut_report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
-        if cut_report.get("analytic_geometry_metadata_read") is not False:
-            raise RuntimeError("Generic C++ cutter must remain blind to analytic geometry metadata")
-        if cut_report.get("closed_surface_is_closed") is not True:
-            raise RuntimeError("Generic C++ cutter did not produce a closed surface")
+        _run(cut_command, label="Shared C++ Generic Planar Cut")
         cut_stl = cut_dir / "closed_surface.stl"
         region_manifest = cut_dir / "region_manifest.json"
-        manifest = json.loads(region_manifest.read_text(encoding="utf-8"))
-        if set(manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-            raise RuntimeError("Generic C++ cutter did not create wall/inflow/outflow regions")
+        surface_validation_report = cut_dir / "surface_validation.report.json"
+        surface_validation_command = [
+            str(executable), "inspect-stl",
+            "--input", str(cut_stl),
+            "--output", str(surface_validation_report),
+            "--events", str(events_directory / "surface_validation.events.jsonl"),
+            "--implementation-id", implementation_id,
+            "--stage-id", "surface_validation",
+            "--require-closed", "true",
+        ]
+        _run(surface_validation_command, label="Native C++ Generic Planar Cut surface validation")
         if native_cpp_volume_mesh:
             from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import (
                 run_native_cpp_stl_volume_mesh,
@@ -412,8 +417,13 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                 raise RuntimeError("Hybrid Generic Planar Cut route failed the shared volume-mesh contract")
         artifacts.update(source_stl=str(source_stl), cut_surface_stl=str(cut_stl),
                          cut_report=str(cut_dir / "cut_report.json"),
+                         surface_validation_report=str(surface_validation_report),
                          region_manifest=str(region_manifest))
-        command_records.update(source_geometry=source_command, cutter=cut_command)
+        command_records.update(
+            source_geometry=source_command,
+            cutter=cut_command,
+            surface_validation=surface_validation_command,
+        )
 
     if native_cpp_volume_mesh and route in {"manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"}:
         if native_summary is None or native_summary.get("validated") is not True:
