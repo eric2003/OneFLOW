@@ -172,8 +172,12 @@ but the machine-readable ``*.events.jsonl`` files are the detector input.
 
 ``mode`` identifies the selected implementation (PYTHON, HYBRID, or CPP);
 the detector reports it separately and rejects conflicting mode values, but it
-does not express migration or acceptance progress. ``language`` records
-the language that actually performs each stage. ``role=core`` identifies
+does not express migration or acceptance progress. The detector reports
+migration progress separately (for example, ``CPP_PARTIAL`` when Python still
+performs a CORE stage, or ``CPP_CORE_LANGUAGE_CLEAN`` when observed CORE
+stages are all C++); neither state alone establishes runtime acceptance.
+``language`` records the language that actually performs each stage.
+``role=core`` identifies
 substantive geometry/mesh work, while ``role=orchestration`` identifies
 configuration, preflight, and process coordination. A CPP implementation may
 therefore contain Python orchestration events, but it must not retain Python
