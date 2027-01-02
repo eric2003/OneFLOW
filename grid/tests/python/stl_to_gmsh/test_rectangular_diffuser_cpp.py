@@ -47,7 +47,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertEqual(hybrid["kind"], "hybrid", item["id"])
             self.assertEqual(hybrid["work_languages"], ["cpp", "python"], item["id"])
             self.assertEqual(cpp["implementation_status"], "Implemented", item["id"])
-            if item["geometry_source"] == "manual_stl":
+            if item["geometry_source"] in {"manual_stl", "occ_native"}:
                 self.assertEqual(cpp["label"], "Native C++", item["id"])
                 self.assertEqual(cpp["kind"], "cpp", item["id"])
                 self.assertEqual(cpp["work_languages"], ["cpp"], item["id"])
@@ -77,6 +77,9 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertIn(f'"{route}"', runner)
         self.assertIn('"rectangular-diffuser-occ-geo"', runner)
+        self.assertIn('"mesh-volume"', runner)
+        self.assertIn('"--exact-physical-groups"', runner)
+        self.assertIn('"--require-group", "fluid_domain:3"', runner)
         self.assertIn('"cut"', runner)
         self.assertIn("export_msh4_surface", runner)
         self.assertIn("native_cpp_geometry_and_cut_kernel", runner)
@@ -284,6 +287,82 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                     / family / route / "automatic_tetrahedra/hybrid/run_case.py"
                 ).read_text(encoding="utf-8")
                 self.assertIn('implementation_mode="HYBRID"', adapter, (family, route))
+
+    def test_occ_native_cpp_adapter_owns_native_volume_mesh_pipeline(self):
+        cpp_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "occ_native/automatic_tetrahedra/cpp/run_case.py"
+        ).read_text(encoding="utf-8")
+        hybrid_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "occ_native/automatic_tetrahedra/hybrid/run_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('native_cpp_volume_mesh=True', cpp_adapter)
+        self.assertIn('implementation_mode="CPP"', cpp_adapter)
+        self.assertIn('implementation_mode="HYBRID"', hybrid_adapter)
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        occ_branch = runner.split('elif route == "occ_native":', 1)[1].split(
+            'elif route == "occ_to_stl":', 1
+        )[0]
+        self.assertIn('"mesh-volume"', occ_branch)
+        self.assertIn('record_stage("volume_mesh_generation", "cpp"', occ_branch)
+        self.assertNotIn('record_stage("volume_mesh_generation", "python"', occ_branch)
+
+    def test_occ_native_cpp_route_runs_native_volume_pipeline_when_available(self):
+        executable = geometry_executable()
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if executable is None:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
+        if gmsh is None:
+            self.skipTest("Gmsh is not installed in this test environment")
+        adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "occ_native/automatic_tetrahedra/cpp/run_case.py"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "cpp" / "stl_to_gmsh"
+            result = subprocess.run(
+                [
+                    sys.executable, str(adapter),
+                    "--case-directory", str(workspace),
+                    "--gmsh", gmsh,
+                    "--config", str(CONFIG),
+                    "--mesh-size", "0.02",
+                    "--executable", str(executable),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            mesh = workspace / "results" / "rectangular_straight_diffuser.msh"
+            report_path = workspace / "results" / "rectangular_straight_diffuser.volume-mesh.report.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertTrue(mesh.is_file())
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["status"], "success")
+            self.assertEqual(report["format"], "MSH 4.1 ASCII")
+            self.assertGreater(report["tetrahedral_topology"]["tetrahedron_count"], 0)
+            self.assertEqual(
+                {(group["dimension"], group["name"]) for group in report["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=CPP", log)
+            self.assertIn("stage=volume_mesh_generation status=PASS", log)
+            self.assertNotIn("language=PYTHON", log)
+            volume_events = [
+                json.loads(line)
+                for line in (workspace / "events" / "volume_mesh.events.jsonl")
+                .read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertTrue(any(event.get("event") == "msh_validated" for event in volume_events))
+            self.assertTrue(any(event.get("event") == "physical_groups_validated" for event in volume_events))
 
     def test_manual_stl_cpp_adapter_owns_native_volume_mesh_pipeline(self):
         cpp_adapter = (
