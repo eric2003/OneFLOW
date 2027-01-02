@@ -370,7 +370,9 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         "route": route,
         "implementation_mode": effective_mode,
         "implementation": (
-            "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
+            "native_cpp_occ_geometry_and_native_cpp_volume_pipeline"
+            if native_cpp_volume_mesh and route == "occ_native"
+            else "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
             if native_cpp_volume_mesh
             else "hybrid_cpp_geometry_and_python_volume_pipeline"
             if effective_mode == "HYBRID"
