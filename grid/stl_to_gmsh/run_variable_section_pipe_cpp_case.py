@@ -445,7 +445,15 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             "cut_counts": cut_report.get("counts"),
         }
 
-    summary = native_summary if native_summary is not None else _validate_mesh(mesh)
+    if native_summary is not None:
+        summary = native_summary
+    else:
+        with record_stage(
+            "mesh_validation", "python",
+            "grid.stl_to_gmsh.converter.inspect_msh4",
+            role="verification",
+        ):
+            summary = _validate_mesh(mesh)
     report = {
         "schema": "oneflow.variable-section-pipe.cpp-route-validation",
         "version": 1,
