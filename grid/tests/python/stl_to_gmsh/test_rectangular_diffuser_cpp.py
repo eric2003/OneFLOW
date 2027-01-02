@@ -82,7 +82,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn('"--require-group", "fluid_domain:3"', runner)
         self.assertIn('"cut"', runner)
         self.assertIn("export_msh4_surface", runner)
-        self.assertIn("native_cpp_geometry_and_cut_kernel", runner)
+        self.assertIn("native_cpp_geometry_cut_and_native_cpp_stl_volume_pipeline", runner)
 
     def test_cpp_generic_planar_cut_initializes_execution_log_for_cpp_adapter(self):
         runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
