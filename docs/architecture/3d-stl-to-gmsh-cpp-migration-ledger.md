@@ -64,6 +64,8 @@ Evidence levels:
 
 A route can be marked CPP COMPLETE only with at least Runtime verified evidence. The strongest completion mark is Acceptance verified.
 
+`CPP IMPLEMENTED` is a source-level migration state, not permission to expose the route in the GUI. While runtime acceptance is pending, keep the catalog CPP implementation's `implementation_status` as `Not Implemented` and label it as runtime pending. Change it to `Implemented` only after the required runtime/acceptance evidence passes.
+
 ## 3. Route-level progress
 
 | Example | Route | Overall status | Current known state / next action | Evidence |
