@@ -210,10 +210,18 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         "boundary_mapping_present": bool(assignment_by_plane),
         "tolerance": tolerance,
         "counts": {
-            key: result[key] for key in (
-                "source_triangle_count", "side_triangle_count",
-                "removed_degenerate_triangle_count", "welded_vertex_count",
-            )
+            **{
+                key: result[key] for key in (
+                    "source_triangle_count", "side_triangle_count",
+                    "removed_degenerate_triangle_count", "welded_vertex_count",
+                )
+            },
+            "wall_triangle_count": result["side_triangle_count"],
+            "closed_surface_triangle_count": len(result["closed_triangles"]),
+            "cut_plane_cap_triangle_counts": {
+                name: len(triangles)
+                for name, triangles in result["cap_triangles"].items()
+            },
         },
         "caps": cap_report,
         "artifacts": paths,

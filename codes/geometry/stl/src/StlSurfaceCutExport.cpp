@@ -263,8 +263,14 @@ StlCutExportSummary ExportStlCutResult(
     report["counts"] = {
         {"source_triangle_count", source.triangles.size()},
         {"side_triangle_count", result.wall.triangles.size()},
+        {"wall_triangle_count", result.wall.triangles.size()},
+        {"closed_surface_triangle_count", result.closedSurface.triangles.size()},
         {"removed_degenerate_triangle_count", result.removedDegenerateTriangleCount},
-        {"welded_vertex_count", result.weldedVertexCount}};
+        {"welded_vertex_count", result.weldedVertexCount},
+        {"cut_plane_cap_triangle_counts", Json::object()}};
+    for (const auto& [planeName, planeResult] : result.planeResults)
+        report["counts"]["cut_plane_cap_triangle_counts"][planeName] =
+            planeResult.cap.triangles.size();
     report["source_edge_count"] = result.sourceEdgeCount;
     report["source_edge_records"] = Json::array();
     for (const auto& edge : result.sourceEdgeRecords)

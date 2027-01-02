@@ -955,6 +955,16 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
     EXPECT_EQ(report.at("cutting_planes").at("outlet").at("keep_positive"), false);
     EXPECT_EQ(report.at("input_stl_sha256"), ONEFLOW::ComputeSha256(sourceBytes));
     EXPECT_EQ(report.at("case_metadata_marker"), "preserved");
+    EXPECT_EQ(report.at("counts").at("source_triangle_count"), source.triangles.size());
+    EXPECT_EQ(report.at("counts").at("side_triangle_count"), result.wall.triangles.size());
+    EXPECT_EQ(report.at("counts").at("wall_triangle_count"), result.wall.triangles.size());
+    EXPECT_EQ(report.at("counts").at("closed_surface_triangle_count"),
+              result.closedSurface.triangles.size());
+    EXPECT_EQ(report.at("counts").at("removed_degenerate_triangle_count"),
+              result.removedDegenerateTriangleCount);
+    EXPECT_EQ(report.at("counts").at("welded_vertex_count"), result.weldedVertexCount);
+    EXPECT_EQ(report.at("source_edge_count"), result.sourceEdgeCount);
+    EXPECT_EQ(report.at("source_edge_records").size(), result.sourceEdgeRecords.size());
 
     EXPECT_TRUE(std::filesystem::is_regular_file(output / "wall.stl"));
     EXPECT_TRUE(std::filesystem::is_regular_file(output / "inlet.stl"));
