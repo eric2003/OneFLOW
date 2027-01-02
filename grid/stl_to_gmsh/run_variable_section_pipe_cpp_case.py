@@ -198,6 +198,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
     commands: dict[str, list[str]] = {}
     parity: dict | None = None
     volume_report: dict | None = None
+    native_summary: dict | None = None
 
     if route == "manual_stl":
         stl = input_dir / "diffuser_manual_cpp.stl"
@@ -218,7 +219,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
                 python_report = generate_python_reference(reference, units=units, **selected)
                 parity = _compare_manual_cpp_with_python(cpp_manifest, python_report, selected)
         if native_cpp_volume_mesh:
-            volume_report, summary = run_native_cpp_stl_volume_mesh(
+            volume_report, native_summary = run_native_cpp_stl_volume_mesh(
                 executable, stl, input_dir / "region_manifest.json", mesh,
                 gmsh_executable, mesh_size, events_directory=events_dir,
                 implementation_id=implementation_id,
