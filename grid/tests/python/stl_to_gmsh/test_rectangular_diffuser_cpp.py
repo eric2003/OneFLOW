@@ -341,7 +341,15 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             mesh = workspace / "results" / "rectangular_straight_diffuser.msh"
             report_path = workspace / "results" / "rectangular_straight_diffuser.volume-mesh.report.json"
             report = json.loads(report_path.read_text(encoding="utf-8"))
+            route_report = json.loads(
+                (workspace / "results" / "rectangular_straight_diffuser.cpp-route-report.json")
+                .read_text(encoding="utf-8")
+            )
             self.assertTrue(mesh.is_file())
+            self.assertEqual(
+                route_report["implementation"],
+                "native_cpp_occ_geometry_and_native_cpp_volume_pipeline",
+            )
             self.assertTrue(report["validated"])
             self.assertEqual(report["status"], "success")
             self.assertEqual(report["format"], "MSH 4.1 ASCII")
