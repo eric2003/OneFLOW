@@ -1764,6 +1764,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
 
     def test_crawford_y_junction_hybrid_is_exposed_as_a_verified_gui_choice(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut"
         options = mesh_case_implementation_options(repository_root, case_id)
