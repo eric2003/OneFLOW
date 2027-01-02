@@ -53,7 +53,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                 self.assertEqual(cpp["work_languages"], ["cpp"], item["id"])
                 self.assertNotIn("migration", cpp, item["id"])
             else:
-                self.assertEqual(cpp["label"], "C++ (migration in progress)", item["id"])
+                self.assertEqual(cpp["label"], "Native C++ (runtime pending)", item["id"])
                 self.assertEqual(cpp["kind"], "cpp", item["id"])
                 self.assertEqual(cpp["target_kind"], "cpp", item["id"])
                 self.assertEqual(cpp["work_languages"], ["cpp"], item["id"])
