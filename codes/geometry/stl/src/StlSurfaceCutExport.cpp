@@ -211,6 +211,9 @@ StlCutExportSummary ExportStlCutResult(
         ? Json(nullptr) : Json(options.inputStl.string());
     report["request_json"] = options.requestJson.empty()
         ? Json(nullptr) : Json(options.requestJson.string());
+    // The report and region manifest describe the same canonical plane set.
+    // Keep the validator-facing plane definitions in the report as well.
+    report["cutting_planes"] = manifest["cutting_planes"];
     report["plane_count"] = request.planes.size();
     report["source_triangle_count"] = source.triangles.size();
     report["wall_triangle_count"] = result.wall.triangles.size();
