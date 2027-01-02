@@ -164,6 +164,10 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn("run_native_cpp_stl_volume_mesh", generic_branch)
         self.assertIn('region_manifest = cut_dir / "region_manifest.json"', generic_branch)
         self.assertIn("cut_plane_configuration", generic_branch)
+        self.assertIn('"stage-id", "surface_cut"', generic_branch)
+        self.assertIn('"stage-id", "surface_validation"', generic_branch)
+        self.assertIn('"inspect-stl"', generic_branch)
+        self.assertIn('"--require-closed", "true"', generic_branch)
         self.assertIn('role="orchestration"', generic_branch)
         native_branch = generic_branch.split("if native_cpp_volume_mesh:", 1)[1].split(
             "        else:", 1
@@ -229,7 +233,14 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertIn("mode=CPP language=PYTHON role=ORCHESTRATION", log)
             self.assertIn("mode=CPP language=CPP role=CORE", log)
             self.assertNotIn("mode=CPP language=PYTHON role=CORE", log)
+            self.assertIn("stage=surface_cut status=PASS", log)
+            self.assertIn("stage=surface_validation status=PASS", log)
             self.assertIn("stage=volume_mesh_generation status=PASS", log)
+            validation = json.loads(
+                (workspace / "input" / "generic_planar_cut" / "surface_validation.report.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertTrue(validation["topology"]["is_closed_two_manifold"])
 
     def test_python_generic_planar_cut_records_real_stage_lifecycles(self):
         runner = (
