@@ -350,6 +350,19 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
             for stage in missing_stages
         )
         classification = classify_languages(all_languages)
+        implementation_mode = next(iter(all_modes)) if len(all_modes) == 1 else None
+        if implementation_mode == "CPP":
+            migration_status = (
+                "CPP_PARTIAL" if "python" in all_languages
+                else "CPP_CORE_LANGUAGE_CLEAN" if "cpp" in all_languages
+                else "CORE_EVIDENCE_INCOMPLETE"
+            )
+        elif implementation_mode == "HYBRID":
+            migration_status = "HYBRID"
+        elif implementation_mode == "PYTHON":
+            migration_status = "PYTHON"
+        else:
+            migration_status = None
         if invalid:
             status = "INVALID"
             classification = "UNDETERMINED"
@@ -360,7 +373,8 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
         results.append({
             "implementation_directory": str(directory),
             "classification": classification,
-            "implementation_mode": next(iter(all_modes)) if len(all_modes) == 1 else None,
+            "implementation_mode": implementation_mode,
+            "migration_status": migration_status,
             "status": status,
             "languages": sorted(all_languages),
             "modules": sorted({module for report in reports for module in report.get("modules", [])}),
