@@ -442,6 +442,94 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn("run_native_cpp_stl_volume_mesh", runner)
         self.assertIn("ImplementationStageEvent", runner)
 
+    def test_occ_to_stl_cpp_adapter_owns_native_export_and_volume_pipeline(self):
+        cpp_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+        ).read_text(encoding="utf-8")
+        hybrid_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "occ_to_stl/automatic_tetrahedra/hybrid/run_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("native_cpp_volume_mesh=True", cpp_adapter)
+        self.assertIn('implementation_mode="CPP"', cpp_adapter)
+        self.assertIn('implementation_mode="HYBRID"', hybrid_adapter)
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        occ_to_stl_branch = runner.split('elif route == "occ_to_stl":', 1)[1].split(
+            'else:  # generic_planar_cut', 1
+        )[0]
+        self.assertIn('"export-named-surface-msh"', occ_to_stl_branch)
+        self.assertIn('"--map-group", "wall=wall"', occ_to_stl_branch)
+        self.assertIn('"--map-group", "inflow=inflow"', occ_to_stl_branch)
+        self.assertIn('"--map-group", "outflow=outflow"', occ_to_stl_branch)
+        self.assertIn("run_native_cpp_stl_volume_mesh", occ_to_stl_branch)
+        self.assertNotIn('record_stage("surface_stl_export", "python"', occ_to_stl_branch)
+        self.assertNotIn('record_stage("volume_mesh_generation", "python"', occ_to_stl_branch)
+
+    def test_occ_to_stl_cpp_route_uses_native_export_and_volume_pipeline_when_available(self):
+        executable = geometry_executable()
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if executable is None:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
+        if gmsh is None:
+            self.skipTest("Gmsh is not installed in this test environment")
+        adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "cpp" / "stl_to_gmsh"
+            result = subprocess.run(
+                [
+                    sys.executable, str(adapter),
+                    "--case-directory", str(workspace),
+                    "--gmsh", gmsh,
+                    "--config", str(CONFIG),
+                    "--mesh-size", "0.02",
+                    "--executable", str(executable),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            mesh = workspace / "results" / "rectangular_straight_diffuser.msh"
+            report_path = workspace / "results" / "rectangular_straight_diffuser.volume-mesh.report.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            route_report = json.loads(
+                (workspace / "results" / "rectangular_straight_diffuser.cpp-route-report.json")
+                .read_text(encoding="utf-8")
+            )
+            manifest_path = workspace / "input" / "region_manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertTrue(mesh.is_file())
+            self.assertEqual(
+                route_report["implementation"],
+                "native_cpp_occ_surface_export_and_native_cpp_stl_volume_pipeline",
+            )
+            self.assertTrue(route_report["validated"])
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["status"], "success")
+            self.assertEqual(report["format"], "MSH 4.1 ASCII")
+            self.assertGreater(report["tetrahedral_topology"]["tetrahedron_count"], 0)
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(
+                {(group["dimension"], group["name"]) for group in report["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            log = (workspace / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("mode=CPP language=CPP", log)
+            self.assertIn("stage=occ_geometry_generation status=PASS", log)
+            self.assertIn("stage=surface_mesh_generation status=PASS", log)
+            self.assertIn("stage=surface_stl_export status=PASS", log)
+            self.assertIn("stage=volume_mesh_generation status=PASS", log)
+            self.assertNotIn("language=PYTHON", log)
+
     def test_native_cpp_sweep_writes_closed_shell_and_named_patches(self):
         executable = geometry_executable()
         if executable is None:
