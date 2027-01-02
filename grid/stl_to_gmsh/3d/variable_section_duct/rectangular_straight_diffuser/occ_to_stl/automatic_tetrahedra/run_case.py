@@ -19,6 +19,10 @@ if str(GEOMETRY) not in sys.path:
     sys.path.insert(0, str(GEOMETRY))
 
 from grid.stl_to_gmsh.converter import inspect_msh4
+from tools.verification.implementation_events import (
+    ImplementationStageEvent,
+    refresh_implementation_event_directory,
+)
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from occ_surface_export import export_msh4_surface
 from rectangular_diffuser import build_occ_geo, load_config
@@ -53,58 +57,100 @@ def run_case(
     config_path: Path = DEFAULT_CONFIG,
     mesh_size: float | None = None,
 ) -> Path:
-    config_path = Path(config_path).expanduser().resolve()
-    config = load_config(config_path)
-    configured_size = config.get("discretization", {}).get("mesh_size", 0.15)
-    size = configured_size if mesh_size is None else mesh_size
-    if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size) or size <= 0:
-        raise ValueError("mesh_size must be finite and positive")
-
-    executable = shutil.which(gmsh) or gmsh
+    # Initialize evidence before loading configuration or resolving Gmsh. A
+    # preflight failure must still leave a complete START/FAIL lifecycle.
     case_root = Path(case_directory).expanduser().resolve()
-    events_directory = case_root / "events"
-    events_directory.mkdir(parents=True, exist_ok=True)
+    events_directory = refresh_implementation_event_directory(case_root / "events")
+    implementation_id = (
+        "stl_to_gmsh.variable_section_duct.rectangular_straight_diffuser."
+        "occ_to_stl.python"
+    )
+
+    def record_stage(stage_id: str, module: str):
+        return ImplementationStageEvent(
+            events_directory / f"{stage_id}.events.jsonl",
+            stage_id,
+            language="python",
+            implementation_id=implementation_id,
+            module=module,
+            mode="PYTHON",
+        )
+
     input_dir, results_dir = case_root / "input", case_root / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
+
+    with record_stage("implementation_preflight", "rectangular_diffuser.occ_to_stl.preflight"):
+        config_path = Path(config_path).expanduser().resolve()
+        config = load_config(config_path)
+        configured_size = config.get("discretization", {}).get("mesh_size", 0.15)
+        size = configured_size if mesh_size is None else mesh_size
+        if (isinstance(size, bool) or not isinstance(size, (int, float))
+                or not math.isfinite(size) or size <= 0):
+            raise ValueError("mesh_size must be finite and positive")
+        executable = shutil.which(gmsh) or gmsh
+        if not executable:
+            raise ValueError("Gmsh executable is required")
+
     geo = input_dir / "rectangular_straight_diffuser_occ_to_stl.geo"
     surface_mesh = input_dir / "rectangular_straight_diffuser_occ_surface.msh"
     stl = input_dir / "rectangular_straight_diffuser_occ.stl"
     volume_mesh = results_dir / "rectangular_straight_diffuser.msh"
     route_report_path = results_dir / "rectangular_straight_diffuser.route-report.json"
 
-    geo.write_text(build_occ_geo(config, float(size), msh_version=4.1), encoding="utf-8")
     for stale in (
-        surface_mesh, stl, stl.with_suffix(".geometry.json"),
+        geo, surface_mesh, stl, stl.with_suffix(".geometry.json"),
         input_dir / "region_manifest.json", volume_mesh,
         volume_mesh.with_suffix(".geo"), volume_mesh.with_suffix(".report.json"),
         route_report_path,
     ):
         stale.unlink(missing_ok=True)
-    command = [executable, str(geo), "-2", "-format", "msh4", "-o", str(surface_mesh)]
-    try:
-        surface_result = subprocess.run(command, check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as error:
-        detail = error.stderr or error.stdout or str(error)
-        raise RuntimeError(f"OCC surface meshing failed: {detail[-5000:]}") from error
-    if not surface_mesh.is_file() or surface_mesh.stat().st_size == 0:
-        raise RuntimeError("Gmsh did not create a non-empty OCC surface MSH4 file")
 
-    export_report = export_msh4_surface(
-        surface_mesh,
-        stl,
-        asset_id=f"geometry.variable_section_duct.{config['id']}",
-        geometry_name="rectangular_straight_diffuser",
-        configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
-    )
-    volume_report = generate_volume_mesh(stl, volume_mesh, executable, float(size), float(size))
-    if volume_report.get("validated") is not True:
-        raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
-    summary = validate_mesh(volume_mesh)
+    with record_stage("occ_geometry_generation", "rectangular_diffuser.build_occ_geo"):
+        geo.write_text(
+            build_occ_geo(config, float(size), msh_version=4.1),
+            encoding="utf-8",
+            newline="\\n",
+        )
+
+    command = [executable, str(geo), "-2", "-format", "msh4", "-o", str(surface_mesh)]
+    with record_stage("surface_mesh_generation", "gmsh.occ_surface"):
+        try:
+            surface_result = subprocess.run(
+                command, check=True, capture_output=True, text=True, timeout=120
+            )
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr or error.stdout or str(error)
+            raise RuntimeError(f"OCC surface meshing failed: {detail[-5000:]}") from error
+        if not surface_mesh.is_file() or surface_mesh.stat().st_size == 0:
+            raise RuntimeError("Gmsh did not create a non-empty OCC surface MSH4 file")
+
+    with record_stage("surface_stl_export", "occ_surface_export.export_msh4_surface"):
+        export_report = export_msh4_surface(
+            surface_mesh,
+            stl,
+            asset_id=f"geometry.variable_section_duct.{config['id']}",
+            geometry_name="rectangular_straight_diffuser",
+            configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
+        )
+
+    with record_stage("volume_mesh_generation", "grid.stl_to_gmsh.generate_volume_mesh"):
+        volume_report = generate_volume_mesh(
+            stl, volume_mesh, executable, float(size), float(size)
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
+
+    with record_stage("mesh_validation", "grid.stl_to_gmsh.converter.inspect_msh4"):
+        summary = validate_mesh(volume_mesh)
+
     report = {
         "schema": "oneflow.rectangular-straight-diffuser.route-validation",
         "version": 1,
         "route": "occ_to_stl",
+        "implementation_mode": "PYTHON",
+        "implementation": "python_occ_geometry_and_python_surface_and_volume_pipeline",
+        "implementation_id": implementation_id,
         "geometry_source": "configuration-driven OpenCASCADE solid exported as named-region STL",
         "configuration_file": str(config_path),
         "configuration_id": config["id"],
@@ -120,8 +166,9 @@ def run_case(
         "mesh_summary": summary,
         "validated": True,
     }
-    route_report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
-                                 encoding="utf-8")
+    route_report_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+    )
     print(f"PASS: straight rectangular diffuser OCC-to-STL route validated: {volume_mesh}", flush=True)
     return volume_mesh
 
