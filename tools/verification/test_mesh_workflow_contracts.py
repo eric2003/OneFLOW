@@ -131,8 +131,7 @@ class MeshWorkflowContractTest(unittest.TestCase):
                 )
                 expected_status = "Implemented" if implemented else "Not Implemented"
                 expected_verification = (
-                    "Verified" if implementation_id == "native_cpp_geometry" and generic_cut
-                    else "Not Verified" if implementation_id == "hybrid" and generic_cut
+                    "Verified" if implementation_id in {"native_cpp_geometry", "hybrid"} and generic_cut
                     else "Not Applicable"
                 )
                 self.assertEqual(
@@ -149,7 +148,11 @@ class MeshWorkflowContractTest(unittest.TestCase):
                         "--geometry-executable",
                     )
                     self.assertIn(
-                        "https://github.com/eric2003/OneFLOW/actions/runs/53262796324",
+                        "https://github.com/eric2003/OneFLOW/actions/runs/53267355969",
+                        implementation["verification_evidence"],
+                    )
+                    self.assertIn(
+                        "https://github.com/eric2003/OneFLOW/actions/runs/53267355888",
                         implementation["verification_evidence"],
                     )
 
@@ -161,7 +164,7 @@ class MeshWorkflowContractTest(unittest.TestCase):
             )
         }
         self.assertIn("hybrid", options)
-        self.assertIn("Not Verified", options["hybrid"])
+        self.assertIn("Verified", options["hybrid"])
         self.assertNotIn("Not Implemented", options["hybrid"])
         occ_native_case = next(
             item for item in routes if item.get("geometry_source") == "occ_native"

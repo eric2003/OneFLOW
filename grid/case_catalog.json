@@ -5248,11 +5248,13 @@
               "cpp"
             ],
             "implementation_status": "Implemented",
-            "verification_status": "Not Verified",
+            "verification_status": "Verified",
             "verification_evidence": [
-              "https://github.com/eric2003/OneFLOW/actions/runs/53262796324"
+              "https://github.com/eric2003/OneFLOW/actions/runs/53267355969",
+              "https://github.com/eric2003/OneFLOW/actions/runs/53267355932",
+              "https://github.com/eric2003/OneFLOW/actions/runs/53267355888"
             ],
-            "verification_reason": "The direct Hybrid runner passed dividing and combining dual-CORE parity, event-evidence, and MSH 4.1 integration on Windows (Actions run 53262796324). GUI-selected Hybrid dispatch is being verified by the follow-up integration gate.",
+            "verification_reason": "GUI shared-dispatch integration passed on Windows and Linux for both dividing and combining flows. Both COREs executed; semantic region manifests and surface geometry matched; all expected surface artifacts, implementation event evidence, and MSH 4.1 triangle/tetrahedron physical groups were verified. Catalog and Mesh-to-CFD workflow contract tests also passed.",
             "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/hybrid/run_case.py",
             "geometry_executable_argument": "--geometry-executable"
           },

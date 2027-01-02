@@ -732,6 +732,7 @@ jobs:
           entry = next(item for item in _catalog(root)["cases"] if item["id"] == case_id)
           hybrid = next(item for item in entry["execution"]["implementations"] if item["id"] == "hybrid")
           assert hybrid["implementation_status"] == "Implemented", hybrid
+          assert hybrid["verification_status"] == "Verified", hybrid
           assert hybrid["script"].endswith("/generic_planar_cut/hybrid/run_case.py"), hybrid
           assert hybrid["geometry_executable_argument"] == "--geometry-executable", hybrid
 
