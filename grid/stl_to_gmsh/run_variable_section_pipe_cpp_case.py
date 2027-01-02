@@ -448,11 +448,17 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
         "route": route,
         "implementation_mode": effective_mode,
         "implementation": (
-            "hybrid_cpp_geometry_and_python_volume_pipeline"
+            "hybrid_reference_with_native_cpp_stages"
             if effective_mode == "HYBRID"
             else "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
             if route == "manual_stl" and native_cpp_volume_mesh
-            else "native_cpp_geometry_kernel_and_shared_cpp_cut_kernel"
+            else "native_cpp_occ_geometry_and_gmsh_volume_pipeline"
+            if route == "occ_native"
+            else "native_cpp_occ_surface_export_and_native_cpp_stl_volume_pipeline"
+            if route == "occ_to_stl" and native_cpp_volume_mesh
+            else "native_cpp_geometry_cut_and_native_cpp_stl_volume_pipeline"
+            if route == "generic_planar_cut" and native_cpp_volume_mesh
+            else "cpp_geometry_with_python_core_stages"
         ),
         "geometry_executable": str(executable),
         "case_directory": str(workspace),
@@ -464,7 +470,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
         "python_reference_parity": parity,
         "volume_mesh_report": str(
             mesh.with_suffix(".volume-mesh.report.json")
-            if route == "manual_stl" and native_cpp_volume_mesh
+            if native_summary is not None
             else mesh.with_suffix(".report.json")
         ) if volume_report else None,
         "mesh_file": str(mesh),
