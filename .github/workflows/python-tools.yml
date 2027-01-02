@@ -721,13 +721,33 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          expected_executable="${ONEFLOW_GEOMETRY_EXECUTABLE:?native geometry CLI was not built}"
-          for flow in dividing combining; do
-            workspace="$RUNNER_TEMP/crawford_y_junction_hybrid_$flow"
-            python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/hybrid/run_case.py \
-              --case-directory "$workspace" --gmsh gmsh --flow-configuration "$flow" \
-              --geometry-executable "$expected_executable" --timeout-seconds 60
-          done
+          python - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+          from tools.oneflow_gui.mesh_validation import _catalog, _mesh_case_command
+
+          root = Path.cwd()
+          case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut"
+          entry = next(item for item in _catalog(root)["cases"] if item["id"] == case_id)
+          hybrid = next(item for item in entry["execution"]["implementations"] if item["id"] == "hybrid")
+          assert hybrid["implementation_status"] == "Implemented", hybrid
+          assert hybrid["script"].endswith("/generic_planar_cut/hybrid/run_case.py"), hybrid
+          assert hybrid["geometry_executable_argument"] == "--geometry-executable", hybrid
+
+          for flow in ("dividing", "combining"):
+              workspace = Path(os.environ["RUNNER_TEMP"]) / f"crawford_y_junction_hybrid_{flow}"
+              command = _mesh_case_command(
+                  root, entry, Path("OneFLOW.exe"), Path("gmsh"), workspace,
+                  operating_mode=flow, implementation_id="hybrid",
+              )
+              assert Path(command[1]).resolve() == (root / hybrid["script"]).resolve(), command
+              assert "--geometry-executable" in command, command
+              assert "--flow-configuration" in command, command
+              assert command[command.index("--flow-configuration") + 1] == flow, command
+              print(f"GUI Hybrid dispatch ({flow}): {' '.join(command)}", flush=True)
+              subprocess.run(command, cwd=root, check=True, timeout=840)
+          PY
           python - <<'PY'
           import json
           import os

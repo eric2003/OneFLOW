@@ -5240,16 +5240,21 @@
           },
           {
             "id": "hybrid",
-            "label": "Hybrid (Not Implemented)",
+            "label": "Hybrid (C++ & Python)",
             "kind": "hybrid",
             "workspace_component": "hybrid",
-            "reason": "The native C++ cut core is available, but the Hybrid route still lacks a runnable workflow that executes both Python and C++ cores on identical Y-junction inputs and verifies cut-surface and port-topology parity before volume meshing.",
             "work_languages": [
               "python",
               "cpp"
             ],
-            "implementation_status": "Not Implemented",
-            "verification_status": "Not Applicable"
+            "implementation_status": "Implemented",
+            "verification_status": "Not Verified",
+            "verification_evidence": [
+              "https://github.com/eric2003/OneFLOW/actions/runs/53262796324"
+            ],
+            "verification_reason": "The direct Hybrid runner passed dividing and combining dual-CORE parity, event-evidence, and MSH 4.1 integration on Windows (Actions run 53262796324). GUI-selected Hybrid dispatch is being verified by the follow-up integration gate.",
+            "script": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable"
           },
           {
             "id": "native_cpp_geometry",

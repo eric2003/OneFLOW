@@ -11,6 +11,7 @@ from tools.oneflow_gui.mesh_validation import (
     _mesh_validation_stage_results,
     build_mesh_validation_cases,
     mesh_case_groups,
+    mesh_case_implementation_options,
     mesh_case_lifecycle_summary,
 )
 from tools.oneflow_gui.workflow_graph_runner import (
@@ -123,16 +124,15 @@ class MeshWorkflowContractTest(unittest.TestCase):
             )
             for implementation_id in ("hybrid", "native_cpp_geometry"):
                 implementation = by_id[implementation_id]
-                cpp_generic_cut_is_implemented = (
-                    implementation_id == "native_cpp_geometry"
-                    and route.get("geometry_source") == "generic_planar_cut"
+                generic_cut = route.get("geometry_source") == "generic_planar_cut"
+                implemented = (
+                    (implementation_id == "native_cpp_geometry" and generic_cut)
+                    or (implementation_id == "hybrid" and generic_cut)
                 )
-                expected_status = (
-                    "Implemented" if cpp_generic_cut_is_implemented else "Not Implemented"
-                )
+                expected_status = "Implemented" if implemented else "Not Implemented"
                 expected_verification = (
-                    "Verified"
-                    if cpp_generic_cut_is_implemented
+                    "Verified" if implementation_id == "native_cpp_geometry" and generic_cut
+                    else "Not Verified" if implementation_id == "hybrid" and generic_cut
                     else "Not Applicable"
                 )
                 self.assertEqual(
@@ -141,10 +141,38 @@ class MeshWorkflowContractTest(unittest.TestCase):
                 self.assertEqual(
                     implementation["verification_status"], expected_verification
                 )
-                self.assertEqual(
-                    bool(implementation.get("script")), cpp_generic_cut_is_implemented
-                )
+                self.assertEqual(bool(implementation.get("script")), implemented)
                 self.assertFalse(implementation.get("command"))
+                if implementation_id == "hybrid" and generic_cut:
+                    self.assertEqual(
+                        implementation["geometry_executable_argument"],
+                        "--geometry-executable",
+                    )
+                    self.assertIn(
+                        "https://github.com/eric2003/OneFLOW/actions/runs/53262796324",
+                        implementation["verification_evidence"],
+                    )
+
+        generic_case = next(item for item in routes if item.get("geometry_source") == "generic_planar_cut")
+        options = {
+            identifier: label
+            for identifier, label, _default in mesh_case_implementation_options(
+                REPOSITORY_ROOT, generic_case["id"]
+            )
+        }
+        self.assertIn("hybrid", options)
+        self.assertIn("Not Verified", options["hybrid"])
+        self.assertNotIn("Not Implemented", options["hybrid"])
+        self.assertNotIn(
+            "hybrid",
+            {
+                identifier
+                for identifier, _label, _default in mesh_case_implementation_options(
+                    REPOSITORY_ROOT,
+                    next(item for item in routes if item.get("geometry_source") == "occ_native")["id"],
+                )
+            },
+        )
 
     def test_crawford_manual_stl_uses_shared_graph_for_both_flow_roles(self):
         case_id = next(
