@@ -307,7 +307,8 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             'elif route == "occ_to_stl":', 1
         )[0]
         self.assertIn('"mesh-volume"', occ_branch)
-        self.assertIn('record_stage("volume_mesh_generation", "cpp"', occ_branch)
+        self.assertIn('"--stage-id", "volume_mesh_generation"', occ_branch)
+        self.assertIn('"--implementation-id", implementation_id', occ_branch)
         self.assertNotIn('record_stage("volume_mesh_generation", "python"', occ_branch)
 
     def test_occ_native_cpp_route_runs_native_volume_pipeline_when_available(self):
