@@ -3839,7 +3839,7 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ (migration in progress)",
+            "label": "Native C++ (runtime pending)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
@@ -3934,7 +3934,7 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ (migration in progress)",
+            "label": "Native C++ (runtime pending)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
@@ -4120,7 +4120,7 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ (migration in progress)",
+            "label": "Native C++ (runtime pending)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
