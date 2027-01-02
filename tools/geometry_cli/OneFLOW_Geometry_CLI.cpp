@@ -497,7 +497,10 @@ int run_occ_geo(int argc, char** argv, std::string geometry) {
 int run_cut(int argc, char** argv) {
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
+  std::filesystem::path implementationEvents;
   ONEFLOW::StlSurfaceCutOptions options;
+  std::string implementationId = "generic_planar_cut.cpp";
+  std::string stageId = "surface_cut";
   std::string units = "m";
   bool haveInletPoint = false, haveInletNormal = false;
   bool haveOutletPoint = false, haveOutletNormal = false;
@@ -520,6 +523,9 @@ int run_cut(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--events") implementationEvents = value();
+    else if (option == "--implementation-id") implementationId = value();
+    else if (option == "--stage-id") stageId = value();
     else if (option == "--export-request") { /* retained legacy no-op flag */ }
     else if (option == "--inlet-point") {
       options.inlet.point = readVector(i, option); haveInletPoint = true;
@@ -559,6 +565,15 @@ int run_cut(int argc, char** argv) {
 
   input = std::filesystem::absolute(input);
   outputDirectory = std::filesystem::absolute(outputDirectory);
+  if (!implementationEvents.empty())
+    implementationEvents = std::filesystem::absolute(implementationEvents);
+  if (implementationId.empty() || stageId.empty())
+    throw std::invalid_argument("cut implementation and stage IDs must not be empty");
+  std::optional<ImplementationStageScope> implementationStage;
+  if (!implementationEvents.empty())
+    implementationStage.emplace(
+        implementationEvents, stageId, "Native C++ two-plane STL cutting started.",
+        nullptr, implementationId);
   const auto root = find_repository_root();
   const auto target = std::filesystem::weakly_canonical(outputDirectory);
   const auto relative = target.lexically_relative(root);
@@ -604,6 +619,9 @@ int run_cut(int argc, char** argv) {
               {"omitted", false}, {"region", "outflow"}}}}}};
   const auto exported = ONEFLOW::ExportStlCutResult(
       source, request, result, exportOptions);
+  if (implementationStage)
+    implementationStage->Complete(
+        "PASS", "Native C++ two-plane STL cutting and export completed.");
   std::cout << "PASS: generic circular cut wrote " << exported.closedSurfaceFile
             << " (" << result.closedSurface.triangles.size() << " triangles)\n";
   return 0;
