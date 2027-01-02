@@ -83,10 +83,43 @@ def _compare_cut_results(python_root: Path, cpp_root: Path, flow: str) -> dict[s
 
         return without_checksums(manifest)
 
-    if _canonical(manifest_semantics(py_manifest)) != _canonical(manifest_semantics(cpp_manifest)):
+    py_semantics = manifest_semantics(py_manifest)
+    cpp_semantics = manifest_semantics(cpp_manifest)
+    if _canonical(py_semantics) != _canonical(cpp_semantics):
+        differences: list[str] = []
+
+        def collect_differences(left: Any, right: Any, path: str = "$") -> None:
+            if len(differences) >= 20:
+                return
+            if isinstance(left, dict) and isinstance(right, dict):
+                for key in sorted(set(left) | set(right)):
+                    if key not in left:
+                        differences.append(f"{path}.{key}: Python=<missing>, C++={right[key]!r}")
+                    elif key not in right:
+                        differences.append(f"{path}.{key}: Python={left[key]!r}, C++=<missing>")
+                    else:
+                        collect_differences(left[key], right[key], f"{path}.{key}")
+                    if len(differences) >= 20:
+                        return
+            elif isinstance(left, list) and isinstance(right, list):
+                if len(left) != len(right):
+                    differences.append(f"{path}.length: Python={len(left)}, C++={len(right)}")
+                for index, (left_item, right_item) in enumerate(zip(left, right)):
+                    collect_differences(left_item, right_item, f"{path}[{index}]")
+                    if len(differences) >= 20:
+                        return
+            elif left != right:
+                left_text = repr(left)
+                right_text = repr(right)
+                differences.append(
+                    f"{path}: Python={left_text[:240]}, C++={right_text[:240]}"
+                )
+
+        collect_differences(py_semantics, cpp_semantics)
+        detail = "; ".join(differences) or "difference could not be localized"
         raise RuntimeError(
             "Python/C++ region manifest semantics differ after excluding "
-            "serialization-specific SHA-256 values"
+            f"serialization-specific SHA-256 values; first differences: {detail}"
         )
 
     py_report = _json(py_cut / "cut_report.json")
