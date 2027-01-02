@@ -92,6 +92,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             report = scan_implementation_logs(root)
             implementation = report["implementations"][0]
             self.assertEqual(implementation["classification"], "C++")
+            self.assertEqual(implementation["implementation_mode"], "CPP")
             self.assertEqual(implementation["languages"], ["cpp"])
             orchestration = inspect_event_file(orchestration_path)
             self.assertEqual(orchestration["languages"], [])
@@ -102,6 +103,26 @@ class ImplementationDetectionTest(unittest.TestCase):
             ]
             self.assertTrue(all(record["mode"] == "CPP" for record in records))
             self.assertTrue(all(record["role"] == "orchestration" for record in records))
+
+    def test_conflicting_implementation_modes_are_invalid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            records = []
+            for event_kind, status, mode in (
+                ("stage_start", "RUNNING", "CPP"),
+                ("stage_end", "PASS", "HYBRID"),
+            ):
+                record = event("cpp", status=status)
+                record.update({"event": event_kind, "mode": mode})
+                records.append(record)
+            path.write_text(
+                "".join(json.dumps(record) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            report = inspect_event_file(path)
+            self.assertEqual(report["status"], "INVALID")
+            self.assertTrue(any("conflicting implementation mode" in issue
+                                for issue in report["issues"]))
 
     def test_python_stage_event_writer_records_failure_as_closed_lifecycle(self):
         with tempfile.TemporaryDirectory() as temporary:
