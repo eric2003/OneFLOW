@@ -149,14 +149,6 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
     if units not in {"m", "mm", "cm", "in"}:
         raise ValueError("units must be one of m, mm, cm, in")
     selected = {**DEFAULT_PARAMETERS, **(parameters or {})}
-    if implementation_mode != "CPP" and not native_cpp_volume_mesh:
-        # The CPP-target Manual STL path delegates parameter validation and
-        # geometry construction to the native CLI. Keep Python geometry
-        # calculations only on the reference/shared Python path.
-        build_stations = _geometry_module.build_stations
-        build_stations(**selected)
-        analytic_volume(selected)
-
     workspace = case_directory.expanduser().resolve()
     input_dir, results_dir = workspace / "input", workspace / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
@@ -189,6 +181,14 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
         executable = (executable or discover_geometry_executable()).expanduser().resolve()
         if not executable.is_file():
             raise FileNotFoundError(executable)
+    if effective_mode != "CPP" and not native_cpp_volume_mesh:
+        with record_stage(
+            "python_geometry_reference_validation", "python",
+            "variable_section_diffuser.geometry.build_stations",
+        ):
+            build_stations = _geometry_module.build_stations
+            build_stations(**selected)
+            analytic_volume(selected)
     gmsh_executable = shutil.which(gmsh) or gmsh
 
     mesh = results_dir / "diffuser.msh"
