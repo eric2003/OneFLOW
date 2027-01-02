@@ -98,25 +98,9 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     if not gmsh:
         raise ValueError("Gmsh executable is required")
     case_directory = case_directory.expanduser().resolve()
-    config_path = config_path.expanduser().resolve()
-    if not config_path.is_file():
-        raise FileNotFoundError(config_path)
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    configured_mesh_size = config.get("discretization", {}).get("mesh_size", 0.005)
-    effective_mesh_size = configured_mesh_size if mesh_size is None else mesh_size
-    if (isinstance(effective_mesh_size, bool) or
-            not isinstance(effective_mesh_size, (int, float)) or
-            not math.isfinite(effective_mesh_size) or effective_mesh_size <= 0):
-        raise ValueError("mesh_size must be finite and positive")
-
-    # The workflow engine owns the run directory and passes its stage directory
-    # here. Never create a second, route-specific workspace behind its back.
+    # Establish the event sink before any fallible configuration or executable
+    # discovery work, so a failed CPP invocation still leaves a truthful log.
     workspace = case_directory
-    input_dir, results_dir = workspace / "input", workspace / "results"
-    input_dir.mkdir(parents=True, exist_ok=True)
-    results_dir.mkdir(parents=True, exist_ok=True)
-    # Every implementation workspace gets the same execution log contract.
-    # Stage producers decide which language/module owns each real operation.
     events_directory = refresh_implementation_event_directory(workspace / "events")
     effective_mode = implementation_mode or (
         "CPP" if native_cpp_volume_mesh else "HYBRID"
@@ -127,9 +111,6 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     )
 
     def record_stage(stage_id: str, language: str, module: str):
-        if events_directory is None:
-            from contextlib import nullcontext
-            return nullcontext()
         return ImplementationStageEvent(
             events_directory / f"{stage_id}.events.jsonl",
             stage_id,
@@ -138,10 +119,25 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             module=module,
             mode=effective_mode,
         )
-    runtime_config = _write_runtime_config(config, input_dir, float(effective_mesh_size))
-    executable = (executable or discover_geometry_executable()).expanduser().resolve()
-    if not executable.is_file():
-        raise FileNotFoundError(executable)
+
+    input_dir, results_dir = workspace / "input", workspace / "results"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    config_path = config_path.expanduser().resolve()
+    with record_stage("implementation_preflight", "cpp", "rectangular_diffuser.cpp_runner"):
+        if not config_path.is_file():
+            raise FileNotFoundError(config_path)
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        configured_mesh_size = config.get("discretization", {}).get("mesh_size", 0.005)
+        effective_mesh_size = configured_mesh_size if mesh_size is None else mesh_size
+        if (isinstance(effective_mesh_size, bool) or
+                not isinstance(effective_mesh_size, (int, float)) or
+                not math.isfinite(effective_mesh_size) or effective_mesh_size <= 0):
+            raise ValueError("mesh_size must be finite and positive")
+        runtime_config = _write_runtime_config(config, input_dir, float(effective_mesh_size))
+        executable = (executable or discover_geometry_executable()).expanduser().resolve()
+        if not executable.is_file():
+            raise FileNotFoundError(executable)
 
     mesh = results_dir / "rectangular_straight_diffuser.msh"
     report_path = results_dir / "rectangular_straight_diffuser.cpp-route-report.json"
