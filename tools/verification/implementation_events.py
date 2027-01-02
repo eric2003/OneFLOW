@@ -52,7 +52,7 @@ class ImplementationStageEvent(AbstractContextManager):
         if not isinstance(module, str) or not module.strip():
             raise ValueError("module must be a non-empty Python module name")
         self.module = module
-        if role not in {"core", "orchestration", "dependency"}:
+        if role not in {"core", "orchestration", "verification", "dependency"}:
             raise ValueError(f"unsupported implementation role: {role}")
         self.role = role
         if mode is not None and mode not in {"PYTHON", "HYBRID", "CPP"}:
