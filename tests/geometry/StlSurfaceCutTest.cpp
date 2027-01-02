@@ -935,6 +935,14 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
     EXPECT_TRUE(report.at("topology").at("is_closed_genus_zero_shell").get<bool>());
     EXPECT_TRUE(report.at("topology").at("has_consistent_outward_orientation").get<bool>());
     EXPECT_EQ(report.at("plane_count"), 2u);
+    ASSERT_TRUE(report.at("cutting_planes").is_object());
+    ASSERT_EQ(report.at("cutting_planes").size(), 2u);
+    EXPECT_EQ(report.at("cutting_planes").at("inlet").at("point"),
+              nlohmann::json({0.2, 0.0, 0.0}));
+    EXPECT_EQ(report.at("cutting_planes").at("outlet").at("point"),
+              nlohmann::json({0.6, 0.0, 0.0}));
+    EXPECT_EQ(report.at("cutting_planes").at("inlet").at("keep_positive"), true);
+    EXPECT_EQ(report.at("cutting_planes").at("outlet").at("keep_positive"), false);
     EXPECT_EQ(report.at("case_metadata_marker"), "preserved");
 
     EXPECT_TRUE(std::filesystem::is_regular_file(output / "wall.stl"));
