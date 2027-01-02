@@ -3832,8 +3832,7 @@
             "compiler_standard": "c++20",
             "workspace_component": "hybrid",
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed"
@@ -3928,8 +3927,7 @@
             "compiler_standard": "c++20",
             "workspace_component": "hybrid",
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed"
@@ -4115,8 +4113,7 @@
             "compiler_standard": "c++20",
             "workspace_component": "hybrid",
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
             "implementation_status": "Implemented",
             "verification_status": "Not Assessed"
