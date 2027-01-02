@@ -1763,6 +1763,28 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 / "automatic_tetrahedra" / "inlet_outlet" / "python",
             )
 
+    def test_crawford_y_junction_hybrid_is_exposed_as_a_verified_gui_choice(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut"
+        options = mesh_case_implementation_options(repository_root, case_id)
+        self.assertIn(
+            ("hybrid", "Hybrid (C++ & Python) (Verified)", False),
+            options,
+        )
+        catalog_entry = next(
+            item for item in _catalog(repository_root)["cases"]
+            if item["id"] == case_id
+        )
+        hybrid = next(
+            item for item in catalog_entry["execution"]["implementations"]
+            if item["id"] == "hybrid"
+        )
+        self.assertEqual(hybrid["kind"], "hybrid")
+        self.assertEqual(hybrid["workspace_component"], "hybrid")
+        self.assertEqual(hybrid["implementation_status"], "Implemented")
+        self.assertEqual(hybrid["verification_status"], "Verified")
+        self.assertTrue((repository_root / hybrid["script"]).is_file())
+
     def test_geometry_producer_choices_and_case_registration_are_catalog_driven(self):
         from tools.oneflow_gui.mesh_validation import _catalog
 
