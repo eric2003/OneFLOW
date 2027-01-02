@@ -3945,7 +3945,7 @@
               "cpp",
               "python"
             ],
-            "notes": "C++ provides the native geometry algorithm, while Python still performs route-level mesh processing and validation. The current implementation kind remains Hybrid until all substantive Python processing is replaced by C++.",
+            "notes": "Native C++ owns OCC geometry generation, Gmsh surface meshing, named-surface export, and STL volume meshing. Python is limited to preflight and CLI orchestration; runtime acceptance evidence is pending.",
             "target_kind": "cpp",
             "migration": {
               "status": "in_progress"
