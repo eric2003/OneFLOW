@@ -1,4 +1,4 @@
-"""Append-only runtime implementation-stage events shared by core Python routes."""
+"""Append-only runtime implementation-stage events shared by route runners."""
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
