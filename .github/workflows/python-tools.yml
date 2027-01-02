@@ -713,6 +713,66 @@ jobs:
                   flush=True,
               )
           PY
+      - name: Run Crawford Y-junction Hybrid dual-CORE integration
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          expected_executable="${ONEFLOW_GEOMETRY_EXECUTABLE:?native geometry CLI was not built}"
+          for flow in dividing combining; do
+            workspace="$RUNNER_TEMP/crawford_y_junction_hybrid_$flow"
+            python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/generic_planar_cut/hybrid/run_case.py \
+              --case-directory "$workspace" --gmsh gmsh --flow-configuration "$flow" \
+              --geometry-executable "$expected_executable" --timeout-seconds 60
+          done
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from tools.verification.implementation_detection import scan_implementation_logs
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          expected_roles = {
+              "dividing": {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
+              "combining": {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
+          }
+          for flow, roles in expected_roles.items():
+              workspace = root / f"crawford_y_junction_hybrid_{flow}"
+              stem = f"crawford_2005_y_junction_{flow}.generic_planar_cut"
+              report = json.loads((workspace / "results" / f"{stem}.route-report.json").read_text(encoding="utf-8"))
+              assert report["validated"] is True, report
+              assert report["implementation"] == "hybrid", report
+              assert report["implementation_id"] == "pipe_y_junction.crawford_2005.generic_planar_cut.hybrid", report
+              assert report["flow_configuration"] == flow, report
+              assert report["port_boundary_roles"] == roles, report
+              parity = report["hybrid_core_parity"]
+              assert parity["region_manifest_equal"] is True, parity
+              assert parity["surface_geometry_equal"] is True, parity
+              assert parity["source_stl_sha256"] and parity["plane_request_sha256"], parity
+              assert len(parity["surface_files_compared"]) == 4, parity
+              summary = report["mesh_summary"]
+              assert str(summary["format"]).startswith("4.1"), summary
+              assert int(summary["triangle_elements"]) > 0 and int(summary["tetrahedron_elements"]) > 0, summary
+              groups = {(int(item["dimension"]), item["name"]) for item in summary["physical_groups"]}
+              expected_groups = {(2, "wall"), (3, "fluid_domain")} | {
+                  (2, f"{port}_{role}") for port, role in roles.items()
+              }
+              assert groups == expected_groups, (groups, expected_groups)
+              evidence = scan_implementation_logs(workspace / "hybrid")
+              assert evidence["status"] == "PASS", evidence
+              assert len(evidence["implementations"]) == 1, evidence
+              implementation = evidence["implementations"][0]
+              assert implementation["classification"] == "Hybrid", implementation
+              assert implementation["languages"] == ["cpp", "python"], implementation
+              assert implementation["implementation_ids"] == [
+                  "pipe_y_junction.crawford_2005.generic_planar_cut.hybrid"
+              ], implementation
+              assert implementation["observed_stages"] == ["surface_cut"], implementation
+              print(f"PASS: Crawford {flow} Hybrid dual-CORE parity, event evidence, and MSH 4.1 mesh verified.")
+          PY
       - name: Report Gmsh integration tests skipped because Linux runtime dependencies are unavailable
         if: runner.os == 'Linux' && steps.gmsh_runtime.outcome != 'success'
         shell: bash
