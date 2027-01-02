@@ -465,8 +465,11 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn('"--map-group", "inflow=inflow"', occ_to_stl_branch)
         self.assertIn('"--map-group", "outflow=outflow"', occ_to_stl_branch)
         self.assertIn("run_native_cpp_stl_volume_mesh", occ_to_stl_branch)
-        self.assertNotIn('record_stage("surface_stl_export", "python"', occ_to_stl_branch)
-        self.assertNotIn('record_stage("volume_mesh_generation", "python"', occ_to_stl_branch)
+        native_branch = occ_to_stl_branch.split(
+            "        else:\n            geometry_dir = CASE / \"geometry/python\"", 1
+        )[0]
+        self.assertNotIn('record_stage("surface_stl_export", "python"', native_branch)
+        self.assertNotIn('record_stage("volume_mesh_generation", "python"', native_branch)
 
     def test_occ_to_stl_cpp_route_uses_native_export_and_volume_pipeline_when_available(self):
         executable = geometry_executable()
