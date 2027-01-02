@@ -15,7 +15,7 @@ from typing import Any
 EVENT_SCHEMA = "oneflow.execution-stage-event"
 EVENT_VERSIONS = {1, 2}
 LANGUAGES = {"cpp", "python", "external", "unknown"}
-ROLES = {"core", "orchestration", "dependency"}
+ROLES = {"core", "orchestration", "verification", "dependency"}
 
 
 def inspect_event_file(path: Path) -> dict[str, Any]:
