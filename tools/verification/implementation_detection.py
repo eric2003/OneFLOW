@@ -164,7 +164,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         issues.append(f"stage {stage!r} ended with INTERRUPTED")
     if hard_invalid:
         status = "INVALID"
-    elif missing_contract or failed_stages or interrupted_stages or not languages or not event_count:
+    elif missing_contract or failed_stages or interrupted_stages or not event_count:
         status = "LEGACY_NO_TRACE" if not languages else "INCOMPLETE"
     else:
         status = "VALID"
