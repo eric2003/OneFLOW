@@ -95,6 +95,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             self.assertEqual(implementation["languages"], ["cpp"])
             orchestration = inspect_event_file(orchestration_path)
             self.assertEqual(orchestration["languages"], [])
+            self.assertEqual(orchestration["status"], "VALID")
             records = [
                 json.loads(line)
                 for line in orchestration_path.read_text(encoding="utf-8").splitlines()
