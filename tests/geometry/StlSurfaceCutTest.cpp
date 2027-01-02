@@ -1,6 +1,7 @@
 #include "StlSurfaceCut.h"
 #include "StlIndexedSurface.h"
 #include "StlSurfaceCutExport.h"
+#include "GeometryHash.h"
 #include "StlSurfaceRegionManifest.h"
 #include "PipeGeometryConstructors.h"
 #include "StlVertexWelding.h"
@@ -629,6 +630,7 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
     reportInput >> report;
     EXPECT_EQ(report.at("schema"), "oneflow.stl-surface-cut-report");
     EXPECT_EQ(report.at("version"), 1);
+    EXPECT_EQ(report.at("input_stl_sha256"), ONEFLOW::ComputeSha256(sourceBytes));
     EXPECT_EQ(report.at("plane_count"), 3u);
     EXPECT_TRUE(report.at("closed_surface_is_closed").get<bool>());
     EXPECT_TRUE(report.at("topology").at("is_closed_two_manifold").get<bool>());
@@ -907,7 +909,16 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
     } cleanup{output};
 
     ONEFLOW::StlCutExportOptions options;
+    std::filesystem::create_directories(output);
+    const auto sourcePath = output / "source.stl";
+    const std::string sourceBytes = "exact source STL bytes";
+    {
+        std::ofstream sourceInput(sourcePath, std::ios::binary);
+        ASSERT_TRUE(sourceInput.good());
+        sourceInput << sourceBytes;
+    }
     options.outputDirectory = output;
+    options.inputStl = sourcePath;
     options.operation = "stl_cut_export_test";
     options.regionFileNames = {
         {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
