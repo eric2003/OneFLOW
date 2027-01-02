@@ -604,6 +604,7 @@ jobs:
           executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI*' -print -quit)"
           test -n "$executable"
           export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
+          echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
           python -m unittest grid.tests.python.stl_to_gmsh.test_y_junction_cpp_native
           python -u grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/cpp/run_cpp_case.py --case-directory "$RUNNER_TEMP/crawford_y_junction_cpp" --gmsh gmsh --flow-configuration both --timeout-seconds 60
           python - <<'PY'
@@ -634,6 +635,83 @@ jobs:
               assert groups == expected_groups, (groups, expected_groups)
               assert all(int(item["element_count"]) > 0 for item in summary["physical_groups"]), summary
               print(f"PASS: native C++ Crawford {flow} MSH 4.1 and Physical Group contract verified.")
+          PY
+      - name: Run Crawford Y-junction Generic Planar Cut through GUI C++ selection
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          from tools.oneflow_gui.mesh_validation import _catalog, _mesh_case_command
+
+          root = Path.cwd()
+          case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut"
+          catalog = _catalog(root)
+          entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+          implementations = {
+              item["id"]: item
+              for item in entry["execution"]["implementations"]
+          }
+          cpp = implementations["native_cpp_geometry"]
+          assert cpp["implementation_status"] == "Implemented", cpp
+          assert cpp["verification_status"] == "Not Verified", cpp
+          assert cpp["script"].endswith("/generic_planar_cut/cpp/run_case.py"), cpp
+
+          expected_roles = {
+              "dividing": {"leg_1": "outflow", "leg_2": "outflow", "leg_3": "inflow"},
+              "combining": {"leg_1": "inflow", "leg_2": "inflow", "leg_3": "outflow"},
+          }
+          for flow, roles in expected_roles.items():
+              workspace = Path(os.environ["RUNNER_TEMP"]) / f"crawford-y-junction-gui-cpp-{flow}"
+              command = _mesh_case_command(
+                  root, entry, Path("OneFLOW.exe"), Path("gmsh"), workspace,
+                  operating_mode=flow, implementation_id="native_cpp_geometry",
+              )
+              assert Path(command[1]).resolve() == (root / cpp["script"]).resolve(), command
+              assert "--geometry-executable" in command, command
+              assert "--flow-configuration" in command, command
+              assert command[command.index("--flow-configuration") + 1] == flow, command
+              print(f"GUI C++ dispatch ({flow}): {' '.join(command)}", flush=True)
+              subprocess.run(command, cwd=root, check=True, timeout=840)
+
+              report_path = (
+                  workspace / "results"
+                  / f"crawford_2005_y_junction_{flow}.generic_planar_cut.route-report.json"
+              )
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              assert report["validated"] is True, report
+              assert report["implementation"] == "cpp", report
+              assert report["implementation_id"] == "pipe_y_junction.crawford_2005.generic_planar_cut.cpp", report
+              assert report["flow_configuration"] == flow, report
+              assert report["port_boundary_roles"] == roles, report
+              mesh = Path(report["mesh_file"])
+              assert mesh.is_file(), mesh
+              summary = report["mesh_summary"]
+              assert str(summary["format"]).startswith("4.1"), summary
+              assert int(summary["triangle_elements"]) > 0, summary
+              assert int(summary["tetrahedron_elements"]) > 0, summary
+              groups = {
+                  (int(item["dimension"]), item["name"])
+                  for item in summary["physical_groups"]
+              }
+              expected_groups = {(2, "wall"), (3, "fluid_domain")} | {
+                  (2, f"{port}_{role}") for port, role in roles.items()
+              }
+              assert groups == expected_groups, (groups, expected_groups)
+              assert all(int(item["element_count"]) > 0 for item in summary["physical_groups"]), summary
+              print(
+                  f"PASS: GUI-selected native C++ Crawford {flow} generated "
+                  "and validated MSH 4.1 with all port groups.",
+                  flush=True,
+              )
           PY
       - name: Report Gmsh integration tests skipped because Linux runtime dependencies are unavailable
         if: runner.os == 'Linux' && steps.gmsh_runtime.outcome != 'success'
