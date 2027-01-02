@@ -280,6 +280,10 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
             {"reason": f"CORE stage {stage} was interrupted"}
             for report in reports for stage in report.get("interrupted_stages", [])
         )
+        if "CPP" in all_modes and "python" in all_languages:
+            incomplete.append({
+                "reason": "CPP mode still has Python CORE stages; native C++ migration is partial"
+            })
         implementation_ids = {
             identifier for report in reports
             for identifier in report.get("implementation_ids", [])
