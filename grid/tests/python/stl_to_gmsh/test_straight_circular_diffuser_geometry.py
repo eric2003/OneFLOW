@@ -354,6 +354,19 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
 
     def test_cpp_adapters_declare_cpp_mode_and_native_core_ownership(self):
         routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        circular_cases = [
+            item for item in catalog["cases"]
+            if item.get("geometry_variant") == "straight_circular_diffuser"
+        ]
+        self.assertEqual({item["geometry_source"] for item in circular_cases}, set(routes))
+        for item in circular_cases:
+            cpp = next(
+                entry for entry in item["execution"]["implementations"]
+                if entry["id"] == "native_cpp_geometry"
+            )
+            self.assertEqual(cpp["implementation_status"], "Not Implemented", item["id"])
+            self.assertEqual(cpp["work_languages"], ["cpp"], item["id"])
         for route in routes:
             adapter = (
                 ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser"
