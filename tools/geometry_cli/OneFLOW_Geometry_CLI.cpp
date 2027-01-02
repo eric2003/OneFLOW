@@ -2869,7 +2869,7 @@ int run_rectangular_diffuser_occ_native_case(int argc, char** argv) {
         {"version", 1},
         {"route", "occ_native"},
         {"implementation_mode", "CPP"},
-        {"implementation", "native_cpp_preflight_occ_geometry_and_native_cpp_volume_pipeline"},
+        {"implementation", "native_cpp_occ_geometry_and_native_cpp_volume_pipeline"},
         {"implementation_id", implementationId},
         {"configuration_file", configPath.string()},
         {"geometry_file", geometryFile.string()},
