@@ -197,6 +197,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
     artifacts: dict[str, str] = {}
     commands: dict[str, list[str]] = {}
     parity: dict | None = None
+    cut_contract_evidence: dict | None = None
     volume_report: dict | None = None
     native_summary: dict | None = None
 
@@ -439,11 +440,13 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             cutter=cut_command,
             surface_validation=surface_validation_command,
         )
-        parity = {
+        cut_contract_evidence = {
             "blind_input_contract": True,
             "cut_planes": cut_report.get("cutting_planes"),
             "cut_counts": cut_report.get("counts"),
         }
+        if effective_mode == "HYBRID":
+            parity = cut_contract_evidence
 
     if native_summary is not None:
         summary = native_summary
@@ -480,6 +483,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
         "commands": commands,
         "artifacts": artifacts,
         "python_reference_parity": parity,
+        "cut_contract_evidence": cut_contract_evidence,
         "volume_mesh_report": str(
             mesh.with_suffix(".volume-mesh.report.json")
             if native_summary is not None
