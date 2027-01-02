@@ -14,6 +14,8 @@ from typing import Any
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[8]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 CASE_ROOT = Path(__file__).resolve().parents[3]
 PYTHON_RUNNER = CASE_ROOT / "automatic_tetrahedra" / "generic_planar_cut" / "python" / "run_case.py"
 CPP_RUNNER = CASE_ROOT / "automatic_tetrahedra" / "generic_planar_cut" / "cpp" / "run_case.py"

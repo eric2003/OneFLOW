@@ -131,7 +131,9 @@ class MeshWorkflowContractTest(unittest.TestCase):
                     "Implemented" if cpp_generic_cut_is_implemented else "Not Implemented"
                 )
                 expected_verification = (
-                    "Not Verified" if cpp_generic_cut_is_implemented else "Not Applicable"
+                    "Verified"
+                    if cpp_generic_cut_is_implemented
+                    else "Not Applicable"
                 )
                 self.assertEqual(
                     implementation["implementation_status"], expected_status
