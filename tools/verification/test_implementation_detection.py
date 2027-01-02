@@ -77,6 +77,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             event_dir = root / "route" / "cpp" / "events"
             cpp_path = event_dir / "native_core.events.jsonl"
             orchestration_path = event_dir / "runner.events.jsonl"
+            verification_path = event_dir / "verification.events.jsonl"
             with ImplementationStageEvent(
                 cpp_path, "volume_mesh_generation", language="cpp",
                 implementation_id="route.cpp", module="OneFLOW_Geometry_CLI",
@@ -89,6 +90,12 @@ class ImplementationDetectionTest(unittest.TestCase):
                 mode="CPP", role="orchestration",
             ):
                 pass
+            with ImplementationStageEvent(
+                verification_path, "mesh_validation", language="python",
+                implementation_id="route.cpp", module="route.mesh_validation",
+                mode="CPP", role="verification",
+            ):
+                pass
             report = scan_implementation_logs(root)
             implementation = report["implementations"][0]
             self.assertEqual(implementation["classification"], "C++")
@@ -98,6 +105,9 @@ class ImplementationDetectionTest(unittest.TestCase):
             orchestration = inspect_event_file(orchestration_path)
             self.assertEqual(orchestration["languages"], [])
             self.assertEqual(orchestration["status"], "VALID")
+            verification = inspect_event_file(verification_path)
+            self.assertEqual(verification["status"], "VALID")
+            self.assertEqual(verification["languages"], [])
             records = [
                 json.loads(line)
                 for line in orchestration_path.read_text(encoding="utf-8").splitlines()
