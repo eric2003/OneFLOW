@@ -23,6 +23,10 @@ from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_import.reader import read_stl
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from tools.verification.implementation_events import (
+    ImplementationStageEvent,
+    refresh_implementation_event_directory,
+)
 from cut_planes import build_cut_planes
 from rectangular_diffuser import generate_stl, load_config, sample_stations
 
@@ -153,8 +157,18 @@ def run_case(
 
     executable = shutil.which(gmsh) or gmsh
     case_root = Path(case_directory).expanduser().resolve()
-    events_directory = case_root / "events"
-    events_directory.mkdir(parents=True, exist_ok=True)
+    events_directory = refresh_implementation_event_directory(case_root / "events")
+    implementation_id = "stl_to_gmsh.variable_section_duct.rectangular_straight_diffuser.generic_planar_cut.python"
+
+    def record_stage(stage_id: str, module: str):
+        return ImplementationStageEvent(
+            events_directory / f"{stage_id}.events.jsonl",
+            stage_id,
+            language="python",
+            implementation_id=implementation_id,
+            module=module,
+            mode="PYTHON",
+        )
     input_dir, results_dir = case_root / "input", case_root / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -174,24 +188,29 @@ def run_case(
     route_report_path.unlink(missing_ok=True)
 
     # Generate a fresh closed source in this route's own directory. Never read the Manual STL route or its region manifests.
-    source_geometry = generate_stl(config_path, source_stl)
+    with record_stage("source_stl_generation", "rectangular_diffuser.generate_stl"):
+        source_geometry = generate_stl(config_path, source_stl)
     planes = build_cut_planes(config)
-    cut = cut_independent_source(source_stl, cut_dir, planes)
-    cut_geometry_validation = validate_station_caps(cut_dir, config, planes)
-    cut_stl = cut_dir / "closed_surface.stl"
-    if not cut_stl.is_file() or cut_stl.stat().st_size == 0:
-        raise RuntimeError("Generic Planar Cut did not produce a closed surface STL")
+    with record_stage("surface_cut", "grid.stl_import.cut_surface_cli"):
+        cut = cut_independent_source(source_stl, cut_dir, planes)
+    with record_stage("surface_validation", "rectangular_diffuser.validate_station_caps"):
+        cut_geometry_validation = validate_station_caps(cut_dir, config, planes)
+        cut_stl = cut_dir / "closed_surface.stl"
+        if not cut_stl.is_file() or cut_stl.stat().st_size == 0:
+            raise RuntimeError("Generic Planar Cut did not produce a closed surface STL")
 
-    volume_report = generate_volume_mesh(
-        cut_stl, volume_mesh, executable, float(size), float(size),
-        gmsh_num_threads=1,
-        gmsh_algorithm_3d=4,
-        gmsh_random_factor_3d=0.0,
-        gmsh_random_seed=1,
-    )
-    if volume_report.get("validated") is not True:
-        raise RuntimeError("Generic Planar Cut volume mesh did not pass the shared mesh contract")
-    summary = validate_mesh(volume_mesh)
+    with record_stage("volume_mesh_generation", "grid.stl_to_gmsh.generate_volume_mesh"):
+        volume_report = generate_volume_mesh(
+            cut_stl, volume_mesh, executable, float(size), float(size),
+            gmsh_num_threads=1,
+            gmsh_algorithm_3d=4,
+            gmsh_random_factor_3d=0.0,
+            gmsh_random_seed=1,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("Generic Planar Cut volume mesh did not pass the shared mesh contract")
+    with record_stage("mesh_validation", "grid.stl_to_gmsh.converter.inspect_msh4"):
+        summary = validate_mesh(volume_mesh)
     report = {
         "schema": "oneflow.rectangular-straight-diffuser.route-validation",
         "version": 1,
